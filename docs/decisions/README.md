@@ -18,7 +18,7 @@ supersedes it and link both ways.
 | [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted |
 | [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted |
 | [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended twice 2026-11-16 |
-| [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted |
+| [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted, amended 2026-11-16 |
 | [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted |
 | [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted |
 | [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted |

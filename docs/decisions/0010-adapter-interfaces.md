@@ -1,6 +1,6 @@
 # 0010 — Storage, Transport, Signer and Runtime interfaces
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -57,3 +57,47 @@ core, unmodified.
 - An adapter needs a capability the interface lacks (for example, storage that can
   report eviction). Extend with an optional method, as `estimate?()` already is.
 - The append-only storage contract blocks a needed optimisation such as snapshotting.
+
+## Amendment — 2026-11-16
+
+The Decision says `load` streams batches and does not say in what order. The order is
+part of the contract. The text above is left as written.
+
+### Rule
+
+- **`load` returns records in the order they were appended**: batch by batch, and within
+  a batch in the order given to `append`.
+- **`append` is idempotent by dot and does not move a record.** A dot already stored
+  keeps its first position and its first content.
+- **The core appends a record only when its record set adds it**: a local write, or a
+  received record that ingest accepted. A declined or mismatched record is never
+  appended.
+
+### Why that order is causal
+
+A record set adds a record only when it already holds everything the record's author had
+seen (ARCHITECTURE I17). So in the order a set added its records, every record comes
+after its whole causal past. Append order is that order. A set rebuilt by ingesting a
+load from first to last therefore declines nothing, is causally closed at every step,
+and derives the same lamport for each record as the set that wrote the log (ADR-0002,
+second amendment).
+
+### Alternative
+
+**Load in `(lamport, replica, seq)` order**, as ADR-0009's first amendment said. It lost
+when lamport stopped being a field of the record: storage would have to derive it or be
+handed it, and index on it, to produce an order that append order already gives for
+free. Insertion order is also the one order IndexedDB (an auto-increment key), SQLite
+(rowid) and an append-only file all provide without extra work.
+
+### Consequences
+
+- The contract suite checks: load order equals append order across batches; appending a
+  held dot again changes neither order nor content; a set built from a load declines
+  nothing.
+- An adapter may not reorder, for example by sorting on `(replica, seq)` as a primary
+  key. One that keys by dot needs a separate insertion counter.
+- Two devices holding the same set may store it in different orders. Nothing reads
+  meaning from storage order; the fold sorts for itself (I5).
+- A log copied or imported from elsewhere must be written in a causal order, such as a
+  delta's.
