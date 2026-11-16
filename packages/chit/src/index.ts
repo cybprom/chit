@@ -1,1 +1,6 @@
-export {}
+export type { Dot, ReplicaId, Stamped, VersionVector } from './clock.ts'
+export { compareDots, compareText, concurrent, covers, dominates, inPast, seqOf } from './clock.ts'
+export type { Body, MemberId, Record } from './record.ts'
+export { isRecord } from './record.ts'
+export type { IngestResult } from './set.ts'
+export { RecordSet } from './set.ts'
