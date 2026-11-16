@@ -1,6 +1,6 @@
 # 0003 — Expense as a version graph; concurrent edit and delete is a surfaced conflict
 
-**Status:** Accepted, amended twice on 2026-11-16 (see Amendment and Second amendment at the end)
+**Status:** Accepted, amended three times on 2026-11-16 (see the three amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -254,3 +254,53 @@ The core needs it; the spike has it as `restoreExpense`.
   seen, which can be older than what either of them removed.
 - Evidence: `spike/spike.ts` scenarios 12, 13, 13b, 13c and 14, and the expectations in
   `spike/spike.test.ts`.
+
+## Third amendment — 2026-11-16
+
+Two points the second amendment left as the spike had them. Both are decided here for
+the core. Where this section and the second amendment disagree, this section holds. The
+removal rule in the second amendment's §2 stands as written.
+
+### 1. A restore takes explicit values
+
+The second amendment's §4 has a restore start "from what was removed", which the core
+would have to work out. Over two agreeing removals with different pasts, that is the
+last state both removers had seen, which can be older than what either of them removed.
+
+**Rule.** `restoreExpense` takes the values of the restored expense from the caller, as
+an edit does. The core does not infer them. It writes a live version on top of the
+removal and stamps both groups.
+
+The alternative was to infer the pre-removal state in the core. It lost because there
+is no single such state when the removals had different pasts, and any choice between
+them is the core deciding what a person meant to bring back. The caller has a screen in
+front of a person; the core does not.
+
+### 2. A resolution takes a handle from the view, and refuses a stale one
+
+The second amendment's §3 has the caller pick a side by its position in the view. A
+position means something only for the list it came from. If another head arrives
+between reading the view and resolving, the same position names a different version,
+and the resolution would also claim to have decided against a side its author never
+saw.
+
+**Rule.** For a contested expense the view carries an opaque handle for each choice.
+The handle identifies the set of sides that was shown, plus the choice among them, or
+removal. `resolveExpense` takes that handle. If the heads have changed since the view
+it came from, it throws a typed stale-view error and writes nothing. The caller reads
+the view again and asks again.
+
+The handle is opaque to the caller. It is not a dot or a vector as far as the API is
+concerned, and nothing may be read out of it.
+
+The alternative was to resolve against whatever heads exist at the time of the call. It
+lost because the record would say a person chose between sides they were not shown.
+
+### Consequences
+
+- The conflict screen must handle one more outcome of resolving: the view moved, show
+  it again. That is a re-render from the new view, not an error surface.
+- A restore is as easy to get wrong as an edit, and no easier: the caller supplies the
+  split, and the constructor checks it sums to the amount.
+- The spike still infers a restore's values and resolves by position. It is evidence
+  for the fold, not for these two API rules.

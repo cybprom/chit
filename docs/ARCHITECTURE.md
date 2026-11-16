@@ -186,7 +186,9 @@ type Record = {
 - Concurrent edits to different groups merge silently (screen 07).
 - A removal counts as changing every group.
 - A contested expense cannot be edited, only resolved. The resolver picks one of the
-  heads, or removal (screen 06). The resolution is a new version, written having seen
+  heads, or removal (screen 06), by passing back an opaque handle from the view. If the
+  heads have changed since that view, the call throws a typed stale-view error and
+  writes nothing. The resolution is a new version, written having seen
   every head, that takes the picked version's values for the groups that were showing an
   interim value and stamps exactly those groups. Two different resolutions written
   concurrently are therefore contested again. Anyone in the group may resolve.
@@ -200,9 +202,9 @@ type Record = {
   contesting counts, so the interim value can be "removed": the expense is contested and
   counts for nothing until someone decides.
 - A removed expense can be **restored**: a live version written on top of the removal,
-  stamping both groups. An edit that changes no value stamps nothing and writes nothing,
+  stamping both groups, with values the caller supplies. An edit that changes no value stamps nothing and writes nothing,
   and removing a removed expense is refused. Balances use the result of all of the above
-  (ADR-0003 and both amendments).
+  (ADR-0003 and its amendments).
 
 ### Payments and the barrier
 
