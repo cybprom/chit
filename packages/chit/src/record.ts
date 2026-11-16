@@ -13,16 +13,26 @@ export type Record = {
   readonly body: Body
 }
 
-type Fields = { readonly [field: string]: unknown }
+// What a fold is given. It has no wall clock, so nothing it decides can read one (I5).
+export type FoldRecord = {
+  readonly dot: Dot
+  readonly deps: VersionVector
+  readonly author: MemberId
+  readonly body: Body
+}
 
-const isObject = (x: unknown): x is Fields => typeof x === 'object' && x !== null && !Array.isArray(x)
+export const forFold = ({ dot, deps, author, body }: Record): FoldRecord => ({ dot, deps, author, body })
 
-const hasExactly = (x: Fields, fields: readonly string[]): boolean =>
+export type Fields = { readonly [field: string]: unknown }
+
+export const isObject = (x: unknown): x is Fields => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+export const hasExactly = (x: Fields, fields: readonly string[]): boolean =>
   Object.keys(x).length === fields.length && fields.every((field) => Object.hasOwn(x, field))
 
-const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 1
+export const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 1
 
-const isName = (x: unknown): x is string => typeof x === 'string' && x.length > 0
+export const isName = (x: unknown): x is string => typeof x === 'string' && x.length > 0
 
 // Envelope shape only. What a body means, and whether its type is known, is the fold's to decide (I11).
 export function isRecord(x: unknown): x is Record {
