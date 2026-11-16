@@ -10,14 +10,14 @@ supersedes it and link both ways.
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-record-set-over-crdt-library.md) | Hand-rolled grow-only record set, not Loro or Yjs | Accepted |
-| [0002](0002-version-vectors-not-hlc.md) | Causality by version vectors; wall clock is display only | Accepted, amended 2026-11-16 |
+| [0002](0002-version-vectors-not-hlc.md) | Causality by version vectors; wall clock is display only | Accepted, amended twice 2026-11-16 |
 | [0003](0003-edit-vs-delete.md) | Expense as a version graph; concurrent edit and delete is a surfaced conflict | Accepted, amended three times 2026-11-16 |
 | [0004](0004-settlement-causality.md) | Payments are fixed amounts; the barrier is a causal classification | Accepted |
 | [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted, amended 2026-11-16 |
 | [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted |
 | [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted |
 | [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted |
-| [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended 2026-11-16 |
+| [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended twice 2026-11-16 |
 | [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted |
 | [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted |
 | [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted |

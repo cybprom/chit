@@ -4,11 +4,10 @@ import { compareText, covers, dominates, seqOf } from './clock.ts'
 import type { Record } from './record.ts'
 import { RecordSet } from './set.ts'
 
-// What a replica does when it writes: next seq, deps = all it holds, lamport above all it holds.
+// What a replica does when it writes: next seq, deps = all it holds.
 const next = (set: RecordSet, replica: string): Record => ({
   dot: { replica, seq: seqOf(set.vector(), replica) + 1 },
   deps: set.vector(),
-  lamport: set.lamport + 1,
   author: `member-${replica}`,
   wall: 0,
   body: { type: 'test.note' },
@@ -51,12 +50,18 @@ const expectClosed = (set: RecordSet): void => {
   }
 }
 
-const expectDeltaOrder = (records: readonly Record[]): void => {
+const lamportOf = (set: RecordSet, record: Record): number => {
+  const lamport = set.lamportOf(record.dot)
+  if (lamport === undefined) throw new Error('unreachable')
+  return lamport
+}
+
+const expectDeltaOrder = (set: RecordSet, records: readonly Record[]): void => {
   for (let i = 1; i < records.length; i++) {
     const a = records[i - 1]
     const b = records[i]
     if (a === undefined || b === undefined) throw new Error('unreachable')
-    const order = a.lamport - b.lamport || compareText(a.dot.replica, b.dot.replica) || a.dot.seq - b.dot.seq
+    const order = lamportOf(set, a) - lamportOf(set, b) || compareText(a.dot.replica, b.dot.replica) || a.dot.seq - b.dot.seq
     expect(order).toBeLessThan(0)
   }
 }
@@ -122,7 +127,6 @@ describe('RecordSet', () => {
   it('starts empty', () => {
     const set = new RecordSet()
     expect(set.size).toBe(0)
-    expect(set.lamport).toBe(0)
     expect(set.vector()).toEqual({})
     expect(set.records()).toEqual([])
     expect(set.delta({})).toEqual([])
@@ -135,7 +139,8 @@ describe('RecordSet', () => {
     expect(set.ingest(record)).toBe('held')
     expect(set.size).toBe(1)
     expect(set.vector()).toEqual({ a: 1 })
-    expect(set.lamport).toBe(1)
+    expect(set.lamportOf(record.dot)).toBe(1)
+    expect(set.lamportOf({ replica: 'a', seq: 2 })).toBeUndefined()
     expect(set.has(record.dot)).toBe(true)
     expect(set.get(record.dot)).toBe(record)
     expect(set.has({ replica: 'a', seq: 2 })).toBe(false)
@@ -177,11 +182,44 @@ describe('RecordSet', () => {
     expectClosed(set)
   })
 
-  it('never replaces a record it holds (I1)', () => {
+  it('reports a held dot offered with different content, and keeps its own (I1)', () => {
     const set = new RecordSet()
     const record = write(set, 'a')
-    expect(set.ingest({ ...record, body: { type: 'test.other' } })).toBe('held')
+    expect(set.ingest({ ...record, body: { type: 'test.other' } })).toBe('mismatch')
+    expect(set.ingest({ ...record, wall: 5 })).toBe('mismatch')
+    expect(set.ingest({ ...record, author: 'member-z' })).toBe('mismatch')
     expect(set.get(record.dot)).toBe(record)
+    expect(set.size).toBe(1)
+  })
+
+  it('holds a record offered again as a different object with the same content', () => {
+    const set = new RecordSet()
+    write(set, 'b')
+    const record = write(set, 'a')
+    const again = { body: { type: 'test.note' }, wall: 0, author: 'member-a', deps: { b: 1 }, dot: { seq: 1, replica: 'a' } }
+    expect(set.ingest(again)).toBe('held')
+    expect(set.ingest(JSON.parse(JSON.stringify(record)))).toBe('held')
+  })
+
+  it('derives lamport as one more than the highest among the records the deps point at', () => {
+    const a = new RecordSet()
+    const b = new RecordSet()
+    const b1 = write(b, 'b')
+    const b2 = write(b, 'b')
+    const b3 = write(b, 'b')
+    const a1 = write(a, 'a')
+    a.merge(b)
+    const a2 = write(a, 'a')
+    expect([a1, b1, b2, b3, a2].map((record) => a.lamportOf(record.dot))).toEqual([1, 1, 2, 3, 4])
+  })
+
+  // ingest trusts shape, so a record may reach it without its own previous seq in deps.
+  it('puts a record after its own previous one even if its deps leave it out', () => {
+    const set = new RecordSet()
+    write(set, 'a')
+    write(set, 'a')
+    expect(set.ingest({ ...next(set, 'a'), deps: {} })).toBe('added')
+    expect(set.lamportOf({ replica: 'a', seq: 3 })).toBe(3)
   })
 
   it('orders a delta by lamport, then replica, then seq', () => {
@@ -192,7 +230,6 @@ describe('RecordSet', () => {
     const a1 = write(a, 'a')
     a.merge(b)
     const a2 = write(a, 'a')
-    // lamports: a1 = 1, b1 = 1, b2 = 2, a2 = 3
     expect(a.delta({})).toEqual([a1, b1, b2, a2])
     expect(a.delta({ b: 1 })).toEqual([a1, b2, a2])
     expect(a.delta({ a: 1, b: 2 })).toEqual([a2])
@@ -209,7 +246,7 @@ describe('RecordSet', () => {
     b.merge(c)
     const b1 = write(b, 'b')
     a.merge(b)
-    expect(a2.lamport).toBe(b1.lamport)
+    expect(a.lamportOf(a2.dot)).toBe(a.lamportOf(b1.dot))
     expect(a.records()).toEqual([a1, c1, a2, b1])
   })
 
@@ -314,6 +351,7 @@ describe('ingest (I2, I17)', () => {
           const declined: Record[] = []
           for (const record of queue) {
             const result = set.ingest(record)
+            expect(result).not.toBe('mismatch')
             if (result === 'gap' || result === 'missing-deps') declined.push(record)
             expectClosed(set)
           }
@@ -335,7 +373,7 @@ describe('delta', () => {
         const [a, b] = three(play(script))
         const vector = b.vector()
         const delta = a.delta(vector)
-        expectDeltaOrder(delta)
+        expectDeltaOrder(a, delta)
         expect(delta.length).toBe(a.records().filter((record) => !covers(vector, record.dot)).length)
         for (const record of delta) {
           expect(a.get(record.dot)).toBe(record)
@@ -367,6 +405,22 @@ describe('delta', () => {
         all.forEach((record, i) => {
           for (const earlier of all.slice(i + 1)) expect(covers(record.deps, earlier.dot)).toBe(false)
         })
+      }),
+      RUNS,
+    )
+  })
+
+  it('gives a record the same lamport in every set that holds it, above its whole past', () => {
+    fc.assert(
+      fc.property(ops, (script) => {
+        const sets = play(script)
+        const all = everything(sets)
+        for (const record of all.records()) {
+          const lamport = lamportOf(all, record)
+          for (const set of sets) if (set.has(record.dot)) expect(set.lamportOf(record.dot)).toBe(lamport)
+          const past = all.records().filter((other) => covers(record.deps, other.dot))
+          expect(lamport).toBe(1 + Math.max(0, ...past.map((other) => lamportOf(all, other))))
+        }
       }),
       RUNS,
     )

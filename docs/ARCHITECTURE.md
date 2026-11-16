@@ -125,8 +125,13 @@ A member has zero or more devices. Losing a phone loses a device, not the member
   record it holds. Ingest declines a record whose `deps` are not all held (I17). This is
   what makes "had seen" transitive: if `B` had seen `A`, then whoever had seen `B` had
   seen `A`. Contiguity alone does not give that (ADR-0009, amendment).
-- Records travel and load in `(lamport, replica, seq)` order. `lamport` is one more than
-  the highest the author had seen, so every record sorts after its whole causal past.
+- Every record has a **lamport**: one more than the highest lamport among the records
+  its `deps` point at, or 1 if there are none. It is derived at ingest and kept in the
+  set's index. It is never written into a record or sent, for the reason expense
+  versions name no parents: a stored copy can disagree with the vector it comes from
+  (ADR-0002, second amendment). A record's lamport is above its whole causal past.
+- Records travel in `(lamport, replica, seq)` order. Storage loads in append order, which
+  is the order ingest accepted them, so both orders put a record after its causal past.
 
 ### Record envelope
 
@@ -134,7 +139,6 @@ A member has zero or more devices. Losing a phone loses a device, not the member
 type Record = {
   dot: { replica: ReplicaId; seq: number }
   deps: VersionVector        // what the author had seen, excluding this record
-  lamport: number            // 1 + max lamport seen; tie-break only
   author: MemberId           // who acted (server-checked against the device binding)
   wall: number               // author's wall clock, ms. DISPLAY ONLY
   body: Body
@@ -142,6 +146,29 @@ type Record = {
 ```
 
 `wall` is stripped before the fold runs. The fold's input type does not have the field.
+Where the fold needs a stable tie-break it reads the derived lamport from the set.
+
+### Envelope rules
+
+Clients and the server share one check, `isRecord`. It is strict about the envelope and
+open about the body.
+
+1. **No unknown fields.** The envelope has exactly the five fields above and a dot has
+   exactly two. A record is stored and relayed as it arrived, so a field nobody checked
+   would be stored too.
+2. **Vector entries are positive integers.** A replica never seen is absent, not zero, so
+   two equal vectors are structurally equal.
+3. **`deps` names exactly the author's own previous record**: `deps[dot.replica]` is
+   `dot.seq - 1`, and absent when `seq` is 1. Anything else contradicts I2.
+4. **A body is an object with a non-empty string `type`.** A `type` this version does
+   not know is valid: the record is stored, relayed and ignored by the fold (I11). A
+   newer client can therefore write a new kind of record without older devices or the
+   server dropping it. Until they update, devices on different versions may compute
+   different views of the same set (§12).
+
+A dot names one record for ever. A held dot offered again with the same content is
+skipped. Offered with different content, ingest reports a mismatch, keeps what it holds,
+and the caller treats it as a protocol error (ADR-0009, second amendment).
 
 ### Bodies
 
@@ -229,7 +256,7 @@ type Record = {
 
 ```
 UI intent ─► Replica.addExpense()
-               ├─ build record (next seq, deps = current vector, lamport)
+               ├─ build record (next seq, deps = current vector)
                ├─ StorageAdapter.append()   ◄── durable before anything else
                ├─ RecordSet.ingest()
                ├─ fold ─► new View ─► subscribers (UI re-renders)
@@ -247,7 +274,7 @@ client                                   server (GroupObject)
   │ ◄─ challenge { nonce } ──────────────── │
   │ ── auth { deviceId, signature } ──────► │  verify against bound key
   │ ◄─ ready { vector: serverVector } ───── │
-  │ ── hello { vector: clientVector } ────► │
+  │ ── hello { protocol: 1, vector } ─────► │  refused if the protocol is too old
   │ ◄─ records [...] (chunks, causal order) │  what client lacks
   │ ── records [...] (chunks) ────────────► │  what server lacks
   │ ◄─ ack { vector } ───────────────────── │  after durable write
@@ -275,13 +302,13 @@ These must hold. A change that breaks one needs an ADR first. Each names its tes
 | I8 | Net balances across a group sum to zero. | Property test |
 | I9 | The settlement plan is a pure function of net balances and member ids. | Property test: permute input order |
 | I10 | A payment's amount never changes after it is written. | Immutability (I1) |
-| I11 | Ingest checks shape and authorship. Only the fold decides meaning. A semantically invalid record is stored and ignored, never dropped. | Server and client share `record.ts` validation |
+| I11 | Ingest checks shape and authorship. Only the fold decides meaning. A semantically invalid record, or one whose body `type` is unknown, is stored and ignored, never dropped. | Server and client share `record.ts` validation |
 | I12 | The server sends a group's records only to a socket authenticated as a device bound to a member of that group. | Server integration tests |
 | I13 | The server accepts a record only if its replica belongs to the same member as the authenticated device, and `author` is that member. | Server integration tests |
 | I14 | `packages/chit` has zero runtime dependencies and no DOM or Node types. | `tsconfig`, CI check on `package.json` |
 | I15 | A local write is durable before the UI shows it. | Storage contract test |
 | I16 | An incremental fold, if ever added, equals the full fold. | Property test, added with the optimisation |
-| I17 | The record set is always causally closed: it holds every record in the causal past of each record it holds. Clients and the server both decline a record whose `deps` are not all held. Deltas and storage loads are ordered by `(lamport, replica, seq)`. A declined record in a sync chunk restarts the session. | `set.ts`; property test with random delivery order; storage contract test; server integration test |
+| I17 | The record set is always causally closed: it holds every record in the causal past of each record it holds. Clients and the server both decline a record whose `deps` are not all held. Deltas are ordered by `(lamport, replica, seq)`, with lamport derived at ingest from `deps`, never carried; storage loads in append order. A declined record in a sync chunk restarts the session. | `set.ts`; property test with random delivery order; storage contract test; server integration test |
 
 ## 8. Interfaces
 
@@ -290,7 +317,7 @@ Defined in `packages/chit/src/adapters.ts`. These are the seam for React Native 
 ```ts
 interface StorageAdapter {
   groups(): Promise<GroupId[]>
-  load(group: GroupId): AsyncIterable<Record[]>               // (lamport, replica, seq) order, I17
+  load(group: GroupId): AsyncIterable<Record[]>               // append order, I17
   append(group: GroupId, records: Record[]): Promise<void>   // atomic, idempotent by dot
   getMeta(key: string): Promise<string | undefined>
   setMeta(key: string, value: string): Promise<void>
@@ -379,5 +406,9 @@ Stated here so nobody discovers them later and calls them bugs.
 - **Removing a member** is not in v1. Stopping their sync would not recall their copy.
 - **Star topology.** Devices sync through the server, never directly with each other.
 - **History is never compacted.** Acceptable for a ledger of this size; measured in M7.
+- **Views are per fold version.** A record type an older version does not know is
+  stored and ignored there (I11). Until every device updates, a newer and an older
+  device can show different views of the same set. The server can refuse a client whose
+  protocol is too old (ADR-0009, second amendment); it does not force an update sooner.
 - **Plan determinism is per algorithm version.** Devices on different app versions could
   compute different plans. Once someone acts, the payment is data and is the same for all.

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isRecord } from './record.ts'
+import { isRecord, sameContent } from './record.ts'
 
 const valid = () => ({
   dot: { replica: 'b', seq: 2 },
   deps: { a: 3, b: 1 },
-  lamport: 4,
   author: 'member-1',
   wall: 1_800_000_000_000,
   body: { type: 'member.add', memberId: 'member-2', name: 'Ada' },
@@ -18,7 +17,7 @@ describe('isRecord', () => {
   })
 
   it('accepts a first record with empty deps', () => {
-    expect(isRecord({ ...valid(), dot: { replica: 'b', seq: 1 }, deps: {}, lamport: 1 })).toBe(true)
+    expect(isRecord({ ...valid(), dot: { replica: 'b', seq: 1 }, deps: {} })).toBe(true)
   })
 
   it('accepts what JSON carries back', () => {
@@ -29,7 +28,7 @@ describe('isRecord', () => {
     expect(isRecord(input)).toBe(false)
   })
 
-  it.each(['dot', 'deps', 'lamport', 'author', 'wall', 'body'])('rejects an envelope without %s', (field) => {
+  it.each(['dot', 'deps', 'author', 'wall', 'body'])('rejects an envelope without %s', (field) => {
     expect(isRecord(without(field))).toBe(false)
   })
 
@@ -78,8 +77,9 @@ describe('isRecord', () => {
     expect(isRecord({ ...valid(), dot: { replica: 'b', seq: 1 }, deps: { b: 1 } })).toBe(false)
   })
 
-  it.each([0, -1, 1.5, 2 ** 53, '4', null])('rejects lamport %j', (lamport) => {
-    expect(isRecord({ ...valid(), lamport })).toBe(false)
+  // Derived at ingest, never carried (ADR-0002, second amendment).
+  it('rejects an envelope that carries a lamport', () => {
+    expect(isRecord({ ...valid(), lamport: 4 })).toBe(false)
   })
 
   it.each(['', 5, null])('rejects author %j', (author) => {
@@ -101,14 +101,44 @@ describe('isRecord', () => {
     expect(isRecord({ ...valid(), body })).toBe(false)
   })
 
-  it('does not judge what a body means', () => {
+  it('accepts a body type it does not know (I11)', () => {
     expect(isRecord({ ...valid(), body: { type: 'not.a.known.type', anything: [1, 2] } })).toBe(true)
   })
 
   it('reads a replica named like an inherited property as any other', () => {
-    const input = JSON.parse('{"dot":{"replica":"__proto__","seq":2},"deps":{"__proto__":1},"lamport":2,"author":"m","wall":0,"body":{"type":"x"}}')
+    const input = JSON.parse('{"dot":{"replica":"__proto__","seq":2},"deps":{"__proto__":1},"author":"m","wall":0,"body":{"type":"x"}}')
     expect(isRecord(input)).toBe(true)
     expect(isRecord({ ...valid(), dot: { replica: 'constructor', seq: 1 }, deps: {} })).toBe(true)
     expect(isRecord({ ...valid(), dot: { replica: 'constructor', seq: 2 }, deps: {} })).toBe(false)
+  })
+})
+
+describe('sameContent', () => {
+  it('holds for the same values whatever the key order', () => {
+    const a = valid()
+    const b = { body: { name: 'Ada', memberId: 'member-2', type: 'member.add' }, wall: a.wall, author: a.author, deps: { b: 1, a: 3 }, dot: { seq: 2, replica: 'b' } }
+    expect(sameContent(a, b)).toBe(true)
+    expect(sameContent(a, JSON.parse(JSON.stringify(a)))).toBe(true)
+  })
+
+  it.each([
+    ['a different body value', { body: { type: 'member.add', memberId: 'member-2', name: 'Bea' } }],
+    ['a missing body field', { body: { type: 'member.add', memberId: 'member-2' } }],
+    ['an extra body field', { body: { type: 'member.add', memberId: 'member-2', name: 'Ada', note: null } }],
+    ['a different author', { author: 'member-9' }],
+    ['a different wall', { wall: 1 }],
+    ['different deps', { deps: { a: 2, b: 1 } }],
+  ])('fails for %s', (_name, change) => {
+    expect(sameContent(valid(), { ...valid(), ...change })).toBe(false)
+  })
+
+  it('keeps array order, and tells an array from an object', () => {
+    expect(sameContent([1, 2], [2, 1])).toBe(false)
+    expect(sameContent([1, 2], [1, 2])).toBe(true)
+    expect(sameContent([1, 2], [1, 2, 3])).toBe(false)
+    expect(sameContent([1, 2, 3], [1, 2])).toBe(false)
+    expect(sameContent([], {})).toBe(false)
+    expect(sameContent(null, {})).toBe(false)
+    expect(sameContent({ a: undefined }, { b: undefined })).toBe(false)
   })
 })

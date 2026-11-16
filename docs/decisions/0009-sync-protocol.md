@@ -1,6 +1,6 @@
 # 0009 — Version-vector delta exchange over a star topology, JSON frames
 
-**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
+**Status:** Accepted, amended twice on 2026-11-16 (see the two amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -120,3 +120,52 @@ the rest.
 - Property tests must deliver records in arbitrary order, not only whole deltas. The
   spike declined and re-offered about 95,000 deliveries in 10,000 runs.
 - Evidence: `spike/spike.test.ts`; the flag `CAUSAL_INGEST` in `spike/spike.ts`.
+
+## Second amendment — 2026-11-16
+
+Four refinements found while building the record set. The text above is left as
+written. Where it and this section disagree, this section holds.
+
+### 1. Lamport is derived, not sent
+
+Records no longer carry `lamport` (ADR-0002, second amendment). Deltas are still ordered
+by `(lamport, replica, seq)`; the sender uses the value its own set derived at ingest.
+The receiver derives the same value as each record arrives. The order is therefore a
+causal order by construction, not by trusting a field.
+
+### 2. Storage loads in append order
+
+The first amendment says storage loads use `(lamport, replica, seq)` order. Storage does
+not know a record's lamport any more, and does not need to. A record is appended only
+after ingest has added it, so append order is an order in which a closed set accepted
+every record: it is causal. `load` returns records in the order they were appended, and
+a set rebuilt from disk is closed at every step. This is the storage contract
+(ADR-0010); its suite tests the order.
+
+### 3. One dot, one record
+
+"Ingest is idempotent. A record already held is skipped" assumed a dot is only ever
+offered with the content already held. Ingest now compares. Same content, compared as
+JSON values whatever the key order: skipped, as before. Different content: ingest
+reports a **mismatch**, keeps the record it holds, and changes nothing. A mismatch is a
+protocol error, not "not yet". The caller closes the session and does not offer the
+record again. Between correct parties it cannot happen; it means a replica id was reused
+or a record was altered.
+
+The alternative was to keep skipping silently. It lost because two devices would then
+hold different records under one dot with equal vectors, each believing it had
+converged, and nothing would ever say so.
+
+### 4. Protocol number in the handshake
+
+`hello` becomes `hello { protocol: 1, vector }`. The server closes the socket with the
+reason `protocol` if the number is lower than the lowest it supports, before sending or
+accepting any record. The number changes when frames or the envelope change in a way an
+older client cannot read.
+
+It does not change when a new body `type` is added. A record whose `type` the reader
+does not know is valid: it is stored, relayed and ignored by the fold (ARCHITECTURE
+I11). That keeps old clients syncing, at a stated cost: until they update, devices on
+different versions may compute different views of the same set. The envelope itself is
+closed: a record with an unknown envelope field is rejected, so changing the envelope
+means raising the protocol number.

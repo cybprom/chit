@@ -1,6 +1,6 @@
 # 0002 — Causality by version vectors; wall clock is display only
 
-**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
+**Status:** Accepted, amended twice on 2026-11-16 (see the two amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -66,3 +66,48 @@ only one. The rest of this decision stands.
 
 The vector is trusted to be transitive, which holds only for a causally closed record
 set (ADR-0009, amendment).
+
+## Second amendment — 2026-11-16
+
+The Decision says "a `lamport` counter is also stored". It is no longer stored in the
+record or sent. The original text is left as written. Where it and this section
+disagree, this section holds.
+
+### What was wrong
+
+A record's lamport was written by its author as one more than the highest it had seen.
+The same number can be computed by anyone who holds the record's causal past, and a
+causally closed set always does (ADR-0009, amendment). So the field was a second copy of
+something the vector already says, and nothing checked the copy. A record that
+understated its lamport was accepted, then sorted before its own past in every delta;
+each catch-up containing it would be declined and restart, for every device in the
+group, for good.
+
+### Rule
+
+- A record does not carry `lamport`. The envelope is `dot`, `deps`, `author`, `wall`,
+  `body`, and an envelope with any other field is rejected.
+- The record set derives it at ingest: one more than the highest lamport among the
+  records its `deps` point at, or 1 if there are none. The set is closed, so those
+  records are held, and the highest lamport in a record's past is always at that
+  frontier. The record's own previous seq is counted whether or not `deps` names it.
+- The value is kept in the set's index beside the record. It depends only on the
+  record's causal past, so every set that holds the record derives the same number.
+- Its use is unchanged: delta order (ADR-0009) and a stable tie-break where one is
+  needed. It still never decides whether something is a conflict.
+
+### Alternative
+
+**Keep the field and check it at ingest.** Decline a record unless its lamport equals
+the derived value. It lost because the check computes the value anyway; carrying a
+number only to compare it with itself adds bytes to every record and a third reason to
+refuse one. This is the reasoning that removed `parents` (first amendment): what can be
+derived from the vector is derived, and the vector is the only source.
+
+### Consequences
+
+- One field fewer on every record and on the wire.
+- The server's index must hold the derived lamport, as it had to hold the carried one.
+- A set must be built by ingest, in a causal order, for the values to exist. Storage
+  loads in append order, which is one (ADR-0009, second amendment).
+- The spike's records still carry `lamport`. It is kept as evidence and not changed.
