@@ -8,7 +8,7 @@ export type Split = { readonly kind: 'equal' | 'exact' | 'percent'; readonly sha
 // One hundredth of a percent. A split's parts sum to 10 000.
 export type Part = { readonly member: MemberId; readonly basisPoints: number }
 
-export type MoneyErrorReason = 'amount' | 'members' | 'shares' | 'sum' | 'basis-points'
+export type MoneyErrorReason = 'amount' | 'members' | 'shares' | 'sum' | 'basis-points' | 'rotation'
 
 export class MoneyError extends Error {
   readonly reason: MoneyErrorReason
@@ -47,29 +47,35 @@ const sumsTo = (amountMinor: number, shares: readonly Share[]): boolean => {
 type Weight = { readonly member: MemberId; readonly weight: number }
 
 // Largest remainder: round every share down, then give the units left over to the
-// largest fractions, lowest member id first on a tie. `sorted` is in member order.
-const allocate = (amountMinor: number, sorted: readonly Weight[], whole: number): Share[] => {
+// largest fractions. A tie goes to whoever comes first counting from the member at
+// index `rotation mod n`, wrapping round. `sorted` is in member order.
+const allocate = (amountMinor: number, sorted: readonly Weight[], whole: number, rotation: number): Share[] => {
+  if (!Number.isSafeInteger(rotation)) throw new MoneyError('rotation')
+  const n = sorted.length
+  const first = rotation % n
   // amount * weight can pass 2^53, so split the amount: (q * whole + r) * weight / whole.
   const q = quotient(amountMinor, whole)
   const r = amountMinor % whole
-  const rows = sorted.map(({ member, weight }) => ({
+  const rows = sorted.map(({ member, weight }, i) => ({
     member,
     floor: q * weight + quotient(r * weight, whole),
     fraction: (r * weight) % whole,
+    // first may be negative; adding n keeps the turn in 0..n-1.
+    turn: (i - first + n) % n,
   }))
   const leftOver = rows.reduce((left, row) => left - row.floor, amountMinor)
   const roundedUp = [...rows]
-    .sort((a, b) => b.fraction - a.fraction || compareText(a.member, b.member))
+    .sort((a, b) => b.fraction - a.fraction || a.turn - b.turn)
     .slice(0, leftOver)
     .map((row) => row.member)
   return rows.map(({ member, floor }) => ({ member, amountMinor: roundedUp.includes(member) ? floor + 1 : floor }))
 }
 
-export function splitEqually(amountMinor: number, members: readonly MemberId[]): Split {
+export function splitEqually(amountMinor: number, members: readonly MemberId[], rotation = 0): Split {
   if (!isAmount(amountMinor)) throw new MoneyError('amount')
   const sorted = byMember(members.map((member) => ({ member, weight: 1 })))
   if (!areDistinctMembers(sorted)) throw new MoneyError('members')
-  return { kind: 'equal', shares: allocate(amountMinor, sorted, sorted.length) }
+  return { kind: 'equal', shares: allocate(amountMinor, sorted, sorted.length, rotation) }
 }
 
 export function splitExactly(amountMinor: number, shares: readonly Share[]): Split {
@@ -81,13 +87,13 @@ export function splitExactly(amountMinor: number, shares: readonly Share[]): Spl
   return { kind: 'exact', shares: sorted }
 }
 
-export function splitByBasisPoints(amountMinor: number, parts: readonly Part[]): Split {
+export function splitByBasisPoints(amountMinor: number, parts: readonly Part[], rotation = 0): Split {
   if (!isAmount(amountMinor)) throw new MoneyError('amount')
   const sorted = byMember(parts.map(({ member, basisPoints }) => ({ member, weight: basisPoints })))
   if (!areDistinctMembers(sorted)) throw new MoneyError('members')
   const valid = sorted.every((part) => isWhole(part.weight) && part.weight <= WHOLE)
   if (!valid || sorted.reduce((sum, part) => sum + part.weight, 0) !== WHOLE) throw new MoneyError('basis-points')
-  return { kind: 'percent', shares: allocate(amountMinor, sorted, WHOLE) }
+  return { kind: 'percent', shares: allocate(amountMinor, sorted, WHOLE, rotation) }
 }
 
 // For the fold, which ignores a version this fails for (I6). Order is not checked.

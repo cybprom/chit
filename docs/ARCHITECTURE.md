@@ -193,7 +193,11 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 Shares are worked out once, by the author, and stored as amounts; `kind` (`equal`,
 `exact`, `percent`) records how they were entered and nothing recomputes them. Where an
 amount does not divide, every share is rounded down and the units left over go to the
-largest fractions, lowest member id first on a tie. Percentages are basis points summing
+largest fractions. A tie is broken in member id order starting from the member at index
+`rotation mod n`, wrapping round; `rotation` is an integer the author supplies (the
+record's seq), so the odd unit does not fall on the same person every time. With no
+rotation the lowest member id is first. Rotation is not stored and needs no agreement
+between devices, because the shares it produced are. Percentages are basis points summing
 to 10 000. Shares are listed in member id order.
 
 ### An expense is a small version graph

@@ -61,15 +61,20 @@ const exactShares = (whole: number): fc.Arbitrary<Share[]> =>
     }),
   )
 
-type Case = { amountMinor: number; build: (order: <T>(xs: readonly T[]) => T[]) => Split; kind: Split['kind']; people: number }
+const rotation = fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 16 }), fc.integer({ min: -16, max: -1 }), fc.maxSafeInteger())
 
-const anySplit: fc.Arbitrary<Case> = amount.chain((amountMinor) =>
+type Case = { amountMinor: number; rotation: number; build: (order: <T>(xs: readonly T[]) => T[]) => Split; kind: Split['kind']; people: number }
+
+const anySplit: fc.Arbitrary<Case> = fc.tuple(amount, rotation).chain(([amountMinor, turn]) =>
   fc.oneof(
-    members.map((ids): Case => ({ amountMinor, kind: 'equal', people: ids.length, build: (order) => splitEqually(amountMinor, order(ids)) })),
-    parts.map((ps): Case => ({ amountMinor, kind: 'percent', people: ps.length, build: (order) => splitByBasisPoints(amountMinor, order(ps)) })),
-    exactShares(amountMinor).map((ss): Case => ({ amountMinor, kind: 'exact', people: ss.length, build: (order) => splitExactly(amountMinor, order(ss)) })),
+    members.map((ids): Case => ({ amountMinor, rotation: turn, kind: 'equal', people: ids.length, build: (order) => splitEqually(amountMinor, order(ids), turn) })),
+    parts.map((ps): Case => ({ amountMinor, rotation: turn, kind: 'percent', people: ps.length, build: (order) => splitByBasisPoints(amountMinor, order(ps), turn) })),
+    exactShares(amountMinor).map((ss): Case => ({ amountMinor, rotation: 0, kind: 'exact', people: ss.length, build: (order) => splitExactly(amountMinor, order(ss)) })),
   ),
 )
+
+// Where a member stands in the queue for a leftover unit: 0 is first.
+const turnOf = (index: number, people: number, turn: number): number => Number((((BigInt(index) - BigInt(turn)) % BigInt(people)) + BigInt(people)) % BigInt(people))
 
 const asGiven = <T>(xs: readonly T[]): T[] => [...xs]
 const reversed = <T>(xs: readonly T[]): T[] => [...xs].reverse()
@@ -100,6 +105,26 @@ describe('splitEqually', () => {
 
   it('gives one person everything', () => {
     expect(amounts(splitEqually(MAX, ['a']))).toEqual([MAX])
+  })
+
+  it('starts the remainder at the member the rotation names, wrapping round', () => {
+    expect(amounts(splitEqually(1000, ['a', 'b', 'c'], 0))).toEqual([334, 333, 333])
+    expect(amounts(splitEqually(1000, ['a', 'b', 'c'], 1))).toEqual([333, 334, 333])
+    expect(amounts(splitEqually(1000, ['a', 'b', 'c'], 2))).toEqual([333, 333, 334])
+    expect(amounts(splitEqually(1000, ['a', 'b', 'c'], 3))).toEqual([334, 333, 333])
+    expect(amounts(splitEqually(1001, ['c', 'a', 'b'], 2))).toEqual([334, 333, 334])
+    expect(amounts(splitEqually(1000, ['a', 'b', 'c'], MAX))).toEqual([333, 334, 333])
+  })
+
+  it('counts a negative rotation backwards', () => {
+    expect(amounts(splitEqually(1000, ['a', 'b', 'c'], -1))).toEqual([333, 333, 334])
+    expect(amounts(splitEqually(1000, ['a', 'b', 'c'], -3))).toEqual([334, 333, 333])
+  })
+
+  it('refuses a rotation that is not a whole number', () => {
+    for (const bad of [0.5, Number.NaN, Number.POSITIVE_INFINITY, MAX + 1]) {
+      expect(reasonOf(() => splitEqually(1000, ['a', 'b', 'c'], bad))).toBe('rotation')
+    }
   })
 
   it('refuses nobody, and the same member twice', () => {
@@ -185,11 +210,12 @@ describe('splitExactly', () => {
 })
 
 describe('splitByBasisPoints', () => {
-  const of = (amountMinor: number, points: { [member: string]: number }): number[] =>
+  const of = (amountMinor: number, points: { [member: string]: number }, turn?: number): number[] =>
     amounts(
       splitByBasisPoints(
         amountMinor,
         Object.entries(points).map(([member, basisPoints]) => ({ member, basisPoints })),
+        turn,
       ),
     )
 
@@ -208,6 +234,22 @@ describe('splitByBasisPoints', () => {
   it('breaks a tie in rounding by member id', () => {
     expect(of(1, { b: 5000, a: 5000 })).toEqual([1, 0])
     expect(of(2, { c: 5000, b: 2500, a: 2500 })).toEqual([1, 0, 1])
+  })
+
+  it('breaks a tie starting from the member the rotation names', () => {
+    expect(of(1, { a: 5000, b: 5000 }, 1)).toEqual([0, 1])
+    expect(of(2, { a: 2500, b: 2500, c: 5000 }, 1)).toEqual([0, 1, 1])
+    expect(of(2, { a: 2500, b: 2500, c: 5000 }, 2)).toEqual([1, 0, 1])
+  })
+
+  it('does not let the rotation outrank a larger fraction', () => {
+    expect(of(100, { a: 6667, b: 3333 }, 1)).toEqual([67, 33])
+    expect(of(1, { a: 0, b: 3333, c: 6667 }, 0)).toEqual([0, 0, 1])
+  })
+
+  it('refuses a rotation that is not a whole number', () => {
+    expect(reasonOf(() => of(1000, { a: 5000, b: 5000 }, 0.5))).toBe('rotation')
+    expect(reasonOf(() => of(1000, { a: 5000, b: 5000 }, Number.NaN))).toBe('rotation')
   })
 
   it('never charges someone at zero percent', () => {
@@ -353,13 +395,44 @@ describe('any split', () => {
 })
 
 describe('an equal split', () => {
-  it('differs by at most one unit, the larger shares going to the lowest member ids', () => {
+  it('differs by at most one unit, the larger shares going to those first in the rotation', () => {
+    fc.assert(
+      fc.property(amount, members, rotation, (amountMinor, ids, turn) => {
+        const given = amounts(splitEqually(amountMinor, ids, turn))
+        const low = BigInt(amountMinor) / BigInt(ids.length)
+        const extra = Number(BigInt(amountMinor) % BigInt(ids.length))
+        expect(given).toEqual(ids.map((_, i) => Number(low) + (turnOf(i, ids.length, turn) < extra ? 1 : 0)))
+      }),
+      RUNS,
+    )
+  })
+
+  it('with the default rotation gives the larger shares to the lowest member ids', () => {
     fc.assert(
       fc.property(amount, members, (amountMinor, ids) => {
         const given = amounts(splitEqually(amountMinor, ids))
-        const low = BigInt(amountMinor) / BigInt(ids.length)
-        const extra = Number(BigInt(amountMinor) % BigInt(ids.length))
-        expect(given).toEqual(ids.map((_, i) => Number(low) + (i < extra ? 1 : 0)))
+        expect(given).toEqual(amounts(splitEqually(amountMinor, ids, 0)))
+        expect(given).toEqual([...given].sort((a, b) => b - a))
+      }),
+      RUNS,
+    )
+  })
+
+  it('over n consecutive rotations gives a remainder of one to each member exactly once', () => {
+    const manyMembers = members.filter((ids) => ids.length >= 2)
+    fc.assert(
+      fc.property(manyMembers, fc.integer({ min: 0, max: 1_000_000 }), fc.oneof(rotation, fc.integer({ min: MAX - 4, max: MAX - 3 })), (ids, each, start) => {
+        const n = ids.length
+        const first = Math.min(start, MAX - n)
+        const sorted = [...ids].sort(compareText)
+        const lucky = sorted.map((_, i) => {
+          const split = splitEqually(each * n + 1, ids, first + i)
+          const extra = split.shares.filter((share) => share.amountMinor === each + 1)
+          expect(extra).toHaveLength(1)
+          expect(split.shares.filter((share) => share.amountMinor === each)).toHaveLength(n - 1)
+          return extra[0]?.member
+        })
+        expect([...lucky].sort()).toEqual([...sorted].sort())
       }),
       RUNS,
     )
@@ -369,8 +442,8 @@ describe('an equal split', () => {
 describe('a percentage split', () => {
   it('gives each member their exact share rounded down or up, never further', () => {
     fc.assert(
-      fc.property(amount, parts, (amountMinor, ps) => {
-        const split = splitByBasisPoints(amountMinor, ps)
+      fc.property(amount, parts, rotation, (amountMinor, ps, turn) => {
+        const split = splitByBasisPoints(amountMinor, ps, turn)
         for (const share of split.shares) {
           const points = ps.find((part) => part.member === share.member)?.basisPoints ?? -1
           const exact = BigInt(amountMinor) * BigInt(points)
@@ -384,16 +457,16 @@ describe('a percentage split', () => {
     )
   })
 
-  it('rounds up exactly the largest fractions, ties to the lowest member id', () => {
+  it('rounds up exactly the largest fractions, ties to whoever is first in the rotation', () => {
     fc.assert(
-      fc.property(amount, parts, (amountMinor, ps) => {
-        const split = splitByBasisPoints(amountMinor, ps)
-        const rows = split.shares.map((share) => {
+      fc.property(amount, parts, rotation, (amountMinor, ps, turn) => {
+        const split = splitByBasisPoints(amountMinor, ps, turn)
+        const rows = split.shares.map((share, i) => {
           const points = ps.find((part) => part.member === share.member)?.basisPoints ?? -1
           const exact = BigInt(amountMinor) * BigInt(points)
-          return { member: share.member, fraction: exact % 10_000n, up: BigInt(share.amountMinor) - exact / 10_000n }
+          return { turn: turnOf(i, ps.length, turn), fraction: exact % 10_000n, up: BigInt(share.amountMinor) - exact / 10_000n }
         })
-        const ranked = [...rows].sort((a, b) => (a.fraction > b.fraction ? -1 : a.fraction < b.fraction ? 1 : compareText(a.member, b.member)))
+        const ranked = [...rows].sort((a, b) => (a.fraction > b.fraction ? -1 : a.fraction < b.fraction ? 1 : a.turn - b.turn))
         const ups = rows.filter((row) => row.up === 1n).length
         expect(ranked.map((row) => row.up)).toEqual(ranked.map((_, i) => (i < ups ? 1n : 0n)))
       }),
@@ -413,6 +486,8 @@ describe('the generators', () => {
     expect(share((c) => c.kind === 'equal' && c.amountMinor % c.people !== 0)).toBeGreaterThan(0.1)
     expect(share((c) => c.amountMinor > NAIVE_LIMIT)).toBeGreaterThan(0.2)
     expect(share((c) => c.amountMinor <= 100)).toBeGreaterThan(0.2)
+    expect(share((c) => c.kind !== 'exact' && c.rotation % c.people !== 0)).toBeGreaterThan(0.2)
+    expect(share((c) => c.rotation < 0)).toBeGreaterThan(0.1)
   })
 
   it('produce percentage splits with leftovers, ties and zeros', () => {
