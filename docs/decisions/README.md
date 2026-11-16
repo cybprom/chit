@@ -1,7 +1,11 @@
 # Decisions
 
-Numbered architecture decision records. One decision per file. Never edit an accepted
-ADR to change its decision: write a new one that supersedes it and link both ways.
+Numbered architecture decision records. One decision per file.
+
+An accepted ADR is never rewritten. When its decision stands but is refined, add a dated
+amendment section at the end, leave the original text as written, and mark the status
+"Accepted, amended YYYY-MM-DD". When its decision is reversed, write a new ADR that
+supersedes it and link both ways.
 
 | # | Decision | Status |
 |---|---|---|
