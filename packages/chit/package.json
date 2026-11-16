@@ -1,0 +1,14 @@
+{
+  "name": "chit-ledger",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A local-first ledger core. No DOM, no framework, no runtime dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  }
+}

@@ -1,0 +1,28 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+	"files": { "includes": ["**", "!spike", "!.plan", "!pnpm-lock.yaml"] },
+	"formatter": { "enabled": false },
+	"assist": { "enabled": false },
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"suspicious": { "noExplicitAny": "error" },
+			"style": { "noNonNullAssertion": "error" }
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["packages/chit/src/**", "!packages/chit/src/**/*.test.ts"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"noUndeclaredDependencies": "error",
+						"noNodejsModules": "error"
+					}
+				}
+			}
+		}
+	]
+}
