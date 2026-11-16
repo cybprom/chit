@@ -147,3 +147,13 @@ ADR-0009. They refine those decisions. They do not reopen this one.
 - More than three peers, and histories longer than sixty operations.
 - The spike's fold still throws on a graph it cannot read where the core must ignore
   the record (ARCHITECTURE I11). No run reached it with causal ingest on.
+
+### Follow-up — 2026-11-16
+
+The three findings above are now recorded: heads and the removal rule in ADR-0003's
+second amendment, causal closure in ADR-0009's amendment and ARCHITECTURE I17. The spike
+was changed to match: no `parents` field, a resolution that picks a side, and a restore
+operation. With those changes 10,000 runs pass on each of seeds 1, 2 and 3
+(`pnpm tsx spike/spike.test.ts 10000 1`). The shape counts in the table above are from
+the earlier harness and no longer reproduce exactly; merged-then-contested now occurs in
+about 300 runs of 10,000, and two different restores of one removal in about 450.

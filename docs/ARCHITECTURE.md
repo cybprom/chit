@@ -83,7 +83,7 @@ chit/
 │  Cloudflare Worker: routes /g/:groupId to its Durable Object    │
 │  ┌────────────── GroupObject (one per group) ───────────────┐   │
 │  │  auth: device ─► member binding, challenge-response      │   │
-│  │  ingest: shape + authorship + contiguity                 │   │
+│  │  ingest: shape + authorship + contiguity + deps held     │   │
 │  │  store: SQLite (records, devices, invites)               │   │
 │  │  relay: delta to joiner, broadcast to the rest           │   │
 │  │  presence: in-memory, heartbeat + TTL                    │   │
@@ -121,6 +121,12 @@ A member has zero or more devices. Losing a phone loses a device, not the member
   vector fully describes a set of records.
 - Record `A` is in the **causal past** of record `B` iff `A.dot.seq <= B.deps[A.dot.replica]`.
 - Two records are **concurrent** iff neither is in the other's past.
+- A record set is **causally closed**: it holds everything in the causal past of every
+  record it holds. Ingest declines a record whose `deps` are not all held (I17). This is
+  what makes "had seen" transitive: if `B` had seen `A`, then whoever had seen `B` had
+  seen `A`. Contiguity alone does not give that (ADR-0009, amendment).
+- Records travel and load in `(lamport, replica, seq)` order. `lamport` is one more than
+  the highest the author had seen, so every record sorts after its whole causal past.
 
 ### Record envelope
 
@@ -146,8 +152,8 @@ type Record = {
 | `member.rename` | memberId, name | last-writer; a name is not money |
 | `device.bind` | memberId, devicePublicKey | written by a joining device |
 | `invite.create` | memberId, tokenHash, hint | lets invites be created offline |
-| `expense.rev` | expenseId, parents[], money, words, stamps | a version of an expense |
-| `expense.remove` | expenseId, parents[], note | a version that removes it |
+| `expense.rev` | expenseId, money, words, stamps | a version of an expense |
+| `expense.remove` | expenseId, note | a version that removes it |
 | `payment.claim` | paymentId, from, to, amountMinor, note | "I've sent it" |
 | `payment.confirm` | paymentId | valid only from `to` |
 | `payment.retract` | paymentId | valid only from `from`, only while unconfirmed |
@@ -164,11 +170,13 @@ type Record = {
         /           \
  rev2 (150.00)     remove          two heads, neither saw the other
         \           /              => contested
-       rev3 (150.00)               parents = both heads
+       rev3 (150.00)               its author had seen both
                                    => one head, resolved
 ```
 
-- A new version's `parents` are all heads its author could see.
+- The edges are not stored. A version does not name its parents: its `deps` already say
+  what its author had seen. A **head** is a version of the expense that no other version
+  of it had seen (ADR-0003, second amendment).
 - Fields are grouped: **money** and **words**. Each version carries, per group, the dot of
   the version that last changed it (`stamps`).
 - Per group, compare stamps across heads and keep the maximal ones. If they all carry the
@@ -177,15 +185,24 @@ type Record = {
   **contested**.
 - Concurrent edits to different groups merge silently (screen 07).
 - A removal counts as changing every group.
-- A contested expense cannot be edited, only resolved. Resolving writes a version whose
-  parents are all heads (screen 06). Anyone in the group may resolve. A resolution stamps
-  the groups that were showing an interim value, so two different resolutions written
-  concurrently are contested again.
+- A contested expense cannot be edited, only resolved. The resolver picks one of the
+  heads, or removal (screen 06). The resolution is a new version, written having seen
+  every head, that takes the picked version's values for the groups that were showing an
+  interim value and stamps exactly those groups. Two different resolutions written
+  concurrently are therefore contested again. Anyone in the group may resolve.
 - While contested, the expense is flagged and a contested group takes an **interim
   value**: the fold of the versions every head had seen, applied recursively if that fold
-  is itself contested. An uncontested group uses its merged value as normal, except that
-  a removal which is one side of the contest has not taken effect in any group.
-  Balances use the result (ADR-0003, amendment).
+  is itself contested. An uncontested group uses its merged value as normal.
+- A removal that was being contested has not taken effect. Among the heads, a removal
+  that is one side of the contest takes effect in no group. In the common past, a removal
+  is passed over if a live version outside that common past is concurrent with it:
+  someone was contesting it, and not every head had seen that. A removal nobody was
+  contesting counts, so the interim value can be "removed": the expense is contested and
+  counts for nothing until someone decides.
+- A removed expense can be **restored**: a live version written on top of the removal,
+  stamping both groups. An edit that changes no value stamps nothing and writes nothing,
+  and removing a removed expense is refused. Balances use the result of all of the above
+  (ADR-0003 and both amendments).
 
 ### Payments and the barrier
 
@@ -229,7 +246,7 @@ client                                   server (GroupObject)
   │ ── auth { deviceId, signature } ──────► │  verify against bound key
   │ ◄─ ready { vector: serverVector } ───── │
   │ ── hello { vector: clientVector } ────► │
-  │ ◄─ records [...] (chunks, in seq order) │  what client lacks
+  │ ◄─ records [...] (chunks, causal order) │  what client lacks
   │ ── records [...] (chunks) ────────────► │  what server lacks
   │ ◄─ ack { vector } ───────────────────── │  after durable write
   │            ... live ...                 │
@@ -247,7 +264,7 @@ These must hold. A change that breaks one needs an ADR first. Each names its tes
 | # | Invariant | Enforced by |
 |---|---|---|
 | I1 | Records are immutable and never deleted. | No API to do either; storage contract test |
-| I2 | Per replica, seqs are contiguous from 1. Ingest rejects a gap. | `set.ts`; property test |
+| I2 | Per replica, seqs are contiguous from 1, and the set is causally closed (I17). Ingest declines a record that would leave a gap or whose `deps` are not all held. Together these let a version vector describe a set exactly and make "had seen" transitive. | `set.ts`; property test |
 | I3 | Merge is commutative, associative and idempotent. | fast-check on `RecordSet` |
 | I4 | The fold is a pure function of the record set. Same set, same `View`, byte for byte. | fast-check: N peers, random interleavings, compare serialised views |
 | I5 | The fold never reads wall-clock time, randomness, locale or insertion order. | Input type has no `wall`; fold iterates in dot order |
@@ -262,6 +279,7 @@ These must hold. A change that breaks one needs an ADR first. Each names its tes
 | I14 | `packages/chit` has zero runtime dependencies and no DOM or Node types. | `tsconfig`, CI check on `package.json` |
 | I15 | A local write is durable before the UI shows it. | Storage contract test |
 | I16 | An incremental fold, if ever added, equals the full fold. | Property test, added with the optimisation |
+| I17 | The record set is always causally closed: it holds every record in the causal past of each record it holds. Clients and the server both decline a record whose `deps` are not all held. Deltas and storage loads are ordered by `(lamport, replica, seq)`. A declined record in a sync chunk restarts the session. | `set.ts`; property test with random delivery order; storage contract test; server integration test |
 
 ## 8. Interfaces
 
@@ -270,7 +288,7 @@ Defined in `packages/chit/src/adapters.ts`. These are the seam for React Native 
 ```ts
 interface StorageAdapter {
   groups(): Promise<GroupId[]>
-  load(group: GroupId): AsyncIterable<Record[]>
+  load(group: GroupId): AsyncIterable<Record[]>               // (lamport, replica, seq) order, I17
   append(group: GroupId, records: Record[]): Promise<void>   // atomic, idempotent by dot
   getMeta(key: string): Promise<string | undefined>
   setMeta(key: string, value: string): Promise<void>

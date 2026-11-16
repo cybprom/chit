@@ -15,9 +15,9 @@ type Change = { amount: number | null; words: number | null }
 type Op =
   | { t: 'add'; p: number; amount: number; words: number; payer: number; among: number }
   | { t: 'edit'; p: number; e: number; change: Change }
-  | { t: 'sloppy'; p: number; e: number; change: Change }
+  | { t: 'restore'; p: number; e: number; change: Change | null }
   | { t: 'remove'; p: number; e: number }
-  | { t: 'resolve'; p: number; e: number; keep: { amount: number; words: number } | null }
+  | { t: 'resolve'; p: number; e: number; side: number | null }
   | { t: 'claim'; p: number; to: number; amount: number }
   | { t: 'confirm'; p: number; i: number }
   | { t: 'sync'; p: number; q: number }
@@ -35,9 +35,9 @@ const change: fc.Arbitrary<Change> = fc.oneof(
 const opArb: fc.Arbitrary<Op> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ t: fc.constant('add' as const), p: peer, amount, words, payer: peer, among: fc.integer({ min: 1, max: 7 }) }) },
   { weight: 9, arbitrary: fc.record({ t: fc.constant('edit' as const), p: peer, e: fc.nat(3), change }) },
-  { weight: 2, arbitrary: fc.record({ t: fc.constant('sloppy' as const), p: peer, e: fc.nat(3), change }) },
+  { weight: 3, arbitrary: fc.record({ t: fc.constant('restore' as const), p: peer, e: fc.nat(3), change: fc.option(change) }) },
   { weight: 4, arbitrary: fc.record({ t: fc.constant('remove' as const), p: peer, e: fc.nat(3) }) },
-  { weight: 6, arbitrary: fc.record({ t: fc.constant('resolve' as const), p: peer, e: fc.nat(3), keep: fc.option(fc.record({ amount, words })) }) },
+  { weight: 6, arbitrary: fc.record({ t: fc.constant('resolve' as const), p: peer, e: fc.nat(3), side: fc.option(fc.nat(2), { freq: 2 }) }) },
   { weight: 2, arbitrary: fc.record({ t: fc.constant('claim' as const), p: peer, to: peer, amount }) },
   { weight: 2, arbitrary: fc.record({ t: fc.constant('confirm' as const), p: peer, i: fc.nat(3) }) },
   { weight: 5, arbitrary: fc.record({ t: fc.constant('sync' as const), p: peer, q: peer }) },
@@ -94,11 +94,12 @@ const SHAPES = [
   'c. merged silently, then contested on top of both heads',
   'd. two different resolutions of one contest',
   'e. money contested while a concurrent words edit merges',
-  'an edit that names one head of the two it saw',
+  'a removed expense restored',
   'a contested expense at the end of the run',
   'a late expense landing after a confirmed payment',
   'a confirm from someone who is not the payee, ignored',
   'a contested expense whose interim value is "removed"',
+  'two different restores of one removal',
 ] as const
 type Shape = (typeof SHAPES)[number]
 type Tally = { shapes: Set<Shape>; declined: number; refused: number; applied: number }
@@ -147,6 +148,10 @@ function classifyPairs(recs: Rec[], tally: Tally): void {
           tally.shapes.add(SHAPES[2])
           if (after) expect(interimHeld(after), 'contested on a merged state counts the merged state')
         }
+        if (samePast && differ && before.contested.length === 0 && before.state.status === 'removed') {
+          tally.shapes.add(SHAPES[10])
+          if (after) expect(interimHeld(after) && after.state.status === 'removed', 'different restores of a removal everyone saw count as removed')
+        }
         if (samePast && differ && before.contested.length > 0) {
           tally.shapes.add(SHAPES[3])
           if (after) expect(interimHeld(after), 'different resolutions keep the interim value of the contest they resolved')
@@ -159,8 +164,9 @@ function classifyPairs(recs: Rec[], tally: Tally): void {
 function classifyState(recs: Rec[], tally: Tally, atEnd: boolean): void {
   for (const vs of graphs(recs)) {
     const r = resolve(vs)
+    // Otherwise it would show an interim value with nothing for anyone to resolve.
+    expect(r.open.length === 0 || r.contested.length > 0, 'only a contested expense shows an interim value')
     if (r.contested.length === 0) continue
-    // Expected never to happen. fast-check found it: spike.ts scenario 12.
     if (r.state.status === 'removed') tally.shapes.add(SHAPES[9])
     if (atEnd) tally.shapes.add(SHAPES[6])
     const w = r.state.status === 'live' ? r.state.stamps.words : null
@@ -200,14 +206,14 @@ function apply(op: Op, peers: Peer[], tally: Tally): void {
       return
     case 'edit':
       return p.editExpense(expense(op.e), edit(op.change))
-    case 'sloppy':
-      p.sloppyEdit(expense(op.e), edit(op.change))
+    case 'restore':
+      p.restoreExpense(expense(op.e), op.change ? edit(op.change) : {})
       tally.shapes.add(SHAPES[5])
       return
     case 'remove':
       return p.removeExpense(expense(op.e))
     case 'resolve':
-      return p.resolveExpense(expense(op.e), op.keep ? { amountMinor: pick(AMOUNTS, op.keep.amount), description: pick(WORDS, op.keep.words) } : 'remove')
+      return p.resolveExpense(expense(op.e), op.side ?? 'remove')
     case 'claim':
       p.claimPayment({ to: pick(ALL, op.to), amountMinor: pick(AMOUNTS, op.amount) / 4 })
       return

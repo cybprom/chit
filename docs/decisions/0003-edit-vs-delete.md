@@ -1,6 +1,6 @@
 # 0003 — Expense as a version graph; concurrent edit and delete is a surfaced conflict
 
-**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
+**Status:** Accepted, amended twice on 2026-11-16 (see Amendment and Second amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -145,3 +145,112 @@ policy.
 - Comparing values needs a canonical form for the money and words groups.
 - Fewer conflicts reach a person than under the original rule.
 - Evidence: `spike/spike.ts`, scenarios 5 to 8.
+
+## Second amendment — 2026-11-16
+
+Running the model under random interleavings (three peers, 10,000 runs, see ADR-0001's
+verdict) found two more faults and settled two open points. Everything above is left as
+written. Where it and this section disagree, this section holds.
+
+### 1. Versions do not name parents; heads are derived
+
+The Decision says "each version names its parents" and finds heads from that. A version
+also carries the vector of what its author had seen. That is two statements of one
+relation, and they can disagree.
+
+Counterexample (seed -695448593). Maya and Theo both change the description to "Dinner
+at Luca's": two heads that agree. Each then changes it again, to different values, and
+each names only one of the two heads as its parent. The head they left out stays a head.
+It had not seen the other first edit, so the versions every head had seen shrink to the
+original, and the interim description is "Dinner": older than what both people were
+looking at. Every device agreed on it.
+
+**Rule.** `parents` is removed from `expense.rev` and `expense.remove`. A head is a
+version of the expense that no other version of it had seen. For authors who would have
+named every head, this gives the same heads.
+
+The alternative was to keep `parents` and validate it against the vector. It lost
+because a field that must always equal something derivable is a field that can only be
+wrong.
+
+### 2. A removal that was being contested has not taken effect
+
+Counterexample (seed -776557507). Sam removes the expense. Maya's edit clashes with that
+removal on her phone; Theo's edit clashes with it on Sam's. Maya resolves hers by
+removing, Sam resolves his by keeping. The two resolutions are concurrent and differ, so
+the expense is contested again. The only versions both resolvers had seen are the
+original and Sam's removal, and those fold to "removed". But neither resolver ever saw
+that removal stand unopposed. Each saw it as one side of a contest.
+
+**Rule.** When folding a common past, a removal is passed over if a live version of the
+expense outside that common past is concurrent with it. Someone was contesting the
+removal, and not every head had seen that. The group then takes the value from one level
+further down, by the same recursion as the first amendment. A removal that no such
+version is concurrent with still counts.
+
+The first amendment's derived rule, "a removal that is one side of a contest has not
+taken effect in any group", is this rule seen from the heads: there, both sides of the
+contest are present, and the removal is held back in every group. This section extends
+it to removals whose contest lies outside the versions being folded.
+
+What the rule gives:
+
+- The counterexample counts at the original value, 120.00.
+- A removal everyone saw, followed by two different concurrent restores, is contested at
+  "removed". The last state everyone saw really was a removal. So the interim value can
+  be "removed", and anything that displays a contested expense must allow for that.
+- Two people who each remove the expense, each after an edit the other had not seen,
+  have removed it. Agreement is not a conflict.
+- Two different concurrent resolutions of an edit against a removal still count at the
+  interim value of the contest they were resolving, as the first amendment says.
+
+Two wider rules were tried and lost.
+
+*Pass over any removal that any live version is concurrent with, at every level.* The
+random run broke it in under forty runs: two people who both remove, each after a
+different edit, would show the expense as live with nothing contested and so nothing for
+anyone to resolve.
+
+*Drop every such removal from the common past before folding it.* For a removal whose
+challenger is outside the common past this is the rule above. For one whose challenger
+is inside, it would let the edit side of an unresolved contest take effect: two
+different resolutions of 150.00 against a removal would count at 150.00, which is option
+B, rejected in the Decision as the interim value.
+
+### 3. A resolution picks a side
+
+The resolver picks one of the head versions, or removal. The resolution takes the picked
+version's values for the groups that were showing an interim value, stamps exactly those
+groups, and keeps the merged value and stamp of the rest. Picking a head that is a
+removal is a removal.
+
+A resolution does not build on the interim value. The interim value can be "removed",
+and then it holds no payer or split to build on. The view lists the sides of a contested
+expense so that a caller picks by position and never handles a version identifier.
+
+### 4. Restore
+
+"Can still change it back" needs an operation the model did not have: a live version
+written on top of a removal. It stamps both groups, because the removal did. It starts
+from what was removed, which is the fold of the versions every removing head had seen.
+The core needs it; the spike has it as `restoreExpense`.
+
+### 5. Two rules for the write API
+
+- **An edit that changes no value stamps nothing.** A group whose value is unchanged
+  keeps its stamp, and an edit that changes nothing writes no record. Otherwise opening
+  an expense and saving it untouched would contest a concurrent removal.
+- **Removing a removed expense is refused.** A second removal on top of the first would
+  be a version concurrent with any restore, and would contest it for no reason.
+
+### Consequences
+
+- Records are smaller, and one class of malformed graph cannot be written.
+- Finding heads compares versions pairwise. Expenses have few versions; the fold
+  benchmark will say if it matters.
+- The interim value is "removed" in about 5% of random runs once restore exists. It is
+  not a corner case.
+- A restore over two agreeing removals starts from the last state both removers had
+  seen, which can be older than what either of them removed.
+- Evidence: `spike/spike.ts` scenarios 12, 13, 13b, 13c and 14, and the expectations in
+  `spike/spike.test.ts`.

@@ -12,7 +12,7 @@ theo.removeExpense(dinner) // offline, and never saw the edit
 sync(maya, theo)
 console.log(theo.view().expenses) // contested, still counted at 120.00
 
-theo.resolveExpense(dinner, { amountMinor: 15000, description: 'Dinner' })
+theo.resolveExpense(dinner, 0) // the first of theo.view().expenses[0].sides: 150.00
 const payment = theo.claimPayment({ to: 'maya', amountMinor: 7500 })
 sync(maya, theo)
 maya.confirmPayment(payment)

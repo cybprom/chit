@@ -1,6 +1,6 @@
 # 0009 — Version-vector delta exchange over a star topology, JSON frames
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -66,3 +66,57 @@ because readable frames are worth more than bytes during development.
 - The payload benchmark shows encoding overhead dominating. Swap the frame codec; the
   session logic does not change.
 - Offline device-to-device sync becomes a requirement. Needs ADR-0007's signatures first.
+
+## Amendment — 2026-11-16
+
+The Decision above orders records "in ascending seq per replica" and rejects a chunk
+"that would leave a gap". Running the spike with records delivered one at a time in a
+random order showed that this is not enough. The original text is left as written. Where
+it and this section disagree, this section holds.
+
+### What went wrong
+
+Contiguity is a property of one replica's records. Causality runs across replicas. A
+receiver can hold `B:2` without the `A:2` that the author of `B:2` had seen, with no gap
+anywhere. If it then writes, its own `deps` cover `B:2` and not `A:2`. From that point
+"had seen" is not transitive: a record has seen `B:2`, `B:2` has seen `A:2`, and the
+record has not seen `A:2`. The fold relies on transitivity to find heads and the common
+past of heads (ADR-0003). With the check below switched off, the spike's fold met a
+stamp pointing at a version it did not hold within about 200 runs (seed 173968733).
+
+### Rule
+
+- **A record set is always causally closed.** It holds every record in the causal past
+  of each record it holds (ARCHITECTURE I17).
+- **Ingest declines a record whose `deps` are not all held**, as it already declines a
+  gap. Declining is not dropping: the record is offered again later.
+- **Deltas are ordered by `(lamport, replica, seq)`.** A record's `lamport` is one more
+  than the highest its author had seen, so in this order every record follows its whole
+  causal past, and every prefix of a delta is causally closed on top of a closed
+  receiver. Chunks may be cut anywhere. Step 3 of the session sends in this order.
+- **Storage loads use the same order**, so a set rebuilt from disk is closed at every
+  step. This is part of the storage contract (ADR-0010).
+- **A declined record inside a sync chunk restarts the session from step 1**, as a gap
+  does. Between two correct parties it cannot happen; it means a frame was lost,
+  reordered or malformed.
+- **The server applies the same check.** Its set is the one every device catches up
+  from, so it must be closed too.
+
+### Alternatives
+
+**Keep ingest as it was and fold only the causally closed prefix.** The set would hold
+records the fold cannot yet see. It lost because it creates two states for a record,
+held and visible, and every write would have to cite the visible vector rather than the
+held one to keep `deps` honest. One rule at the door is smaller.
+
+**Buffer out-of-order records inside ingest.** Equivalent to the above with the second
+state hidden in the set. Not needed once the sender orders correctly; a restart covers
+the rest.
+
+### Consequences
+
+- A contiguous record can be declined. Callers of ingest must treat "not yet" as normal.
+- Sorting a delta needs `lamport` in the server's index, not only `(replica, seq)`.
+- Property tests must deliver records in arbitrary order, not only whole deltas. The
+  spike declined and re-offered about 95,000 deliveries in 10,000 runs.
+- Evidence: `spike/spike.test.ts`; the flag `CAUSAL_INGEST` in `spike/spike.ts`.

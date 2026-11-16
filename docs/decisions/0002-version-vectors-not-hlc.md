@@ -1,6 +1,6 @@
 # 0002 — Causality by version vectors; wall clock is display only
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -55,3 +55,14 @@ The fold's input type omits it, so a merge decision cannot depend on it by accid
 - Measured payload size (M7) shows vectors dominating record size. First response would
   be delta-encoding vectors on the wire, not changing the model.
 - Groups grow beyond a few dozen replicas.
+
+## Amendment — 2026-11-16
+
+The Decision keeps explicit parents on expense versions "because the fold needs heads
+cheaply". They are removed. The spike showed that parents and vectors can disagree and
+that the fold then gives a wrong value; heads are now derived from vectors alone
+(ADR-0003, second amendment). The vector was already the source of truth. It is now the
+only one. The rest of this decision stands.
+
+The vector is trusted to be transitive, which holds only for a causally closed record
+set (ADR-0009, amendment).
