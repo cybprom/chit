@@ -1,6 +1,6 @@
 # 0005 — Exact minimum-transfer plan up to 12 people, greedy above
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
