@@ -1,0 +1,356 @@
+# ARCHITECTURE.md
+
+How Tally is built. What it looks like is DESIGN.md. Why each choice was made is
+docs/decisions/. This file is the map and the list of things that must stay true.
+
+## 1. Two deliverables
+
+1. **`chit`** — a local-first ledger core. Plain TypeScript, no DOM, no framework, no
+   runtime dependencies. Runs unmodified in browsers, Node and Hermes.
+2. **Tally** — a PWA expense splitter that exists to prove `chit` works.
+
+Plus a small sync server. The server is a relay with an auth boundary, not a source of
+truth for merge decisions.
+
+## 2. The idea in one paragraph
+
+Every write is an immutable **record** added to a grow-only set. Each record carries the
+**version vector** its author had seen when writing it. Devices exchange the records the
+other lacks. Everything a user sees — expenses, conflicts, balances, the settlement plan —
+is a **pure function of the set**, called the fold. Two devices holding the same set
+compute the same answer because there is nothing else for the answer to depend on.
+Convergence is set union. Meaning lives entirely in the fold.
+
+## 3. Repository layout
+
+```
+chit/
+├── packages/
+│   ├── chit/                  the core (npm: chit-ledger)
+│   │   ├── src/
+│   │   │   ├── record.ts      record types, shape validation
+│   │   │   ├── clock.ts       dots, version vectors
+│   │   │   ├── set.ts         RecordSet: ingest, delta, contiguity
+│   │   │   ├── money.ts       minor units, allocation, conversion
+│   │   │   ├── fold/
+│   │   │   │   ├── members.ts
+│   │   │   │   ├── expenses.ts    version DAG, heads, contested
+│   │   │   │   ├── payments.ts    claim, confirm, retract, reopen, barrier
+│   │   │   │   ├── balances.ts    net and pairwise
+│   │   │   │   ├── simplify.ts    settlement plan
+│   │   │   │   └── index.ts       fold(set) -> View
+│   │   │   ├── sync.ts        protocol session (pure state machine)
+│   │   │   ├── driver.ts      connects session + transport + backoff
+│   │   │   ├── replica.ts     public API
+│   │   │   ├── adapters.ts    StorageAdapter, TransportAdapter, Signer, Runtime
+│   │   │   ├── memory.ts      MemoryStorage, loopback transport (for tests and Node)
+│   │   │   └── metrics.ts     Metrics hook interface
+│   │   └── test/
+│   ├── chit-storage-idb/      npm: chit-ledger-idb (uses idb)
+│   └── chit-transport-ws/     npm: chit-ledger-ws
+├── apps/
+│   ├── server/                Cloudflare Worker + one Durable Object per group
+│   └── web/                   Vite + React PWA
+├── bench/                     benchmark scripts (payload, storm, storage, fold)
+├── spike/                     Milestone 0, kept for the writeup
+├── scripts/check-design.ts    bans off-system classes in apps/web
+├── docs/design-reference/          screenshots (reference, not specification)
+└── docs/decisions/                 ADRs
+```
+
+## 4. Boundaries
+
+```
+┌──────────────────────────── device ─────────────────────────────┐
+│                                                                 │
+│   apps/web  (React, Tailwind)                                   │
+│      │  reads View snapshots, calls intent methods              │
+│      ▼                                                          │
+│   ┌──────────────────────── chit ─────────────────────────┐     │
+│   │  Replica ── RecordSet ── fold ──► View                │     │
+│   │     │            ▲                                    │     │
+│   │     │            │ ingest                             │     │
+│   │     ▼            │                                    │     │
+│   │  SyncDriver ── SyncSession (pure)                     │     │
+│   └────┬──────────────┬──────────────┬───────────┬────────┘     │
+│        │              │              │           │              │
+│  StorageAdapter  TransportAdapter  Signer     Runtime           │
+│   (IndexedDB)     (WebSocket)    (WebCrypto) (time, random,     │
+│                        │                      timers)           │
+└────────────────────────┼────────────────────────────────────────┘
+                         │ wss
+┌────────────────────────▼────────────────────────────────────────┐
+│  Cloudflare Worker: routes /g/:groupId to its Durable Object    │
+│  ┌────────────── GroupObject (one per group) ───────────────┐   │
+│  │  auth: device ─► member binding, challenge-response      │   │
+│  │  ingest: shape + authorship + contiguity                 │   │
+│  │  store: SQLite (records, devices, invites)               │   │
+│  │  relay: delta to joiner, broadcast to the rest           │   │
+│  │  presence: in-memory, heartbeat + TTL                    │   │
+│  └──────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+Rules for the boundaries:
+
+- `packages/chit` imports nothing from the DOM, Node built-ins, React or any package.
+  Its `tsconfig` sets `lib: ["ES2022"]` and `types: []`, so `window`, `document`,
+  `indexedDB`, `WebSocket`, `crypto` and `setTimeout` do not type-check there.
+- Everything environmental reaches the core through four interfaces (§8).
+- The web app never touches records. It reads a `View` and calls intent methods
+  (`addExpense`, `resolveExpense`, `claimPayment`).
+- The server never runs the fold. It does not decide what an expense is worth.
+
+## 5. Data model
+
+### Identity
+
+| Thing | What it is |
+|---|---|
+| **Group** | 128-bit random id. One ledger, one Durable Object. |
+| **Member** | A person in a group: an id and a display name. May exist before any phone is attached (screen 19). Balances belong to members. |
+| **Device** | A P-256 key pair generated on first run. `deviceId` = truncated hash of the public key. |
+| **Replica** | One device's writer identity inside one group. `replicaId = deviceId`. |
+
+A member has zero or more devices. Losing a phone loses a device, not the member.
+
+### Dots and version vectors
+
+- A **dot** is `(replicaId, seq)`. `seq` starts at 1 and has no gaps per replica.
+- A **version vector** maps `replicaId → highest seq seen`. Because seqs are contiguous, a
+  vector fully describes a set of records.
+- Record `A` is in the **causal past** of record `B` iff `A.dot.seq <= B.deps[A.dot.replica]`.
+- Two records are **concurrent** iff neither is in the other's past.
+
+### Record envelope
+
+```ts
+type Record = {
+  dot: { replica: ReplicaId; seq: number }
+  deps: VersionVector        // what the author had seen, excluding this record
+  lamport: number            // 1 + max lamport seen; tie-break only
+  author: MemberId           // who acted (server-checked against the device binding)
+  wall: number               // author's wall clock, ms. DISPLAY ONLY
+  body: Body
+}
+```
+
+`wall` is stripped before the fold runs. The fold's input type does not have the field.
+
+### Bodies
+
+| Type | Fields | Notes |
+|---|---|---|
+| `group.meta` | name, currency | last-writer by `(lamport, replica)`; not money |
+| `member.add` | memberId, name | |
+| `member.rename` | memberId, name | last-writer; a name is not money |
+| `device.bind` | memberId, devicePublicKey | written by a joining device |
+| `invite.create` | memberId, tokenHash, hint | lets invites be created offline |
+| `expense.rev` | expenseId, parents[], money, words, stamps | a version of an expense |
+| `expense.remove` | expenseId, parents[], note | a version that removes it |
+| `payment.claim` | paymentId, from, to, amountMinor, note | "I've sent it" |
+| `payment.confirm` | paymentId | valid only from `to` |
+| `payment.retract` | paymentId | valid only from `from`, only while unconfirmed |
+| `reopen.request` | paymentId | either party |
+| `reopen.answer` | requestId, accept | valid only from the other party |
+
+`money` = `{ amountMinor, currency, rate?, paidBy, split: { kind, shares[] } }`.
+`words` = `{ description, date, note? }`. `date` is a calendar date the user asserted.
+
+### An expense is a small version graph
+
+```
+        rev1 (120.00)
+        /           \
+ rev2 (150.00)     remove          two heads, neither saw the other
+        \           /              => contested
+       rev3 (150.00)               parents = both heads
+                                   => one head, resolved
+```
+
+- A new version's `parents` are all heads its author could see.
+- Fields are grouped: **money** and **words**. Each version carries, per group, the dot of
+  the version that last changed it (`stamps`).
+- Per group, compare stamps across heads. One maximal stamp: no conflict, take it. More
+  than one, mutually concurrent: that group is **contested**.
+- Concurrent edits to different groups merge silently (screen 07).
+- A removal counts as changing every group.
+- A contested expense cannot be edited, only resolved. Resolving writes a version whose
+  parents are all heads (screen 06). Anyone in the group may resolve.
+- While contested, balances use the last version every head had seen (ADR-0003) and the
+  expense is flagged.
+
+### Payments and the barrier
+
+```
+ claim ──► confirm ──► [reopen.request ──► reopen.answer(accept)] ──► void
+   │
+   └──► retract (payer only, only before confirm) ──► void
+```
+
+- A payment is a fixed amount between two members. It never recomputes.
+- **Balance arithmetic is a plain sum**: shares of live expenses minus non-void payments.
+  A late expense changes the residual; it never changes a payment.
+- The **barrier** is a classification, not arithmetic. An expense version is *inside* a
+  confirmed payment iff it is in the causal past of the claim. Otherwise it lands after
+  the barrier (screen 12). Wall-clock time plays no part.
+- Validity is decided in the fold from `author`: a confirm not written by the payee is
+  ignored, everywhere, identically. This is the reversal rule (DESIGN §4) as code.
+
+## 6. Data flow
+
+### A local write
+
+```
+UI intent ─► Replica.addExpense()
+               ├─ build record (next seq, deps = current vector, lamport)
+               ├─ StorageAdapter.append()   ◄── durable before anything else
+               ├─ RecordSet.ingest()
+               ├─ fold ─► new View ─► subscribers (UI re-renders)
+               └─ SyncDriver.notify()       ◄── sends if connected, else nothing
+```
+
+The UI updates after the local append, never after the network. There is no pending
+state for a write, because locally it is not pending.
+
+### A sync session
+
+```
+client                                   server (GroupObject)
+  │ ── open socket ───────────────────────► │
+  │ ◄─ challenge { nonce } ──────────────── │
+  │ ── auth { deviceId, signature } ──────► │  verify against bound key
+  │ ◄─ ready { vector: serverVector } ───── │
+  │ ── hello { vector: clientVector } ────► │
+  │ ◄─ records [...] (chunks, in seq order) │  what client lacks
+  │ ── records [...] (chunks) ────────────► │  what server lacks
+  │ ◄─ ack { vector } ───────────────────── │  after durable write
+  │            ... live ...                 │
+  │ ◄─ records [...]  (others' writes) ──── │
+  │ ── presence { activity } ─────────────► │  ephemeral, never stored
+```
+
+Sync status in the footer is derived, not tracked: `held offline` = own records with
+`seq` above the last acked seq.
+
+## 7. Invariants
+
+These must hold. A change that breaks one needs an ADR first. Each names its test.
+
+| # | Invariant | Enforced by |
+|---|---|---|
+| I1 | Records are immutable and never deleted. | No API to do either; storage contract test |
+| I2 | Per replica, seqs are contiguous from 1. Ingest rejects a gap. | `set.ts`; property test |
+| I3 | Merge is commutative, associative and idempotent. | fast-check on `RecordSet` |
+| I4 | The fold is a pure function of the record set. Same set, same `View`, byte for byte. | fast-check: N peers, random interleavings, compare serialised views |
+| I5 | The fold never reads wall-clock time, randomness, locale or insertion order. | Input type has no `wall`; fold iterates in dot order |
+| I6 | For every expense version, split shares sum exactly to the amount. | Constructor; fold ignores violators deterministically |
+| I7 | All money is integer minor units. No floats in `money.ts` or the fold. | Lint rule + tests |
+| I8 | Net balances across a group sum to zero. | Property test |
+| I9 | The settlement plan is a pure function of net balances and member ids. | Property test: permute input order |
+| I10 | A payment's amount never changes after it is written. | Immutability (I1) |
+| I11 | Ingest checks shape and authorship. Only the fold decides meaning. A semantically invalid record is stored and ignored, never dropped. | Server and client share `record.ts` validation |
+| I12 | The server sends a group's records only to a socket authenticated as a device bound to a member of that group. | Server integration tests |
+| I13 | The server accepts a record only if its replica belongs to the same member as the authenticated device, and `author` is that member. | Server integration tests |
+| I14 | `packages/chit` has zero runtime dependencies and no DOM or Node types. | `tsconfig`, CI check on `package.json` |
+| I15 | A local write is durable before the UI shows it. | Storage contract test |
+| I16 | An incremental fold, if ever added, equals the full fold. | Property test, added with the optimisation |
+
+## 8. Interfaces
+
+Defined in `packages/chit/src/adapters.ts`. These are the seam for React Native later.
+
+```ts
+interface StorageAdapter {
+  groups(): Promise<GroupId[]>
+  load(group: GroupId): AsyncIterable<Record[]>
+  append(group: GroupId, records: Record[]): Promise<void>   // atomic, idempotent by dot
+  getMeta(key: string): Promise<string | undefined>
+  setMeta(key: string, value: string): Promise<void>
+  estimate?(): Promise<{ bytes: number }>
+}
+
+interface TransportAdapter {
+  connect(url: string, on: {
+    open(): void
+    message(text: string): void
+    close(reason: string): void
+  }): { send(text: string): void; close(): void }
+}
+
+interface Signer {
+  publicKey(): Promise<Uint8Array>
+  sign(bytes: Uint8Array): Promise<Uint8Array>
+}
+
+interface Runtime {
+  now(): number
+  randomBytes(n: number): Uint8Array
+  setTimer(ms: number, fn: () => void): unknown
+  clearTimer(handle: unknown): void
+}
+```
+
+| Interface | Web | Node (tests, bench) | React Native (later) |
+|---|---|---|---|
+| StorageAdapter | IndexedDB via `idb` | `MemoryStorage` | SQLite or MMKV |
+| TransportAdapter | `WebSocket` | loopback, or `ws` | `WebSocket` |
+| Signer | WebCrypto, non-extractable key | generated in memory | Keychain / Keystore |
+| Runtime | browser globals | fake clock, seeded random | RN globals |
+
+`Runtime` exists so tests control time and randomness, and because Hermes does not
+provide `crypto.getRandomValues` without a polyfill.
+
+## 9. Web app
+
+- **Vite SPA**, React, TypeScript strict, Tailwind v4. Installed as a PWA through
+  `vite-plugin-pwa`; the shell, both fonts and all routes are precached (ADR-0011).
+- **State.** The replica is the store. Components subscribe with `useSyncExternalStore`
+  to an immutable `View` snapshot. No TanStack Query: there is no server cache to manage.
+  Zustand only for ephemeral UI state that is not in the ledger (ADR-0015).
+- **Signal colour is computed once per screen.** A screen-level function derives the
+  single obligation from the `View` and passes it down. Components do not decide to be
+  yellow (DESIGN failure mode 1).
+- **Motion** is CSS transitions using the duration tokens. No animation library.
+- **Online detection** comes from the socket's state, never `navigator.onLine`.
+
+## 10. Server
+
+- One **Durable Object per group**, addressed by group id. Single-threaded, so ingest
+  needs no locking.
+- **SQLite storage** in the object: `records(replica, seq, json)`, `devices`, `invites`.
+- **Hibernating WebSockets**, so idle groups cost nothing.
+- **Auth** is an in-band challenge-response on the socket (browsers cannot set WebSocket
+  headers). Unauthenticated sockets receive nothing and are closed after a short timeout.
+- **Reconnect storms**: clients use full-jitter exponential backoff; the server sends
+  catch-up in bounded chunks and coalesces broadcasts (ADR-0013).
+- **Presence** is in memory only, with heartbeat and TTL reaping.
+
+## 11. What to measure from day one
+
+`Metrics` is an optional hook object passed to the replica and the server. It costs
+nothing when absent.
+
+| Hook | Feeds benchmark |
+|---|---|
+| `syncBytes(direction, n)` | payload size after N minutes offline |
+| `syncRecords(direction, n)` | same, in records |
+| `sessionMs(phase, ms)` | convergence time for 30 simultaneous reconnects |
+| `foldMs(records, ms)` | fold cost at 1k and 10k records |
+| `storageBytes(n)` | storage footprint per 1000 expenses |
+
+Scripts in `bench/` drive these with a seeded workload so results are reproducible. The
+workload generator is the same one the property tests use.
+
+## 12. Known limits of this design
+
+Stated here so nobody discovers them later and calls them bugs.
+
+- **No end-to-end encryption.** The server stores plaintext records.
+- **Members are trusted to be who the server says.** Records are not individually signed.
+  A compromised server could forge authorship.
+- **Removing a member** is not in v1. Stopping their sync would not recall their copy.
+- **Star topology.** Devices sync through the server, never directly with each other.
+- **History is never compacted.** Acceptable for a ledger of this size; measured in M7.
+- **Plan determinism is per algorithm version.** Devices on different app versions could
+  compute different plans. Once someone acts, the payment is data and is the same for all.

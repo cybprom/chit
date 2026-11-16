@@ -1,0 +1,46 @@
+# Decisions
+
+Numbered architecture decision records. One decision per file. Never edit an accepted
+ADR to change its decision: write a new one that supersedes it and link both ways.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-record-set-over-crdt-library.md) | Hand-rolled grow-only record set, not Loro or Yjs | Proposed, pending spike |
+| [0002](0002-version-vectors-not-hlc.md) | Causality by version vectors; wall clock is display only | Accepted |
+| [0003](0003-edit-vs-delete.md) | Expense as a version graph; concurrent edit and delete is a surfaced conflict | Accepted |
+| [0004](0004-settlement-causality.md) | Payments are fixed amounts; the barrier is a causal classification | Accepted |
+| [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted |
+| [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted |
+| [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted |
+| [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted |
+| [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted |
+| [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted |
+| [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted |
+| [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted |
+| [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted |
+| [0014](0014-storage-eviction.md) | Warn on risk, export, recover by re-invite | Accepted |
+| [0015](0015-web-state.md) | The replica is the store; no query cache, no animation library | Accepted |
+
+## Template
+
+```md
+# NNNN — Title
+
+**Status:** Proposed | Accepted | Superseded by NNNN
+**Date:** YYYY-MM-DD
+
+## Context
+What forced a decision. Facts, not opinions.
+
+## Options
+Each option, with what it costs.
+
+## Decision
+What we chose, and why the others lost.
+
+## Consequences
+What is now easier, harder, or ruled out.
+
+## Revisit if
+The observable condition that should reopen this.
+```
