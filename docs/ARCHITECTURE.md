@@ -190,6 +190,12 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 `money` = `{ amountMinor, currency, rate?, paidBy, split: { kind, shares[] } }`.
 `words` = `{ description, date, note? }`. `date` is a calendar date the user asserted.
 
+Shares are worked out once, by the author, and stored as amounts; `kind` (`equal`,
+`exact`, `percent`) records how they were entered and nothing recomputes them. Where an
+amount does not divide, every share is rounded down and the units left over go to the
+largest fractions, lowest member id first on a tie. Percentages are basis points summing
+to 10 000. Shares are listed in member id order.
+
 ### An expense is a small version graph
 
 ```
@@ -298,7 +304,7 @@ These must hold. A change that breaks one needs an ADR first. Each names its tes
 | I4 | The fold is a pure function of the record set. Same set, same `View`, byte for byte. | fast-check: N peers, random interleavings, compare serialised views |
 | I5 | The fold never reads wall-clock time, randomness, locale or insertion order. | Input type has no `wall`; fold iterates in dot order |
 | I6 | For every expense version, split shares sum exactly to the amount. | Constructor; fold ignores violators deterministically |
-| I7 | All money is integer minor units. No floats in `money.ts` or the fold. | Lint rule + tests |
+| I7 | All money is integer minor units. No floats in `money.ts` or the fold. | `scripts/check-integer-money.mjs` in lint; tests |
 | I8 | Net balances across a group sum to zero. | Property test |
 | I9 | The settlement plan is a pure function of net balances and member ids. | Property test: permute input order |
 | I10 | A payment's amount never changes after it is written. | Immutability (I1) |

@@ -1,5 +1,7 @@
 export type { Dot, ReplicaId, Stamped, VersionVector } from './clock.ts'
 export { compareDots, compareText, concurrent, covers, dominates, inPast, seqOf } from './clock.ts'
+export type { MoneyErrorReason, Part, Share, Split } from './money.ts'
+export { isSplitOf, MoneyError, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 export type { Body, MemberId, Record } from './record.ts'
 export { isRecord, sameContent } from './record.ts'
 export type { IngestResult } from './set.ts'

@@ -8,8 +8,9 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck && tsc -p spike",
-    "lint": "biome lint . && pnpm check:core",
+    "lint": "biome lint . && pnpm check:core && pnpm check:money",
     "check:core": "node scripts/check-core-dependencies.mjs",
+    "check:money": "node scripts/check-integer-money.mjs",
     "test": "vitest run"
   },
   "devDependencies": {
