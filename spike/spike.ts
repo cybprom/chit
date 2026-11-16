@@ -1,5 +1,5 @@
 // Spike: can a pure fold over a grow-only record set express the expense merge
-// policy and converge? One file, three in-memory peers, four scripted scenarios.
+// policy and converge? One file, three in-memory peers, eight scripted scenarios.
 // Deliberately ugly. See docs/decisions/0001, 0002, 0003.
 //
 //   pnpm tsx spike/spike.ts
@@ -38,46 +38,57 @@ type Group = 'money' | 'words'
 const GROUPS: Group[] = ['money', 'words']
 
 type State = { status: 'live'; money: Money; words: Words; stamps: Stamps } | { status: 'removed' }
-type Resolved = { heads: Dot[]; contested: Group[]; state: State }
+// contested: groups whose heads disagree. open: groups showing the interim value,
+// which is what a resolution decides.
+type Resolved = { heads: Dot[]; contested: Group[]; open: Group[]; state: State }
 
 // A removal counts as changing every group.
 const stampOf = (v: Version, g: Group): Dot => (v.body.type === 'expense.remove' ? v.dot : v.body.stamps[g])
+
+function canon(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canon).join(',')}]`
+  if (typeof x === 'object' && x !== null) {
+    const o = x as { [k: string]: unknown }
+    return `{${Object.keys(o).sort(cmpStr).map((k) => `${JSON.stringify(k)}:${canon(o[k])}`).join(',')}}`
+  }
+  return JSON.stringify(x)
+}
+const valueOf = (h: Version, g: Group): string => (h.body.type === 'expense.remove' ? 'removed' : canon(h.body[g]))
 
 function resolve(versions: Version[]): Resolved {
   const byKey = new Map(versions.map((v) => [key(v.dot), v]))
   const named = new Set(versions.flatMap((v) => v.body.parents.map(key)))
   const heads = versions.filter((v) => !named.has(key(v.dot))).sort((a, b) => cmpDot(a.dot, b.dot))
 
-  // Per group: the stamps across heads that no other stamp has seen.
-  const maximal = (g: Group): Dot[] => {
-    const stamps = [...new Map(heads.map((h) => [key(stampOf(h, g)), stampOf(h, g)])).values()]
-    return stamps.filter((s) => !stamps.some((t) => key(t) !== key(s) && inPast(s, byKey.get(key(t)) ?? never())))
+  // Per group: the stamps across heads that no other stamp has seen, each with a head carrying it.
+  const maximal = (g: Group): { stamp: Dot; head: Version }[] => {
+    const carried = [...new Map(heads.map((h) => [key(stampOf(h, g)), { stamp: stampOf(h, g), head: h }])).values()]
+    return carried
+      .filter((s) => !carried.some((t) => key(t.stamp) !== key(s.stamp) && inPast(s.stamp, byKey.get(key(t.stamp)) ?? never())))
+      .sort((a, b) => cmpDot(a.stamp, b.stamp))
   }
   const max = { money: maximal('money'), words: maximal('words') }
-  const contested = GROUPS.filter((g) => max[g].length > 1)
 
-  if (contested.length > 0) {
-    // Interim value: the state of the part of the graph every head had seen.
-    // Strictly smaller than `versions`, so this terminates.
-    const common = versions.filter((v) => heads.every((h) => inPast(v.dot, h)))
-    const seen: State = common.length > 0 ? resolve(common).state : { status: 'removed' }
-    return { heads: heads.map((h) => h.dot), contested, state: seen }
-  }
+  // Agreement is not a conflict: contested only if the maximal stamps carry different values.
+  const contested = GROUPS.filter((g) => new Set(max[g].map((m) => valueOf(m.head, g))).size > 1)
+  const removalWins = (g: Group) => max[g][0]?.head.body.type === 'expense.remove'
+  // A removal that is one side of a contest has not taken effect in any group.
+  const open = GROUPS.filter((g) => contested.includes(g) || (contested.length > 0 && removalWins(g)))
 
-  const winner = (g: Group): { head: Version; stamp: Dot } => {
-    const stamp = max[g][0] ?? never()
-    return { head: heads.find((h) => key(stampOf(h, g)) === key(stamp)) ?? never(), stamp }
+  // Interim: the fold of the versions every head had seen. Strictly smaller, so it terminates.
+  const common = versions.filter((v) => heads.every((h) => inPast(v.dot, h)))
+  const interim: State = open.length > 0 && common.length > 0 ? resolve(common).state : { status: 'removed' }
+
+  const group = <G extends Group>(g: G): { value: { money: Money; words: Words }[G]; stamp: Dot } | null => {
+    if (open.includes(g)) return interim.status === 'live' ? { value: interim[g], stamp: interim.stamps[g] } : null
+    const m = max[g][0] ?? never()
+    return m.head.body.type === 'expense.remove' ? null : { value: m.head.body[g], stamp: m.stamp }
   }
-  const m = winner('money')
-  const w = winner('words')
-  if (m.head.body.type === 'expense.remove' || w.head.body.type === 'expense.remove') {
-    return { heads: heads.map((h) => h.dot), contested, state: { status: 'removed' } }
-  }
-  return {
-    heads: heads.map((h) => h.dot),
-    contested,
-    state: { status: 'live', money: m.head.body.money, words: w.head.body.words, stamps: { money: m.stamp, words: w.stamp } },
-  }
+  const money = group('money')
+  const words = group('words')
+  const state: State =
+    money && words ? { status: 'live', money: money.value, words: words.value, stamps: { money: money.stamp, words: words.stamp } } : { status: 'removed' }
+  return { heads: heads.map((h) => h.dot), contested, open, state }
 }
 
 type ExpenseView = {
@@ -188,8 +199,12 @@ class Peer {
     return fold(this.foldInput())
   }
 
+  private graph(expenseId: string): Resolved {
+    return resolve(this.foldInput().filter(isVersion).filter((v) => v.body.expenseId === expenseId))
+  }
+
   private current(expenseId: string): Resolved {
-    const r = resolve(this.foldInput().filter(isVersion).filter((v) => v.body.expenseId === expenseId))
+    const r = this.graph(expenseId)
     if (r.contested.length > 0) throw new Error('contested: resolve it, do not edit it')
     return r
   }
@@ -230,6 +245,28 @@ class Peer {
   removeExpense(expenseId: string): void {
     const cur = this.current(expenseId)
     this.write(() => ({ type: 'expense.remove', expenseId, parents: cur.heads, note: '' }))
+  }
+
+  // A resolution descends from every head and stamps the groups that were open.
+  resolveExpense(expenseId: string, pick: 'remove' | { amountMinor: number; description: string }): void {
+    const r = this.graph(expenseId)
+    if (r.contested.length === 0) throw new Error('nothing to resolve')
+    if (pick === 'remove') {
+      this.write(() => ({ type: 'expense.remove', expenseId, parents: r.heads, note: '' }))
+      return
+    }
+    const s = r.state
+    if (s.status !== 'live') throw new Error('spike: no interim value to build the kept version from')
+    const among = s.money.split.shares.map((x) => x.member)
+    const decides = (g: Group) => r.open.includes(g)
+    this.write((dot) => ({
+      type: 'expense.rev',
+      expenseId,
+      parents: r.heads,
+      money: decides('money') ? { ...s.money, amountMinor: pick.amountMinor, split: { kind: 'equal', shares: equalSplit(pick.amountMinor, among) } } : s.money,
+      words: decides('words') ? { ...s.words, description: pick.description } : s.words,
+      stamps: { money: decides('money') ? dot : s.stamps.money, words: decides('words') ? dot : s.stamps.words },
+    }))
   }
 }
 
@@ -344,6 +381,68 @@ function report(title: string, w: World, expectNet: { [member: string]: number }
   sync(w.theo, w.sam)
   sync(w.maya, w.theo)
   report('4. concurrent description and amount edits', w, { maya: 10000, theo: -5000, sam: -5000 }, (e) => e.length === 1 && e[0]?.contested === false && e[0].description === "Dinner at Luca's" && e[0].amountMinor === 15000, 'merged: new description and new amount, not contested')
+}
+
+// 5. Concurrent removals agree: removed, nothing to contest.
+{
+  const w = world()
+  const id = w.maya.addExpense({ description: 'Dinner', amountMinor: 12000, paidBy: 'maya', among: ALL })
+  sync(w.maya, w.theo)
+  sync(w.maya, w.sam)
+  w.maya.removeExpense(id)
+  w.theo.removeExpense(id)
+  sync(w.sam, w.theo)
+  sync(w.maya, w.sam)
+  sync(w.theo, w.maya)
+  report('5. concurrent removals', w, { maya: 0, theo: 0, sam: 0 }, (e) => e.length === 1 && e[0]?.status === 'removed' && e[0].contested === false, 'removed, not contested')
+}
+
+// 6. Concurrent identical amount edits agree: that edit, nothing to contest.
+{
+  const w = world()
+  const id = w.maya.addExpense({ description: 'Dinner', amountMinor: 12000, paidBy: 'maya', among: ALL })
+  sync(w.maya, w.theo)
+  sync(w.maya, w.sam)
+  w.maya.editExpense(id, { amountMinor: 15000 })
+  w.theo.editExpense(id, { amountMinor: 15000 })
+  sync(w.theo, w.sam)
+  sync(w.sam, w.maya)
+  sync(w.maya, w.theo)
+  report('6. concurrent identical amount edits', w, { maya: 10000, theo: -5000, sam: -5000 }, (e) => e.length === 1 && e[0]?.status === 'live' && e[0].contested === false && e[0].amountMinor === 15000, '150.00, not contested')
+}
+
+// 7. Merged, then contested: the interim value is the merged state, which no single version holds.
+{
+  const w = world()
+  const id = w.maya.addExpense({ description: 'Dinner', amountMinor: 12000, paidBy: 'maya', among: ALL })
+  sync(w.maya, w.theo)
+  sync(w.maya, w.sam)
+  w.maya.editExpense(id, { description: "Dinner at Luca's" })
+  w.theo.editExpense(id, { amountMinor: 15000 })
+  sync(w.maya, w.theo) // both now see "Dinner at Luca's" at 150.00, held as two heads
+  w.maya.editExpense(id, { amountMinor: 18000 })
+  w.theo.removeExpense(id)
+  sync(w.sam, w.theo)
+  sync(w.maya, w.sam)
+  sync(w.theo, w.maya)
+  report("7. merged, then edit concurrent with remove", w, { maya: 10000, theo: -5000, sam: -5000 }, (e) => e.length === 1 && e[0]?.contested === true && e[0].status === 'live' && e[0].description === "Dinner at Luca's" && e[0].amountMinor === 15000, "contested, counted at the merged state: Dinner at Luca's, 150.00")
+}
+
+// 8. Two people resolve differently at once: contested again, at the first contest's interim value.
+{
+  const w = world()
+  const id = w.maya.addExpense({ description: 'Dinner', amountMinor: 12000, paidBy: 'maya', among: ALL })
+  sync(w.maya, w.theo)
+  sync(w.maya, w.sam)
+  w.maya.editExpense(id, { amountMinor: 15000 })
+  w.theo.removeExpense(id)
+  sync(w.maya, w.theo) // both see the contest, at 120.00
+  w.maya.resolveExpense(id, { amountMinor: 15000, description: 'Dinner' })
+  w.theo.resolveExpense(id, 'remove')
+  sync(w.theo, w.sam)
+  sync(w.sam, w.maya)
+  sync(w.maya, w.theo)
+  report('8. concurrent, different resolutions', w, { maya: 8000, theo: -4000, sam: -4000 }, (e) => e.length === 1 && e[0]?.contested === true && e[0].status === 'live' && e[0].amountMinor === 12000, 'contested again, still counted at 120.00')
 }
 
 console.log(failures === 0 ? '\nall scenarios converged' : `\n${failures} check(s) FAILED`)

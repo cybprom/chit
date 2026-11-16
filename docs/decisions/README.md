@@ -7,7 +7,7 @@ ADR to change its decision: write a new one that supersedes it and link both way
 |---|---|---|
 | [0001](0001-record-set-over-crdt-library.md) | Hand-rolled grow-only record set, not Loro or Yjs | Proposed, pending spike |
 | [0002](0002-version-vectors-not-hlc.md) | Causality by version vectors; wall clock is display only | Accepted |
-| [0003](0003-edit-vs-delete.md) | Expense as a version graph; concurrent edit and delete is a surfaced conflict | Accepted |
+| [0003](0003-edit-vs-delete.md) | Expense as a version graph; concurrent edit and delete is a surfaced conflict | Accepted, amended 2026-11-16 |
 | [0004](0004-settlement-causality.md) | Payments are fixed amounts; the barrier is a causal classification | Accepted |
 | [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted |
 | [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted |

@@ -1,6 +1,6 @@
 # 0003 — Expense as a version graph; concurrent edit and delete is a surfaced conflict
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -78,3 +78,70 @@ before anyone chose it.
 - Users see conflicts on edits they consider unrelated. Response: split the money group,
   keeping amount and shares atomic.
 - The interim rule causes visible balance flapping in practice.
+
+## Amendment — 2026-11-16
+
+Writing the fold for the first time found two holes in the Decision above. The original
+text is left as written. Where it and this section disagree, this section holds.
+
+### 1. The interim value is a fold, not a version
+
+The original interim rule picks "the newest version that is in the causal past of every
+head", ties broken by `(lamport, replica)`. That assumes the last state everyone saw is
+held by one version. It is not always.
+
+Counterexample. Maya edits the description to "Dinner at Luca's". Theo, concurrently,
+edits the amount from 120.00 to 150.00. They sync: different groups, so the two heads
+merge silently and both people see "Dinner at Luca's" at 150.00. Then Maya changes the
+amount to 180.00 while Theo removes the expense, each naming both heads as parents. The
+versions every head had seen are the original and the two merged edits. The two edits
+have the same lamport, so the tie-break picks one by replica id. One choice shows the
+old amount, the other the old description. Neither is what both people last saw.
+
+**Rule.** The interim value of a contested group is the fold of the versions that every
+head had seen. If that fold is itself contested for the group, the same rule applies to
+it, recursively. It terminates because each step is a strictly smaller set and the
+creating version is never contested. The rule is applied per field group: an uncontested
+group uses its merged value as normal.
+
+The alternative was to keep choosing a single version and add tie-breaks until the
+counterexample passed. It lost because a tie-break chooses and this needs a merge: any
+choice of one version drops a change that every party had already seen.
+
+### 2. Agreement is not a conflict
+
+The original rule calls a group contested when it has more than one maximal, mutually
+concurrent stamp. Followed literally, two people who remove the same expense at the same
+time are in conflict, and so are two people who make the same correction.
+
+**Rule.** A group is contested only if its concurrent maximal stamps carry different
+values. Two concurrent removals are a removal. Two concurrent identical edits are that
+edit. A removal concurrent with any differing edit is still contested.
+
+The alternative was to keep the literal rule and let the surface show two identical
+sides. It lost because it asks a person to choose between two things that are the same,
+and it holds a removal both people wanted in limbo until someone does.
+
+### What follows from the two rules
+
+Both were needed to make the rules above computable, and both are derived, not new
+policy.
+
+- **A removal that is one side of a contest has not taken effect in any group.** A
+  removal stamps every group, so it can be the only maximal stamp in a group nobody else
+  touched. If the amount is contested between an edit and a removal, the description is
+  not shown as removed: it takes the interim value too.
+- **A resolution stamps exactly the groups that were showing an interim value.** If it
+  kept the stamps of the version it chose, a concurrent resolution that had seen that
+  version would silently override it. Stamping the decided groups means two different
+  resolutions written at the same time are contested again, and their interim value is
+  the interim value of the contest they were resolving. Two identical resolutions agree,
+  by rule 2.
+
+### Consequences
+
+- The interim value can be a state no single version records. Anything that displays
+  it must read it from the fold, not from a version.
+- Comparing values needs a canonical form for the money and words groups.
+- Fewer conflicts reach a person than under the original rule.
+- Evidence: `spike/spike.ts`, scenarios 5 to 8.

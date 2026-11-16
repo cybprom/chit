@@ -171,14 +171,21 @@ type Record = {
 - A new version's `parents` are all heads its author could see.
 - Fields are grouped: **money** and **words**. Each version carries, per group, the dot of
   the version that last changed it (`stamps`).
-- Per group, compare stamps across heads. One maximal stamp: no conflict, take it. More
-  than one, mutually concurrent: that group is **contested**.
+- Per group, compare stamps across heads and keep the maximal ones. If they all carry the
+  same value, there is no conflict: take it. Two concurrent removals are a removal; two
+  concurrent identical edits are that edit. If they carry different values, that group is
+  **contested**.
 - Concurrent edits to different groups merge silently (screen 07).
 - A removal counts as changing every group.
 - A contested expense cannot be edited, only resolved. Resolving writes a version whose
-  parents are all heads (screen 06). Anyone in the group may resolve.
-- While contested, balances use the last version every head had seen (ADR-0003) and the
-  expense is flagged.
+  parents are all heads (screen 06). Anyone in the group may resolve. A resolution stamps
+  the groups that were showing an interim value, so two different resolutions written
+  concurrently are contested again.
+- While contested, the expense is flagged and a contested group takes an **interim
+  value**: the fold of the versions every head had seen, applied recursively if that fold
+  is itself contested. An uncontested group uses its merged value as normal, except that
+  a removal which is one side of the contest has not taken effect in any group.
+  Balances use the result (ADR-0003, amendment).
 
 ### Payments and the barrier
 
