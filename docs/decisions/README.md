@@ -11,7 +11,7 @@ supersedes it and link both ways.
 |---|---|---|
 | [0001](0001-record-set-over-crdt-library.md) | Hand-rolled grow-only record set, not Loro or Yjs | Accepted |
 | [0002](0002-version-vectors-not-hlc.md) | Causality by version vectors; wall clock is display only | Accepted, amended twice 2026-11-16 |
-| [0003](0003-edit-vs-delete.md) | Expense as a version graph; concurrent edit and delete is a surfaced conflict | Accepted, amended three times 2026-11-16 |
+| [0003](0003-edit-vs-delete.md) | Expense as a version graph; concurrent edit and delete is a surfaced conflict | Superseded by 0016 |
 | [0004](0004-settlement-causality.md) | Payments are fixed amounts; the barrier is a causal classification | Accepted |
 | [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted, amended 2026-11-16 |
 | [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted |
@@ -24,6 +24,7 @@ supersedes it and link both ways.
 | [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted |
 | [0014](0014-storage-eviction.md) | Warn on risk, export, recover by re-invite | Accepted |
 | [0015](0015-web-state.md) | The replica is the store; no query cache, no animation library | Accepted |
+| [0016](0016-expense-merge-rules.md) | Expense merge rules: a version carries only the groups it changes | Accepted, supersedes 0003 |
 
 ## Template
 

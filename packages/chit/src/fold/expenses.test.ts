@@ -81,7 +81,7 @@ class Peer {
   }
 
   add(description: string, amountMinor: number, paidBy = 'maya', among: readonly string[] = ALL): string {
-    const dot = this.write((own) => draftAdd(`e-${keyOf(own)}`, { money: money(amountMinor, paidBy, among), words: words(description) }, own))
+    const dot = this.write((own) => draftAdd(`e-${keyOf(own)}`, { money: money(amountMinor, paidBy, among), words: words(description) }))
     return `e-${keyOf(dot)}`
   }
 
@@ -101,7 +101,7 @@ class Peer {
       },
       words: { ...base.words, description: change.description ?? base.words.description },
     }
-    return this.write((own) => draftEdit(this.records(), id, next, own))
+    return this.write(() => draftEdit(this.records(), id, next))
   }
 
   remove(id: string): Dot {
@@ -109,7 +109,7 @@ class Peer {
   }
 
   restore(id: string, amountMinor: number, description: string): Dot {
-    return this.write((own) => draftRestore(this.records(), id, values(amountMinor, description), own))
+    return this.write(() => draftRestore(this.records(), id, values(amountMinor, description)))
   }
 
   choice(id: string, pick: number | 'remove'): ResolveChoice {
@@ -121,7 +121,7 @@ class Peer {
 
   resolve(id: string, pick: number | 'remove'): Dot {
     const choice = this.choice(id, pick)
-    return this.write((own) => draftResolve(this.records(), choice, own))
+    return this.write(() => draftResolve(this.records(), choice))
   }
 }
 
@@ -178,7 +178,7 @@ const expectSettled = (e: ExpenseView): void => {
   expect(e.removal).toBeNull()
 }
 
-// ---------- ADR-0003, the decision ----------
+// ---------- ADR-0016: reading the graph ----------
 
 describe('an expense is a graph of versions', () => {
   it('shows a new expense as live, with the values it was added with', () => {
@@ -297,7 +297,7 @@ describe('an expense is a graph of versions', () => {
     w.theo.remove(w.id)
     const e = converged(w, w.id)
     expect(e.contested).toEqual(['words'])
-    // The removal is the only money stamp, and still has not taken effect.
+    // The removal is the only current change to the money, and still has not taken effect.
     expect(e.interim).toEqual(['money', 'words'])
     expect(e).toMatchObject({ status: 'live', money: money(12000), words: words('Dinner') })
   })
@@ -342,7 +342,7 @@ describe('an expense is a graph of versions', () => {
   })
 })
 
-// ---------- first amendment ----------
+// ---------- agreement, and the interim value ----------
 
 describe('agreement is not a conflict', () => {
   it('scenario 5: concurrent removals are a removal', () => {
@@ -366,12 +366,13 @@ describe('agreement is not a conflict', () => {
 
   it('compares a split by its shares, not by the order they were written in', () => {
     const w = dinner()
-    const shuffledShares = (own: Dot, peer: Peer): Body => {
-      const body = draftEdit(peer.records(), w.id, values(15000, 'Dinner'), own)
-      return { ...body, money: { ...body.money, split: { ...body.money.split, shares: [...body.money.split.shares].reverse() } } }
+    const shuffledShares = (peer: Peer): Body => {
+      const body = draftEdit(peer.records(), w.id, values(15000, 'Dinner'))
+      const split = money(15000).split
+      return { ...body, money: { ...body.money, split: { ...split, shares: [...split.shares].reverse() } } }
     }
     w.maya.edit(w.id, { amountMinor: 15000 })
-    w.theo.write((own) => shuffledShares(own, w.theo))
+    w.theo.write(() => shuffledShares(w.theo))
     const e = converged(w, w.id)
     expect(e).toMatchObject({ status: 'live', money: money(15000) })
     expectSettled(e)
@@ -461,7 +462,7 @@ describe('the interim value is a fold of what every head had seen', () => {
     expect(descriptionOf(e)).toBe("Dinner at Luca's")
   })
 
-  it('a resolution stamps exactly the groups that were showing an interim value', () => {
+  it('a resolution changes exactly the groups that were showing an interim value', () => {
     const w = dinner()
     w.maya.edit(w.id, { amountMinor: 15000 })
     w.theo.edit(w.id, { amountMinor: 18000 })
@@ -469,12 +470,11 @@ describe('the interim value is a fold of what every head had seen', () => {
     converged(w, w.id)
     const resolution = w.theo.resolve(w.id, 0)
     const e = converged(w, w.id)
-    // Maya's side still said "Dinner"; the merged description is kept, with its stamp.
+    // Maya's side still said "Dinner"; the merged description is kept, and is still Sam's change.
     expect(amountOf(e)).toBe(15000)
     expect(descriptionOf(e)).toBe("Dinner at Luca's")
     expectSettled(e)
-    const { state } = w.maya.graph(w.id)
-    expect(state).toMatchObject({ status: 'live', stamps: { money: resolution, words: wordsEdit } })
+    expect(w.maya.graph(w.id).current).toEqual({ money: [resolution], words: [wordsEdit] })
     expect(e.history.at(-1)).toMatchObject({ kind: 'resolved', groups: ['money'], kept: ['r-maya:2'] })
   })
 
@@ -487,13 +487,13 @@ describe('the interim value is a fold of what every head had seen', () => {
     const resolution = w.theo.resolve(w.id, 0)
     const e = converged(w, w.id)
     expect(e).toMatchObject({ status: 'live', money: money(15000), words: words('Supper') })
-    expect(w.maya.graph(w.id).state).toMatchObject({ stamps: { money: moneyEdit, words: resolution } })
-    // The fold reads the amount at its stamp; the record must say the same thing.
-    expect(w.maya.set.get(resolution)?.body).toMatchObject({ money: money(15000), words: words('Supper') })
+    expect(w.maya.graph(w.id).current).toEqual({ money: [moneyEdit], words: [resolution] })
+    // The record carries the words it decided and nothing else.
+    expect(w.maya.set.get(resolution)?.body).toEqual({ type: 'expense.rev', expenseId: w.id, words: words('Supper') })
   })
 })
 
-// ---------- second amendment ----------
+// ---------- heads, contested removals, resolving ----------
 
 describe('heads are derived from what each version had seen', () => {
   it('scenario 13: two agreeing heads, then edits that disagree, count what both had seen', () => {
@@ -513,7 +513,7 @@ describe('heads are derived from what each version had seen', () => {
 
   it('ignores a parents field: a version with one is not a version', () => {
     const w = dinner()
-    w.maya.write((own) => ({ ...draftEdit(w.maya.records(), w.id, values(15000, 'Dinner'), own), parents: [] }))
+    w.maya.write(() => ({ ...draftEdit(w.maya.records(), w.id, values(15000, 'Dinner')), parents: [] }))
     const e = converged(w, w.id)
     expect(amountOf(e)).toBe(12000)
     expect(e.history).toHaveLength(1)
@@ -656,6 +656,56 @@ describe('a removal that was being contested has not taken effect', () => {
   })
 })
 
+describe('no change is dropped without being seen', () => {
+  // The defect that ended per-version bookkeeping of "who last changed this": the words
+  // edit named one of the two agreeing amounts, and the other was lost to a change that had not seen it.
+  it('two agreeing amounts, one overtaken unseen, stay contested when the other is built on', () => {
+    const w = dinner()
+    const overtaken = w.maya.edit(w.id, { amountMinor: 15000 })
+    const unseen = w.theo.edit(w.id, { amountMinor: 15000 })
+    send(w.maya, w.sam)
+    const later = w.sam.edit(w.id, { amountMinor: 18000 })
+    sync(w.maya, w.theo)
+    w.theo.edit(w.id, { description: 'Supper' })
+    const e = converged(w, w.id)
+    expect(e.contested).toEqual(['money'])
+    expect(e.interim).toEqual(['money'])
+    // Both heads had seen Maya's 150.00.
+    expect(amountOf(e)).toBe(15000)
+    expect(descriptionOf(e)).toBe('Supper')
+    expect(sidesOf(e)).toEqual([18000, 15000])
+    expect(w.maya.graph(w.id).current.money).toEqual([later, unseen])
+    expect(w.maya.graph(w.id).current.money).not.toContainEqual(overtaken)
+  })
+
+  it('is contested the same way without the words edit', () => {
+    const w = dinner()
+    w.maya.edit(w.id, { amountMinor: 15000 })
+    w.theo.edit(w.id, { amountMinor: 15000 })
+    send(w.maya, w.sam)
+    w.sam.edit(w.id, { amountMinor: 18000 })
+    const e = converged(w, w.id)
+    expect(e.contested).toEqual(['money'])
+    expect(sidesOf(e)).toEqual([18000, 15000])
+  })
+
+  // Found by running the stored-reference fold beside this one, seed 20261116, shrunk.
+  it('seed 20261116: a removal that had seen one of two agreeing descriptions contests the other', () => {
+    const w = dinner()
+    const unseen = w.theo.edit(w.id, { description: "Dinner at Luca's" })
+    w.maya.edit(w.id, { description: "Dinner at Luca's" })
+    send(w.maya, w.theo)
+    const removal = w.maya.remove(w.id)
+    w.theo.edit(w.id, { amountMinor: 15000 })
+    const e = converged(w, w.id)
+    expect(e.contested).toEqual(['money', 'words'])
+    expect(e.interim).toEqual(['money', 'words'])
+    expect(e).toMatchObject({ status: 'live', money: money(12000), words: words("Dinner at Luca's") })
+    expect(sidesOf(e)).toEqual(['removed', 15000])
+    expect(w.maya.graph(w.id).current.words).toEqual([removal, unseen])
+  })
+})
+
 describe('a resolution picks a side', () => {
   it('is a removal when the side picked is the removal', () => {
     const w = dinner()
@@ -690,7 +740,7 @@ describe('a resolution picks a side', () => {
     const resolution = w.theo.resolve(w.id, 0)
     const e = converged(w, w.id)
     expect(e).toMatchObject({ status: 'live', money: money(15000), words: words('Supper') })
-    expect(w.maya.graph(w.id).state).toMatchObject({ stamps: { money: resolution, words: resolution } })
+    expect(w.maya.graph(w.id).current).toEqual({ money: [resolution], words: [resolution] })
   })
 
   // Found by fast-check, seed 20261116, as a wrong expectation: the view of a contested
@@ -709,17 +759,16 @@ describe('a resolution picks a side', () => {
     const e = converged(w, w.id)
     expect(e).toMatchObject({ status: 'live', money: money(15000), words: words('Supper') })
     expectSettled(e)
-    expect(w.maya.graph(w.id).state).toMatchObject({ stamps: { money: resolution, words: mine } })
-    expect(theirs).not.toEqual(mine)
+    expect(w.maya.graph(w.id).current).toEqual({ money: [resolution], words: [mine, theirs] })
   })
 })
 
 describe('the write rules', () => {
-  it('an edit stamps only the group whose value changed', () => {
+  it('an edit changes only the group whose value changed', () => {
     const w = dinner()
     const added = w.maya.graph(w.id).heads[0]?.dot
     const edit = w.maya.edit(w.id, { description: 'Supper' })
-    expect(w.maya.graph(w.id).state).toMatchObject({ stamps: { money: added, words: edit } })
+    expect(w.maya.graph(w.id).current).toEqual({ money: [added], words: [edit] })
   })
 
   it('an edit that changes nothing writes nothing, so it cannot contest a concurrent removal', () => {
@@ -754,26 +803,25 @@ describe('the write rules', () => {
   it('refuses values whose shares do not sum to the amount', () => {
     const w = dinner()
     const bad: Values = { money: { ...money(15000), amountMinor: 15001 }, words: words('Dinner') }
-    expect(reasonOf(() => draftAdd('e-new', bad, { replica: 'r-maya', seq: 9 }))).toBe('values')
-    expect(reasonOf(() => draftAdd('e-new', { money: money(100), words: { description: 'x', date: 'soon' } }, { replica: 'r-maya', seq: 9 }))).toBe('values')
-    expect(reasonOf(() => draftEdit(w.maya.records(), w.id, bad, { replica: 'r-maya', seq: 9 }))).toBe('values')
+    expect(reasonOf(() => draftAdd('e-new', bad))).toBe('values')
+    expect(reasonOf(() => draftAdd('e-new', { money: money(100), words: { description: 'x', date: 'soon' } }))).toBe('values')
+    expect(reasonOf(() => draftEdit(w.maya.records(), w.id, bad))).toBe('values')
     w.maya.remove(w.id)
-    expect(reasonOf(() => draftRestore(w.maya.records(), w.id, bad, { replica: 'r-maya', seq: 9 }))).toBe('values')
+    expect(reasonOf(() => draftRestore(w.maya.records(), w.id, bad))).toBe('values')
   })
 
   it('refuses an expense it has never heard of', () => {
     const w = dinner()
-    const own = { replica: 'r-maya', seq: 9 }
-    expect(reasonOf(() => draftEdit(w.maya.records(), 'e-nope', values(1, 'x'), own))).toBe('unknown-expense')
+    expect(reasonOf(() => draftEdit(w.maya.records(), 'e-nope', values(1, 'x')))).toBe('unknown-expense')
     expect(reasonOf(() => draftRemove(w.maya.records(), 'e-nope'))).toBe('unknown-expense')
-    expect(reasonOf(() => draftRestore(w.maya.records(), 'e-nope', values(1, 'x'), own))).toBe('unknown-expense')
+    expect(reasonOf(() => draftRestore(w.maya.records(), 'e-nope', values(1, 'x')))).toBe('unknown-expense')
   })
 })
 
-// ---------- third amendment ----------
+// ---------- restore, and the resolve handle ----------
 
 describe('restore', () => {
-  it('writes a live version on a removal, with the values it is given, stamping both groups', () => {
+  it('writes a live version on a removal, with the values it is given, changing both groups', () => {
     const w = dinner()
     w.maya.edit(w.id, { amountMinor: 15000 })
     w.maya.remove(w.id)
@@ -781,7 +829,7 @@ describe('restore', () => {
     const e = converged(w, w.id)
     expect(e).toMatchObject({ status: 'live', money: money(9000), words: words('Lunch') })
     expectSettled(e)
-    expect(w.maya.graph(w.id).state).toMatchObject({ stamps: { money: restore, words: restore } })
+    expect(w.maya.graph(w.id).current).toEqual({ money: [restore], words: [restore] })
   })
 
   it('is contested by a concurrent restore that differs in either group, even to the old values', () => {
@@ -829,7 +877,7 @@ describe('a resolution takes a handle from the view', () => {
     w.ines.edit(w.id, { amountMinor: 18000 })
     send(w.ines, w.sam)
     const size = w.sam.set.size
-    expect(reasonOf(() => w.sam.write((own) => draftResolve(w.sam.records(), choice, own)))).toBe('stale-view')
+    expect(reasonOf(() => w.sam.write(() => draftResolve(w.sam.records(), choice)))).toBe('stale-view')
     expect(w.sam.set.size).toBe(size)
     w.sam.resolve(w.id, 0)
     expectSettled(w.sam.expense(w.id))
@@ -841,24 +889,25 @@ describe('a resolution takes a handle from the view', () => {
     sync(w.maya, w.theo)
     w.theo.resolve(w.id, 0)
     send(w.theo, w.sam)
-    expect(reasonOf(() => draftResolve(w.sam.records(), choice, { replica: 'r-sam', seq: 1 }))).toBe('stale-view')
+    expect(reasonOf(() => draftResolve(w.sam.records(), choice))).toBe('stale-view')
   })
 
   it('refuses anything that is not a handle it issued', () => {
     const w = contest()
-    const own = { replica: 'r-sam', seq: 1 }
     const forged = (text: string): ResolveChoice => text as ResolveChoice
     for (const text of ['', 'nonsense', '[]', 'null', JSON.stringify([w.id, [], 0]), JSON.stringify(['e-nope', [], null])]) {
-      expect(reasonOf(() => draftResolve(w.sam.records(), forged(text), own))).toBe('stale-view')
+      expect(reasonOf(() => draftResolve(w.sam.records(), forged(text)))).toBe('stale-view')
     }
     const real: unknown = JSON.parse(w.sam.choice(w.id, 0))
     if (!Array.isArray(real)) throw new Error('unreachable')
-    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], real[1], 7])), own))).toBe('stale-view')
-    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], real[1], -1])), own))).toBe('stale-view')
-    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], real[1], 0, 0])), own))).toBe('stale-view')
+    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], real[1], 7]))))).toBe('stale-view')
+    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], real[1], -1]))))).toBe('stale-view')
+    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], real[1], 0, 0]))))).toBe('stale-view')
+    const fewer = (real[1] as unknown[]).slice(0, 1)
+    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], fewer, 0]))))).toBe('stale-view')
     const more = [...(real[1] as unknown[]), ['r-zed', 1]]
-    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], more, 0])), own))).toBe('stale-view')
-    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify(real)), own))).toBe('no error')
+    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify([real[0], more, 0]))))).toBe('stale-view')
+    expect(reasonOf(() => draftResolve(w.sam.records(), forged(JSON.stringify(real))))).toBe('no error')
   })
 })
 
@@ -866,12 +915,12 @@ describe('a resolution takes a handle from the view', () => {
 
 describe('a version the fold cannot read is stored and ignored', () => {
   const rev = (peer: Peer, id: string, change: (body: ExpenseRev) => Body): Dot =>
-    peer.write((own) => change(draftEdit(peer.records(), id, values(15000, 'Supper'), own)))
+    peer.write(() => change(draftEdit(peer.records(), id, values(15000, 'Supper'))))
 
-  const ignored = (change: (body: ExpenseRev, own: Dot) => Body): void => {
+  const ignored = (change: (body: ExpenseRev) => Body): void => {
     const w = dinner()
     const before = JSON.stringify(w.maya.view())
-    w.maya.write((own) => change(draftEdit(w.maya.records(), w.id, values(15000, 'Supper'), own), own))
+    w.maya.write(() => change(draftEdit(w.maya.records(), w.id, values(15000, 'Supper'))))
     expect(JSON.stringify(w.maya.view())).toBe(before)
   }
 
@@ -891,8 +940,9 @@ describe('a version the fold cannot read is stored and ignored', () => {
   it('ignores a malformed money or words group', () => {
     ignored((body) => ({ ...body, money: { ...body.money, currency: '' } }))
     ignored((body) => ({ ...body, money: { ...body.money, paidBy: 7 } }))
-    ignored((body) => ({ ...body, money: { ...body.money, split: { ...body.money.split, kind: 'thirds' } } }))
+    ignored((body) => ({ ...body, money: { ...body.money, split: { ...body.money?.split, kind: 'thirds' } } }))
     ignored((body) => ({ ...body, money: { ...body.money, rate: 2 } }))
+    ignored((body) => ({ ...body, money: { ...body.money, split: { ...body.money?.split, rounding: 'up' } } }))
     ignored((body) => ({ ...body, money: null }))
     ignored((body) => ({ ...body, words: { description: 'Supper' } }))
     ignored((body) => ({ ...body, words: { ...body.words, date: 'yesterday' } }))
@@ -908,49 +958,45 @@ describe('a version the fold cannot read is stored and ignored', () => {
     expect(w.maya.expense(w.id)).toMatchObject({ words: { description: 'Supper', date: DATE, note: 'return tickets' } })
   })
 
-  it('ignores a stamp that names nothing, a later version, another expense, or a version that did not change the group', () => {
-    ignored((body) => ({ ...body, stamps: { ...body.stamps, money: { replica: 'r-nobody', seq: 1 } } }))
-    ignored((body, own) => ({ ...body, stamps: { money: own, words: { replica: own.replica, seq: own.seq + 1 } } }))
-    ignored((body) => ({ ...body, stamps: { money: body.stamps.money } }))
-    ignored((body) => ({ ...body, stamps: { money: body.stamps.money, words: { replica: 'r-maya' } } }))
-    ignored((body, own) => ({ ...body, stamps: { money: own, words: { ...own, lamport: 3 } } }))
-
+  it('reads a version that carries one group as changing that group alone', () => {
     const w = dinner()
-    const other = w.maya.add('Taxi', 3000)
-    const otherDot = w.maya.graph(other).heads[0]?.dot
-    const wordsEdit = w.maya.edit(w.id, { description: 'Brunch' })
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: w.id, words: words('Supper') }))
+    const e = w.maya.expense(w.id)
+    expect(e).toMatchObject({ status: 'live', money: money(12000), words: words('Supper') })
+    expect(e.history.at(-1)).toMatchObject({ kind: 'changed', groups: ['words'], money: money(12000) })
+  })
+
+  it('ignores a version that carries no group, or a group that is not a value', () => {
+    const w = dinner()
     const before = JSON.stringify(w.maya.view())
-    rev(w.maya, w.id, (body) => ({ ...body, stamps: { ...body.stamps, words: otherDot } }))
-    // wordsEdit changed the words, not the money.
-    rev(w.maya, w.id, (body) => ({ ...body, stamps: { money: wordsEdit, words: wordsEdit } }))
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: w.id }))
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: w.id, words: words('Supper'), money: null }))
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: w.id, money: money(15000), words: 'Supper' }))
     expect(JSON.stringify(w.maya.view())).toBe(before)
   })
 
-  it('ignores a stamp on a version its author had not seen', () => {
-    const w = dinner()
-    const theirs = w.maya.edit(w.id, { amountMinor: 18000 })
-    // Theo's dot sorts after Maya's, so only "had not seen" can rule this out.
-    const mine = w.theo.write((own) => ({ ...draftEdit(w.theo.records(), w.id, values(12000, 'Supper'), own), stamps: { money: theirs, words: own } }))
-    const e = converged(w, w.id)
-    expect(amountOf(e)).toBe(18000)
-    expect(descriptionOf(e)).toBe('Dinner')
-    expect(e.history.map((event) => event.id)).not.toContain(keyOf(mine))
-  })
-
-  it('reads the value of a group from the version its stamp names, not from the version carrying the stamp', () => {
-    const w = dinner()
-    w.maya.write((own) => ({ ...draftEdit(w.maya.records(), w.id, values(12000, 'Supper'), own), money: money(99900) }))
-    const e = w.maya.expense(w.id)
-    expect(amountOf(e)).toBe(12000)
-    expect(descriptionOf(e)).toBe('Supper')
-    expect(e.history.at(-1)).toMatchObject({ money: money(12000), groups: ['words'] })
-  })
-
-  it('ignores a removal of an expense nobody added, and a first version that does not stamp itself', () => {
+  it('ignores a removal of an expense nobody added, and a first version that does not carry every group', () => {
     const w = world()
     w.maya.write(() => ({ type: 'expense.remove', expenseId: 'e-ghost', note: '' }))
-    w.maya.write((own) => ({ ...draftAdd('e-odd', values(100, 'Odd'), own), stamps: { money: own, words: { replica: 'r-theo', seq: 1 } } }))
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: 'e-odd', money: money(100) }))
+    w.theo.write(() => ({ type: 'expense.rev', expenseId: 'e-odd', words: words('Odd') }))
+    sync(w.maya, w.theo)
     expect(w.maya.view()).toEqual([])
+  })
+
+  it('ignores a version whose author had seen only ignored versions, and reads one that had seen a whole one', () => {
+    const w = world()
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: 'e-odd', money: money(100) }))
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: 'e-odd', words: words('Odd') }))
+    w.maya.write(() => ({ type: 'expense.remove', expenseId: 'e-odd', note: '' }))
+    expect(w.maya.view()).toEqual([])
+    // Theo's dot sorts after Maya's and he had not seen hers: only "had seen" can admit the next one.
+    w.theo.write(() => draftAdd('e-odd', values(300, 'Whole')))
+    w.theo.write(() => ({ type: 'expense.rev', expenseId: 'e-odd', words: words('Even') }))
+    sync(w.maya, w.theo)
+    const e = w.maya.expense('e-odd')
+    expect(e).toMatchObject({ status: 'live', money: money(300), words: words('Even') })
+    expect(e.history.map((event) => event.id)).toEqual(['r-theo:1', 'r-theo:2'])
   })
 
   it('ignores a malformed removal, and record types it does not know', () => {
@@ -974,13 +1020,13 @@ describe('a version the fold cannot read is stored and ignored', () => {
     expect(e.history.map((event) => event.kind)).toEqual(['added', 'removed'])
   })
 
-  it('ignores a version built on an ignored one', () => {
+  it('reads a version written after an ignored one by what it carries', () => {
     const w = dinner()
-    const bad = rev(w.maya, w.id, (body) => ({ ...body, money: { ...body.money, amountMinor: 15001 } }))
-    w.maya.write((own) => ({ ...draftEdit(w.maya.records(), w.id, values(12000, 'Brunch'), own), stamps: { money: bad, words: own } }))
+    rev(w.maya, w.id, (body) => ({ ...body, money: { ...body.money, amountMinor: 15001 } }))
+    w.maya.write(() => ({ type: 'expense.rev', expenseId: w.id, words: words('Brunch') }))
     const e = w.maya.expense(w.id)
-    expect(descriptionOf(e)).toBe('Dinner')
-    expect(e.history).toHaveLength(1)
+    expect(e).toMatchObject({ status: 'live', money: money(12000), words: words('Brunch') })
+    expect(e.history).toHaveLength(2)
   })
 })
 
@@ -1024,7 +1070,7 @@ describe('the fold is a pure function of the set', () => {
 
   it('lists expenses by id in code-unit order', () => {
     const w = world()
-    for (const id of ['e-b', 'e-B', 'e-a', 'e-10', 'e-9']) w.maya.write((own) => draftAdd(id, values(100, id), own))
+    for (const id of ['e-b', 'e-B', 'e-a', 'e-10', 'e-9']) w.maya.write(() => draftAdd(id, values(100, id)))
     expect(w.maya.view().map((e) => e.id)).toEqual(['e-10', 'e-9', 'e-B', 'e-a', 'e-b'])
   })
 })
@@ -1082,6 +1128,36 @@ describe('history', () => {
     expect(e.history.at(-1)).toMatchObject({ kind: 'resolved', groups: ['money'], kept: [a, b] })
   })
 
+  it('names a side as kept only if it held every value the resolution decided', () => {
+    const w = dinner()
+    w.sam.remove(w.id)
+    sync(w.sam, w.maya)
+    sync(w.sam, w.theo)
+    const picked = keyOf(w.maya.restore(w.id, 15000, 'Supper'))
+    w.theo.restore(w.id, 18000, 'Brunch')
+    // Sam's restore has the amount Maya's has and the description Theo's has.
+    w.sam.restore(w.id, 15000, 'Brunch')
+    converged(w, w.id)
+    w.theo.resolve(w.id, 0)
+    const e = converged(w, w.id)
+    expect(e.history.at(-1)).toMatchObject({ kind: 'resolved', groups: ['money', 'words'], kept: [picked] })
+  })
+
+  it('shows a resolution with the amount both sides agreed on, though the contest counted as removed', () => {
+    const w = dinner()
+    w.sam.remove(w.id)
+    sync(w.sam, w.maya)
+    sync(w.sam, w.theo)
+    w.maya.restore(w.id, 15000, 'Supper')
+    w.theo.restore(w.id, 15000, 'Brunch')
+    sync(w.maya, w.theo)
+    expect(w.theo.expense(w.id)).toMatchObject({ status: 'removed', contested: ['words'] })
+    const resolution = w.theo.resolve(w.id, 0)
+    const e = converged(w, w.id)
+    expect(w.maya.set.get(resolution)?.body).toEqual({ type: 'expense.rev', expenseId: w.id, words: words('Supper') })
+    expect(e.history.at(-1)).toMatchObject({ kind: 'resolved', groups: ['words'], money: money(15000), words: words('Supper') })
+  })
+
   it('records a merge without a clash as two changes that had not seen each other', () => {
     const w = dinner()
     const a = keyOf(w.maya.edit(w.id, { description: "Dinner at Luca's" }))
@@ -1136,6 +1212,7 @@ type Op =
   | { t: 'remove'; p: number; e: number }
   | { t: 'resolve'; p: number; e: number; side: number | null }
   | { t: 'merge'; p: number; q: number; e: number; amount: number; words: number }
+  | { t: 'agree'; p: number; q: number; r: number; e: number; amount: number; other: number; words: number }
   | { t: 'sync'; p: number; q: number }
   | { t: 'deliver'; p: number; q: number; limit: number; seed: number }
 
@@ -1160,6 +1237,21 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
   {
     weight: 3,
     arbitrary: fc.record({ t: fc.constant('merge' as const), p: peerIndex, q: peerIndex, e: expenseIndex, amount: amountIndex, words: wordsIndex }),
+  },
+  // Two peers make the same change, a third overtakes one of them unseen, and one of
+  // the two builds on both in the other group. 9 runs in 300 without this.
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      t: fc.constant('agree' as const),
+      p: peerIndex,
+      q: peerIndex,
+      r: peerIndex,
+      e: expenseIndex,
+      amount: amountIndex,
+      other: amountIndex,
+      words: wordsIndex,
+    }),
   },
   { weight: 5, arbitrary: fc.record({ t: fc.constant('sync' as const), p: peerIndex, q: peerIndex }) },
   { weight: 5, arbitrary: fc.record({ t: fc.constant('deliver' as const), p: peerIndex, q: peerIndex, limit: fc.integer({ min: 1, max: 4 }), seed: fc.nat() }) },
@@ -1215,6 +1307,8 @@ const SHAPES = [
   'a contest resolved',
   'more than two heads',
   'more than two peers',
+  'two agreeing current changes, then one is built on',
+  'one of two agreeing changes built on, the other overtaken unseen',
 ] as const
 type Shape = (typeof SHAPES)[number]
 type Tally = { shapes: Set<Shape>; applied: number; refused: number; versions: number }
@@ -1239,11 +1333,11 @@ const graphOf = (records: readonly FoldRecord[], id: string): Graph => {
 }
 
 const sameDot = (a: Dot, b: Dot): boolean => a.replica === b.replica && a.seq === b.seq
-const changes = (v: Version, g: Group): boolean => v.body.type === 'expense.remove' || sameDot(v.body.stamps[g], v.dot)
+const changes = (v: Version, g: Group): boolean => v.body.type === 'expense.remove' || v.body[g] !== undefined
 const setTo = (v: Version, g: Group): unknown => (v.body.type === 'expense.remove' ? null : v.body[g])
 const stateOf = (graph: Graph, g: Group): unknown => (graph.state.status === 'live' ? graph.state[g] : null)
 
-// Pairs of concurrent versions whose authors had seen exactly the same graph: ADR-0003
+// Pairs of concurrent versions whose authors had seen exactly the same graph: ADR-0016
 // says what each such pair must fold to on top of that graph.
 function classifyPairs(records: readonly FoldRecord[], tally: Tally): void {
   for (const [id, vs] of versionsOf(records)) {
@@ -1293,6 +1387,30 @@ function classifyPairs(records: readonly FoldRecord[], tally: Tally): void {
   }
 }
 
+const unseenBy = (among: readonly Version[]): Version[] => among.filter((v) => !among.some((other) => inPast(v.dot, other)))
+
+// Worked out from the records alone: a change to a group is either seen by another
+// change to that group or is one of the current ones, and they are contested iff they differ.
+function expectNothingDropped(records: readonly FoldRecord[], tally: Tally): void {
+  for (const [id, vs] of versionsOf(records)) {
+    const graph = graphOf(records, id)
+    for (const g of GROUPS) {
+      const changers = vs.filter((v) => changes(v, g))
+      const current = unseenBy(changers)
+      expect(graph.current[g].map(keyOf)).toEqual(current.map((v) => keyOf(v.dot)).sort())
+      expect(graph.contested.includes(g)).toBe(current.some((v) => !sameContent(setTo(v, g), setTo(current[0] ?? v, g))))
+      for (const built of vs) {
+        if (changes(built, g)) continue
+        const under = unseenBy(changers.filter((v) => inPast(v.dot, built)))
+        if (under.length < 2) continue
+        tally.shapes.add('two agreeing current changes, then one is built on')
+        const sees = (v: Version): number => under.filter((u) => inPast(u.dot, v)).length
+        if (changers.some((v) => sees(v) > 0 && sees(v) < under.length)) tally.shapes.add('one of two agreeing changes built on, the other overtaken unseen')
+      }
+    }
+  }
+}
+
 const expectCoherent = (e: ExpenseView): void => {
   // Otherwise it would show an interim value with nothing for anyone to resolve.
   if (e.contested.length === 0) expect(e.interim).toEqual([])
@@ -1306,6 +1424,7 @@ const expectCoherent = (e: ExpenseView): void => {
 
 function classifyState(peer: Peer, tally: Tally, atEnd: boolean): void {
   const records = peer.records()
+  expectNothingDropped(records, tally)
   for (const e of foldExpenses(records)) {
     expectCoherent(e)
     const graph = graphOf(records, e.id)
@@ -1313,14 +1432,14 @@ function classifyState(peer: Peer, tally: Tally, atEnd: boolean): void {
     if (e.contested.length === 0) continue
     if (e.status === 'removed') tally.shapes.add('a contested expense whose interim value is "removed"')
     if (atEnd) tally.shapes.add('a contested expense at the end of the run')
-    const stamp = graph.state.status === 'live' ? graph.state.stamps.words : null
-    if (stamp && e.interim.length === 1 && e.interim[0] === 'money' && graph.heads.some((h) => !sameDot(h.dot, stamp) && !inPast(stamp, h))) {
+    const latest = graph.state.status === 'live' ? graph.current.words[0] : undefined
+    if (latest && e.interim.length === 1 && e.interim[0] === 'money' && graph.heads.some((h) => !sameDot(h.dot, latest) && !inPast(latest, h))) {
       tally.shapes.add('money contested while a concurrent words edit merges')
     }
   }
 }
 
-// Each write is checked against what ADR-0003 says the writer must then see.
+// Each write is checked against what ADR-0016 says the writer must then see.
 function apply(op: Op, peers: readonly Peer[], tally: Tally): void {
   const pick = <T>(xs: readonly T[], i: number): T => {
     const x = xs[i % Math.max(xs.length, 1)]
@@ -1373,7 +1492,7 @@ function apply(op: Op, peers: readonly Peer[], tally: Tally): void {
       else {
         expect(after.status).toBe('live')
         // A group that was not open keeps its merged value, shown or not (seed 20261116).
-        for (const g of GROUPS) expect(after[g]).toEqual(before.interim.includes(g) ? side[g] : merged[g]?.value)
+        for (const g of GROUPS) expect(after[g]).toEqual(before.interim.includes(g) ? side[g] : merged[g])
       }
       tally.shapes.add('a contest resolved')
       return
@@ -1385,6 +1504,20 @@ function apply(op: Op, peers: readonly Peer[], tally: Tally): void {
       reasonOf(() => p.edit(id, { description: pick(WORDS, op.words) }))
       if (q.view().some((e) => e.id === id)) reasonOf(() => q.edit(id, { amountMinor: pick(AMOUNTS, op.amount) }))
       sync(p, q)
+      return
+    }
+    case 'agree': {
+      const q = pick(peers, op.q)
+      const r = pick(peers, op.r)
+      const { id } = target(op.e)
+      const holds = (peer: Peer): boolean => peer.view().some((e) => e.id === id)
+      // Any step may be refused, and the peers may be the same one.
+      reasonOf(() => p.edit(id, { amountMinor: pick(AMOUNTS, op.amount) }))
+      if (holds(q)) reasonOf(() => q.edit(id, { amountMinor: pick(AMOUNTS, op.amount) }))
+      send(p, r)
+      reasonOf(() => r.edit(id, { amountMinor: pick(AMOUNTS, op.other) }))
+      sync(p, q)
+      reasonOf(() => q.edit(id, { description: pick(WORDS, op.words) }))
       return
     }
     case 'sync': {
@@ -1440,7 +1573,7 @@ describe('any interleaving of add, edit, remove, restore and resolve', () => {
   const counts = new Map<Shape, number>(SHAPES.map((shape) => [shape, 0]))
   const totals = { runs: 0, applied: 0, refused: 0, versions: 0 }
 
-  it('gives every peer the same view, and each shape the value ADR-0003 says it has', () => {
+  it('gives every peer the same view, and each shape the value ADR-0016 says it has', () => {
     fc.assert(
       fc.property(runArb, ({ peers, ops, finalSeed }) => {
         const tally: Tally = { shapes: new Set(), applied: 0, refused: 0, versions: 0 }

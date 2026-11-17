@@ -45,7 +45,7 @@ Four problems had to be decided, not just implemented:
 **1. Someone edits an expense while someone else deletes it.** Neither saw the other.
 There is no correct automatic answer. `chit` keeps both versions, marks the expense
 contested, applies a deterministic interim value so every device still agrees, and asks
-a person. [ADR-0003](docs/decisions/0003-edit-vs-delete.md)
+a person. [ADR-0016](docs/decisions/0016-expense-merge-rules.md)
 
 **2. An expense arrives after people settled up, but was incurred before.** Device clocks
 cannot decide whether it was "inside" the settlement, because device clocks are wrong.

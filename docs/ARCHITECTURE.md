@@ -34,7 +34,7 @@ chit/
 │   │   │   ├── money.ts       minor units, allocation, conversion
 │   │   │   ├── fold/
 │   │   │   │   ├── members.ts
-│   │   │   │   ├── expenses.ts    version DAG, heads, contested
+│   │   │   │   ├── expenses.ts    version graph, current changes, contested
 │   │   │   │   ├── payments.ts    claim, confirm, retract, reopen, barrier
 │   │   │   │   ├── balances.ts    net and pairwise
 │   │   │   │   ├── simplify.ts    settlement plan
@@ -179,8 +179,8 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 | `member.rename` | memberId, name | last-writer; a name is not money |
 | `device.bind` | memberId, devicePublicKey | written by a joining device |
 | `invite.create` | memberId, tokenHash, hint | lets invites be created offline |
-| `expense.rev` | expenseId, money, words, stamps | a version of an expense |
-| `expense.remove` | expenseId, note | a version that removes it |
+| `expense.rev` | expenseId, money?, words? | a version of an expense; carries only the groups it changes |
+| `expense.remove` | expenseId, note | a version that removes it; changes every group |
 | `payment.claim` | paymentId, from, to, amountMinor, note | "I've sent it" |
 | `payment.confirm` | paymentId | valid only from `to` |
 | `payment.retract` | paymentId | valid only from `from`, only while unconfirmed |
@@ -189,6 +189,11 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 
 `money` = `{ amountMinor, currency, rate?, paidBy, split: { kind, shares[] } }`.
 `words` = `{ description, date, note? }`. `date` is a calendar date the user asserted.
+
+Known bodies are read strictly. An `expense.rev` or `expense.remove` with a field not
+listed here, or a group with a field this fold does not know (`rate` included, until
+ADR-0006 is built), is stored and ignored: money the fold cannot fully interpret is not
+counted rather than counted wrongly.
 
 Shares are worked out once, by the author, and stored as amounts; `kind` (`equal`,
 `exact`, `percent`) records how they were entered and nothing recomputes them. Where an
@@ -213,22 +218,24 @@ to 10 000. Shares are listed in member id order.
 
 - The edges are not stored. A version does not name its parents: its `deps` already say
   what its author had seen. A **head** is a version of the expense that no other version
-  of it had seen (ADR-0003, second amendment).
-- Fields are grouped: **money** and **words**. Each version carries, per group, the dot of
-  the version that last changed it (`stamps`).
-- Per group, compare stamps across heads and keep the maximal ones. If they all carry the
-  same value, there is no conflict: take it. Two concurrent removals are a removal; two
-  concurrent identical edits are that edit. If they carry different values, that group is
-  **contested**.
+  of it had seen.
+- Fields are grouped: **money** and **words**. A version carries only the groups it
+  changes. A removal changes every group.
+- **An expense begins whole.** A version is read only if it carries every group, or its
+  author had seen a version that is read. An `expense.rev` carries at least one group.
+- Per group, the **current changes** are the versions that changed it and that no other
+  change to it had seen. If they all carry the same value, there is no conflict: take
+  it. Two concurrent removals are a removal; two concurrent identical edits are that
+  edit. If they carry different values, that group is **contested**. No change is
+  dropped without being seen.
 - Concurrent edits to different groups merge silently (screen 07).
-- A removal counts as changing every group.
 - A contested expense cannot be edited, only resolved. The resolver picks one of the
   heads, or removal (screen 06), by passing back an opaque handle from the view. If the
   heads have changed since that view, the call throws a typed stale-view error and
-  writes nothing. The resolution is a new version, written having seen
-  every head, that takes the picked version's values for the groups that were showing an
-  interim value and stamps exactly those groups. Two different resolutions written
-  concurrently are therefore contested again. Anyone in the group may resolve.
+  writes nothing. The resolution is a new version, written having seen every head, that
+  carries the picked side's values for exactly the groups that were showing an interim
+  value. Two different resolutions written concurrently are therefore contested again.
+  Anyone in the group may resolve.
 - While contested, the expense is flagged and a contested group takes an **interim
   value**: the fold of the versions every head had seen, applied recursively if that fold
   is itself contested. An uncontested group uses its merged value as normal.
@@ -239,9 +246,13 @@ to 10 000. Shares are listed in member id order.
   contesting counts, so the interim value can be "removed": the expense is contested and
   counts for nothing until someone decides.
 - A removed expense can be **restored**: a live version written on top of the removal,
-  stamping both groups, with values the caller supplies. An edit that changes no value stamps nothing and writes nothing,
-  and removing a removed expense is refused. Balances use the result of all of the above
-  (ADR-0003 and its amendments).
+  carrying both groups, with values the caller supplies. An edit carries only the groups
+  whose value changes; one that changes nothing writes nothing, and removing a removed
+  expense is refused.
+- A side of a contest and an event in the history show a whole expense: for a group the
+  version left alone, the value that group had in the fold of what its author had seen.
+
+Balances use the result of all of the above (ADR-0016).
 
 ### Payments and the barrier
 

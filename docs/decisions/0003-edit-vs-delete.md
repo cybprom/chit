@@ -1,6 +1,6 @@
 # 0003 — Expense as a version graph; concurrent edit and delete is a surfaced conflict
 
-**Status:** Accepted, amended three times on 2026-11-16 (see the three amendments at the end)
+**Status:** Superseded by [0016](0016-expense-merge-rules.md). Kept as history: the policy here stands, the record shape and the rules built on stamps do not. Amended three times on 2026-11-16 before that.
 **Date:** 2026-11-14
 
 ## Context

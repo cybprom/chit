@@ -1,4 +1,4 @@
-// The expense fold. Every rule here is ADR-0003 or one of its three amendments.
+// The expense fold. Every rule here is ADR-0016.
 import { compareDots, compareText, concurrent, type Dot, inPast, type VersionVector } from '../clock.ts'
 import { isSplitOf, type Share, type Split } from '../money.ts'
 import { type FoldRecord, hasExactly, isCount, isName, isObject, type MemberId, sameContent } from '../record.ts'
@@ -11,10 +11,8 @@ export const GROUPS: readonly Group[] = ['money', 'words']
 export type Money = { readonly amountMinor: number; readonly currency: string; readonly paidBy: MemberId; readonly split: Split }
 export type Words = { readonly description: string; readonly date: string; readonly note?: string }
 export type Values = { readonly money: Money; readonly words: Words }
-// Per group, the dot of the version that last changed it.
-export type Stamps = { readonly money: Dot; readonly words: Dot }
-
-export type ExpenseRev = { readonly type: 'expense.rev'; readonly expenseId: ExpenseId; readonly money: Money; readonly words: Words; readonly stamps: Stamps }
+// Carries only the groups it changes.
+export type ExpenseRev = { readonly type: 'expense.rev'; readonly expenseId: ExpenseId; readonly money?: Money; readonly words?: Words }
 export type ExpenseRemove = { readonly type: 'expense.remove'; readonly expenseId: ExpenseId; readonly note: string }
 
 type Envelope = { readonly dot: Dot; readonly deps: VersionVector; readonly author: MemberId }
@@ -86,51 +84,35 @@ const readDot = (x: unknown): Dot | undefined => {
   return isName(replica) && isCount(seq) ? { replica, seq } : undefined
 }
 
-const readStamps = (x: unknown): Stamps | undefined => {
-  if (!isObject(x) || !hasExactly(x, ['money', 'words'])) return undefined
-  const money = readDot(x.money)
-  const words = readDot(x.words)
-  return money && words ? { money, words } : undefined
-}
-
 const readVersion = ({ dot, deps, author, body }: FoldRecord): Version | undefined => {
   if (body.type === 'expense.remove') {
     const { expenseId, note } = body
     if (!hasExactly(body, ['type', 'expenseId', 'note']) || !isName(expenseId) || typeof note !== 'string') return undefined
     return { dot, deps, author, body: { type: 'expense.remove', expenseId, note } }
   }
-  if (body.type !== 'expense.rev' || !hasExactly(body, ['type', 'expenseId', 'money', 'words', 'stamps'])) return undefined
-  const { expenseId } = body
-  const money = readMoney(body.money)
-  const words = readWords(body.words)
-  const stamps = readStamps(body.stamps)
-  if (!isName(expenseId) || !money || !words || !stamps) return undefined
-  return { dot, deps, author, body: { type: 'expense.rev', expenseId, money, words, stamps } }
+  if (body.type !== 'expense.rev') return undefined
+  const carried = GROUPS.filter((g) => Object.hasOwn(body, g))
+  if (carried.length === 0 || !hasExactly(body, ['type', 'expenseId', ...carried]) || !isName(body.expenseId)) return undefined
+  const money = carried.includes('money') ? readMoney(body.money) : undefined
+  const words = carried.includes('words') ? readWords(body.words) : undefined
+  if ((carried.includes('money') && !money) || (carried.includes('words') && !words)) return undefined
+  return { dot, deps, author, body: { type: 'expense.rev', expenseId: body.expenseId, ...(money && { money }), ...(words && { words }) } }
 }
 
-// Keeps the versions whose stamps can be followed, in an order that puts each after
-// everything its author had seen. A stamp is the version's own dot, or names a version
-// of this expense its author had seen that changed that group. A removal needs
-// something to remove. The rest are stored and ignored (I11).
+const changes = (version: Version, g: Group): boolean => version.body.type === 'expense.remove' || version.body[g] !== undefined
+
+// An expense begins whole: a version is read only if it carries every group or its
+// author had seen a version that is read. Each comes after everything its author had
+// seen. The rest are stored and ignored (I11).
 const admit = (candidates: readonly Version[]): Version[] => {
   const ordered = candidates
     .map((version) => ({ version, seen: candidates.filter((other) => inPast(other.dot, version)).length }))
     .sort((a, b) => a.seen - b.seen || compareDots(a.version.dot, b.version.dot))
     .map(({ version }) => version)
-  const admitted = new Map<string, Version>()
   const out: Version[] = []
   for (const version of ordered) {
-    const { body, dot } = version
-    const follows = (g: Group, stamps: Stamps): boolean => {
-      const stamp = stamps[g]
-      if (sameDot(stamp, dot)) return true
-      const target = admitted.get(key(stamp))
-      return target !== undefined && target.body.type === 'expense.rev' && inPast(stamp, version) && sameDot(target.body.stamps[g], stamp)
-    }
-    const ok = body.type === 'expense.remove' ? out.some((other) => inPast(other.dot, version)) : GROUPS.every((g) => follows(g, body.stamps))
-    if (!ok) continue
-    admitted.set(key(dot), version)
-    out.push(version)
+    const whole = version.body.type === 'expense.rev' && GROUPS.every((g) => changes(version, g))
+    if (whole || out.some((other) => inPast(other.dot, version))) out.push(version)
   }
   return out
 }
@@ -150,47 +132,41 @@ const versionsOf = (records: readonly FoldRecord[], only?: ExpenseId): Map<Expen
 
 // ---------- the graph ----------
 
-type Live = Values & { readonly status: 'live'; readonly stamps: Stamps }
-export type State = Live | { readonly status: 'removed' }
-type Part<G extends Group> = { readonly value: Values[G]; readonly stamp: Dot } | null
+export type State = (Values & { readonly status: 'live' }) | { readonly status: 'removed' }
 
-// contested: groups whose heads disagree. open: groups showing the interim value, which
-// is what a resolution decides. parts: each group before the two are joined; null is removed.
+// current: per group, the changes no other change to it had seen, in dot order.
+// contested: groups whose current changes differ. open: groups showing the interim value,
+// which is what a resolution decides. parts: each group before the two are joined; null is removed.
 export type Graph = {
   readonly heads: readonly Version[]
+  readonly current: { readonly money: readonly Dot[]; readonly words: readonly Dot[] }
   readonly contested: readonly Group[]
   readonly open: readonly Group[]
-  readonly parts: { readonly money: Part<'money'>; readonly words: Part<'words'> }
+  readonly parts: { readonly money: Money | null; readonly words: Words | null }
   readonly state: State
 }
 
 const REMOVED: State = { status: 'removed' }
 
 const pick = <G extends Group>(values: Values, g: G): Values[G] => values[g]
+const carried = <G extends Group>(body: Partial<Values>, g: G): Partial<Values>[G] => body[g]
 
-const stampOf = (version: Version, g: Group): Dot => (version.body.type === 'expense.remove' ? version.dot : version.body.stamps[g])
-
-// A group's value is read from the version its stamp names. null is "removed".
-const changedTo = (version: Version, g: Group): Money | Words | null => (version.body.type === 'expense.remove' ? null : version.body[g])
+// What a version changed a group to. null is "removed", and what a version that left the group alone gives.
+const changedTo = <G extends Group>(version: Version, g: G): NonNullable<Partial<Values>[G]> | null => (version.body.type === 'expense.remove' ? null : (carried(version.body, g) ?? null))
 
 // `all` is the whole expense. It stays the same while `versions` shrinks to a common past.
 function resolve(versions: readonly Version[], all: readonly Version[]): Graph {
   const held = new Map(versions.map((version) => [key(version.dot), version]))
   const heads = versions.filter((version) => !versions.some((other) => inPast(version.dot, other))).sort((a, b) => compareDots(a.dot, b.dot))
 
-  // Per group: the versions the heads' stamps name that no other such version had seen.
-  const maximal = (g: Group): Version[] => {
-    const named = new Map<string, Version>()
-    for (const head of heads) {
-      const stamped = held.get(key(stampOf(head, g)))
-      if (stamped !== undefined) named.set(key(stamped.dot), stamped)
-    }
-    const carried = [...named.values()].sort((a, b) => compareDots(a.dot, b.dot))
-    return carried.filter((version) => !carried.some((other) => inPast(version.dot, other)))
+  // Per group: the versions that changed it and that no other change to it had seen.
+  const current = (g: Group): Version[] => {
+    const changed = versions.filter((version) => changes(version, g)).sort((a, b) => compareDots(a.dot, b.dot))
+    return changed.filter((version) => !changed.some((other) => inPast(version.dot, other)))
   }
-  const max = { money: maximal('money'), words: maximal('words') }
+  const max = { money: current('money'), words: current('words') }
 
-  // Agreement is not a conflict: contested only if the maximal stamps carry different values.
+  // Agreement is not a conflict: contested only if the current changes differ.
   const contested = GROUPS.filter((g) => max[g].some((version) => !sameContent(changedTo(version, g), changedTo(max[g][0] ?? version, g))))
   const removed = (g: Group): boolean => max[g].length > 0 && max[g].every((version) => version.body.type === 'expense.remove')
   // In a common past, a removal has not taken effect if a live version outside it is
@@ -204,15 +180,15 @@ function resolve(versions: readonly Version[], all: readonly Version[]): Graph {
   const common = versions.filter((version) => heads.every((head) => inPast(version.dot, head)))
   const interim = open.length > 0 && common.length > 0 ? resolve(common, all).state : REMOVED
 
-  const part = <G extends Group>(g: G): Part<G> => {
-    if (open.includes(g)) return interim.status === 'live' ? { value: pick(interim, g), stamp: interim.stamps[g] } : null
+  const part = <G extends Group>(g: G): Values[G] | null => {
+    if (open.includes(g)) return interim.status === 'live' ? pick(interim, g) : null
     const top = max[g][0]
-    return top === undefined || top.body.type === 'expense.remove' ? null : { value: pick(top.body, g), stamp: top.dot }
+    return top === undefined ? null : changedTo(top, g)
   }
   const money = part('money')
   const words = part('words')
-  const state: State = money && words ? { status: 'live', money: money.value, words: words.value, stamps: { money: money.stamp, words: words.stamp } } : REMOVED
-  return { heads, contested, open, parts: { money, words }, state }
+  const dots = (g: Group): Dot[] => max[g].map((version) => version.dot)
+  return { heads, current: { money: dots('money'), words: dots('words') }, contested, open, parts: { money, words }, state: money && words ? { status: 'live', money, words } : REMOVED }
 }
 
 // For the writer and for tests. Undefined if no readable version of the expense is held.
@@ -260,49 +236,49 @@ export type ExpenseView = Shown & {
   readonly history: readonly ExpenseEvent[]
 }
 
-type Held = ReadonlyMap<string, Version>
-
 const shown = (values: Values | null): Shown =>
   values === null ? { status: 'removed', money: null, words: null } : { status: 'live', money: values.money, words: values.words }
 
-const holds = (version: Version, held: Held): Values | null => {
-  const { body } = version
-  if (body.type === 'expense.remove') return null
-  const at = <G extends Group>(g: G): Values[G] => {
-    const stamped = held.get(key(body.stamps[g]))
-    return pick(stamped?.body.type === 'expense.rev' ? stamped.body : body, g)
-  }
-  return { money: at('money'), words: at('words') }
+const before = (version: Version, versions: readonly Version[]): Graph | undefined => {
+  const past = versions.filter((other) => inPast(other.dot, version))
+  return past.length === 0 ? undefined : resolve(past, past)
+}
+
+// What its author was looking at once it was written: a group it left alone has the
+// value that group had in the fold of what the author had seen.
+const holds = (version: Version, seen: Graph | undefined): Values | null => {
+  const money = changes(version, 'money') ? changedTo(version, 'money') : seen?.parts.money
+  const words = changes(version, 'words') ? changedTo(version, 'words') : seen?.parts.words
+  return money && words ? { money, words } : null
 }
 
 const choiceOf = (expenseId: ExpenseId, heads: readonly Version[], picked: number | null): ResolveChoice =>
   JSON.stringify([expenseId, heads.map((head) => [head.dot.replica, head.dot.seq]), picked]) as ResolveChoice
 
-const eventOf = (version: Version, versions: readonly Version[], held: Held): ExpenseEvent => {
-  const past = versions.filter((other) => inPast(other.dot, version))
-  const before = past.length === 0 ? undefined : resolve(past, past)
-  const values = holds(version, held)
-  const sides = before !== undefined && before.contested.length > 0 ? before : undefined
-  const keeps = (head: Version, open: readonly Group[]): boolean => {
-    const theirs = holds(head, held)
-    if (values === null || theirs === null) return values === theirs
-    return open.every((g) => sameContent(theirs[g], values[g]))
-  }
-  return {
-    id: key(version.dot),
-    kind: before === undefined ? 'added' : sides ? 'resolved' : values === null ? 'removed' : before.state.status === 'removed' ? 'restored' : 'changed',
-    author: version.author,
-    groups: GROUPS.filter((g) => sameDot(stampOf(version, g), version.dot)),
-    money: values?.money ?? null,
-    words: values?.words ?? null,
-    unseen: versions.filter((other) => other !== version && concurrent(other, version)).map((other) => key(other.dot)),
-    between: sides ? sides.heads.map((head) => key(head.dot)) : [],
-    kept: sides ? sides.heads.filter((head) => keeps(head, sides.open)).map((head) => key(head.dot)) : [],
-  }
-}
-
 const viewOf = (id: ExpenseId, versions: readonly Version[]): ExpenseView => {
-  const held: Held = new Map(versions.map((version) => [key(version.dot), version]))
+  const seen = new Map(versions.map((version) => [key(version.dot), before(version, versions)]))
+  const held = (version: Version): Values | null => holds(version, seen.get(key(version.dot)))
+  const eventOf = (version: Version): ExpenseEvent => {
+    const past = seen.get(key(version.dot))
+    const values = held(version)
+    const sides = past !== undefined && past.contested.length > 0 ? past : undefined
+    const keeps = (head: Version, open: readonly Group[]): boolean => {
+      const theirs = held(head)
+      if (values === null || theirs === null) return values === theirs
+      return open.every((g) => sameContent(theirs[g], values[g]))
+    }
+    return {
+      id: key(version.dot),
+      kind: past === undefined ? 'added' : sides ? 'resolved' : values === null ? 'removed' : past.state.status === 'removed' ? 'restored' : 'changed',
+      author: version.author,
+      groups: GROUPS.filter((g) => changes(version, g)),
+      money: values?.money ?? null,
+      words: values?.words ?? null,
+      unseen: versions.filter((other) => other !== version && concurrent(other, version)).map((other) => key(other.dot)),
+      between: sides ? sides.heads.map((head) => key(head.dot)) : [],
+      kept: sides ? sides.heads.filter((head) => keeps(head, sides.open)).map((head) => key(head.dot)) : [],
+    }
+  }
   const graph = resolve(versions, versions)
   const contested = graph.contested.length > 0
   return {
@@ -310,9 +286,9 @@ const viewOf = (id: ExpenseId, versions: readonly Version[]): ExpenseView => {
     ...shown(graph.state.status === 'live' ? graph.state : null),
     contested: graph.contested,
     interim: graph.open,
-    sides: contested ? graph.heads.map((head, i) => ({ event: key(head.dot), author: head.author, ...shown(holds(head, held)), choose: choiceOf(id, graph.heads, i) })) : [],
+    sides: contested ? graph.heads.map((head, i) => ({ event: key(head.dot), author: head.author, ...shown(held(head)), choose: choiceOf(id, graph.heads, i) })) : [],
     removal: contested ? choiceOf(id, graph.heads, null) : null,
-    history: versions.map((version) => eventOf(version, versions, held)),
+    history: versions.map(eventOf),
   }
 }
 
@@ -327,8 +303,8 @@ export function foldExpenses(records: readonly FoldRecord[]): ExpenseView[] {
 }
 
 // ---------- writing ----------
-// Each returns the body of the version to write under `own`, the writer's next dot, or
-// throws an ExpenseError and so writes nothing. `records` is what the writer holds.
+// Each returns the body of the version to write, or throws an ExpenseError and so
+// writes nothing. `records` is what the writer holds.
 
 const checked = (values: Values): Values => {
   const money = readMoney(values.money)
@@ -345,20 +321,26 @@ const settled = (records: readonly FoldRecord[], expenseId: ExpenseId): Graph =>
   return graph
 }
 
-export function draftAdd(expenseId: ExpenseId, values: Values, own: Dot): ExpenseRev {
-  return { type: 'expense.rev', expenseId, ...checked(values), stamps: { money: own, words: own } }
+const carrying = (expenseId: ExpenseId, values: Values, groups: readonly Group[]): ExpenseRev => ({
+  type: 'expense.rev',
+  expenseId,
+  ...(groups.includes('money') && { money: values.money }),
+  ...(groups.includes('words') && { words: values.words }),
+})
+
+export function draftAdd(expenseId: ExpenseId, values: Values): ExpenseRev {
+  return { type: 'expense.rev', expenseId, ...checked(values) }
 }
 
-// A group whose value does not change keeps its stamp, and an edit that changes nothing
-// is refused: it would contest a concurrent removal for no reason.
-export function draftEdit(records: readonly FoldRecord[], expenseId: ExpenseId, values: Values, own: Dot): ExpenseRev {
+// Carries only the groups whose value changes. An edit that changes nothing is refused:
+// it would contest a concurrent removal for no reason.
+export function draftEdit(records: readonly FoldRecord[], expenseId: ExpenseId, values: Values): ExpenseRev {
   const { state } = settled(records, expenseId)
   if (state.status === 'removed') throw new ExpenseError('removed')
   const next = checked(values)
   const changed = GROUPS.filter((g) => !sameContent(next[g], state[g]))
   if (changed.length === 0) throw new ExpenseError('no-change')
-  const stamp = (g: Group): Dot => (changed.includes(g) ? own : state.stamps[g])
-  return { type: 'expense.rev', expenseId, ...next, stamps: { money: stamp('money'), words: stamp('words') } }
+  return carrying(expenseId, next, changed)
 }
 
 // A second removal would be concurrent with any restore, and contest it for no reason.
@@ -367,10 +349,10 @@ export function draftRemove(records: readonly FoldRecord[], expenseId: ExpenseId
   return { type: 'expense.remove', expenseId, note }
 }
 
-// The caller says what comes back. Stamps both groups, because the removal did.
-export function draftRestore(records: readonly FoldRecord[], expenseId: ExpenseId, values: Values, own: Dot): ExpenseRev {
+// The caller says what comes back. Carries every group, because the removal changed every group.
+export function draftRestore(records: readonly FoldRecord[], expenseId: ExpenseId, values: Values): ExpenseRev {
   if (settled(records, expenseId).state.status === 'live') throw new ExpenseError('not-removed')
-  return draftAdd(expenseId, values, own)
+  return draftAdd(expenseId, values)
 }
 
 const readChoice = (choice: string): { expenseId: ExpenseId; heads: Dot[]; picked: number | null } | undefined => {
@@ -394,27 +376,17 @@ const readChoice = (choice: string): { expenseId: ExpenseId; heads: Dot[]; picke
   return { expenseId, heads, picked }
 }
 
-// Takes the picked side's values for the groups that were showing an interim value and
-// stamps exactly those; the rest keep their merged value and stamp. Stale if the heads
-// are no longer the ones the choice was offered for.
-export function draftResolve(records: readonly FoldRecord[], choice: ResolveChoice, own: Dot): ExpenseRev | ExpenseRemove {
+// Carries the picked side's values for exactly the groups that were showing an interim
+// value. Stale if the heads are no longer the ones the choice was offered for.
+export function draftResolve(records: readonly FoldRecord[], choice: ResolveChoice): ExpenseRev | ExpenseRemove {
   const read = readChoice(choice)
   if (read === undefined) throw new ExpenseError('stale-view')
   const { expenseId, heads, picked } = read
   const versions = versionsOf(records, expenseId).get(expenseId) ?? []
   const graph = resolve(versions, versions)
-  const same = graph.heads.length === heads.length && graph.heads.every((head, i) => sameDot(head.dot, heads[i] ?? own))
+  const same = graph.heads.length === heads.length && heads.every((dot, i) => sameDot(dot, graph.heads[i]?.dot ?? { replica: '', seq: 0 }))
   if (!same || graph.contested.length === 0) throw new ExpenseError('stale-view')
   const head = picked === null ? undefined : graph.heads[picked]
-  const side = head === undefined ? null : holds(head, new Map(versions.map((version) => [key(version.dot), version])))
-  if (side === null) return { type: 'expense.remove', expenseId, note: '' }
-  const money = graph.open.includes('money') ? null : graph.parts.money
-  const words = graph.open.includes('words') ? null : graph.parts.words
-  return {
-    type: 'expense.rev',
-    expenseId,
-    money: money ? money.value : side.money,
-    words: words ? words.value : side.words,
-    stamps: { money: money ? money.stamp : own, words: words ? words.stamp : own },
-  }
+  const side = head === undefined ? null : holds(head, before(head, versions))
+  return side === null ? { type: 'expense.remove', expenseId, note: '' } : carrying(expenseId, side, graph.open)
 }

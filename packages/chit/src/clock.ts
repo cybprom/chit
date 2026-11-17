@@ -5,7 +5,7 @@ export type Dot = { readonly replica: ReplicaId; readonly seq: number }
 // replica -> highest seq seen. Entries are positive; a replica never seen is absent.
 export type VersionVector = { readonly [replica: ReplicaId]: number }
 
-export type Stamped = { readonly dot: Dot; readonly deps: VersionVector }
+export type Causal = { readonly dot: Dot; readonly deps: VersionVector }
 
 // Code-unit order: the same on every device, unlike localeCompare.
 export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -19,6 +19,6 @@ export const covers = (vector: VersionVector, dot: Dot): boolean => dot.seq <= s
 
 export const dominates = (a: VersionVector, b: VersionVector): boolean => Object.keys(b).every((replica) => seqOf(b, replica) <= seqOf(a, replica))
 
-export const inPast = (dot: Dot, of: Stamped): boolean => covers(of.deps, dot)
+export const inPast = (dot: Dot, of: Causal): boolean => covers(of.deps, dot)
 
-export const concurrent = (a: Stamped, b: Stamped): boolean => !inPast(a.dot, b) && !inPast(b.dot, a)
+export const concurrent = (a: Causal, b: Causal): boolean => !inPast(a.dot, b) && !inPast(b.dot, a)
