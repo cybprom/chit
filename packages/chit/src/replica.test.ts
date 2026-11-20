@@ -5,9 +5,10 @@ import type { View } from './fold/index.ts'
 import { ManualRuntime, MemoryStorage } from './memory.ts'
 import type { Metrics } from './metrics.ts'
 import { MoneyError } from './money.ts'
-import type { Record } from './record.ts'
+import { isRecord, type Record } from './record.ts'
 import { type ExpenseInput, identityKey, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
 import { RecordSet } from './set.ts'
+import { parseFrame } from './sync.ts'
 
 const options = (over: Partial<ReplicaOptions> = {}): ReplicaOptions => ({
   storage: new MemoryStorage(),
@@ -136,6 +137,54 @@ describe('a local write (ARCHITECTURE §6)', () => {
     const records = await stored(o.storage, r.group)
     expect(records.map((x) => x.dot.seq)).toEqual(records.map((_, i) => i + 1))
     expect(r.getSnapshot().expenses).toHaveLength(3)
+  })
+
+  // I18: a device never stores a record its peers would refuse.
+  describe('with a clock that does not give whole milliseconds', () => {
+    const clocked = (now: () => number) => {
+      const inner = new ManualRuntime(1)
+      return { now, randomBytes: (n: number) => inner.randomBytes(n), setTimer: inner.setTimer.bind(inner), clearTimer: inner.clearTimer.bind(inner) }
+    }
+
+    it('rounds a fractional wall down, and every record it stores is one a peer accepts', async () => {
+      const o = options({ runtime: clocked(() => 1732.9) })
+      const r = await create(o)
+      await r.addMember('Sam')
+      const records = await stored(o.storage, r.group)
+      expect(records.map((x) => x.wall)).toEqual([1732, 1732, 1732])
+      expect(records.every(isRecord)).toBe(true)
+      expect(parseFrame(JSON.stringify({ t: 'records', records }))).toBeDefined()
+    })
+
+    it.each([
+      ['not a number', Number.NaN],
+      ['infinite', Number.POSITIVE_INFINITY],
+      ['beyond a safe integer', 2 ** 60],
+    ])('refuses a write when the clock is %s: throws malformed, stores nothing, consumes no seq', async (_, bad) => {
+      let now = 1000
+      const o = options({ runtime: clocked(() => now) })
+      const r = await create(o)
+      const before = r.getSnapshot()
+      now = bad
+      expect(await reasonOf(() => r.addMember('Sam'))).toBe('malformed')
+      expect(r.getSnapshot()).toBe(before)
+      expect(await stored(o.storage, r.group)).toHaveLength(2)
+      now = 2000
+      await r.addMember('Sam')
+      expect((await stored(o.storage, r.group)).map((x) => x.dot.seq)).toEqual([1, 2, 3])
+    })
+
+    it('refuses to create a group on such a clock, storing nothing', async () => {
+      const storage = new MemoryStorage()
+      const meta: string[] = []
+      storage.setMeta = async (key) => {
+        meta.push(key)
+      }
+      const o = options({ storage, runtime: clocked(() => Number.NaN) })
+      expect(await reasonOf(() => create(o))).toBe('malformed')
+      expect(await storage.groups()).toEqual([])
+      expect(meta).toEqual([])
+    })
   })
 
   it('keeps working after a refused write', async () => {

@@ -41,7 +41,8 @@ export type ReplicaOptions = {
   readonly metrics?: Metrics
 }
 
-export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage'
+// 'malformed': a record this device built would be refused by its peers (I18).
+export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed'
 
 export class ReplicaError extends Error {
   readonly reason: ReplicaErrorReason
@@ -147,6 +148,8 @@ export class Replica {
   // Needs no server (ADR-0007). The group and its creator are written as one batch.
   static async createGroup(options: ReplicaOptions, group: { readonly name: string; readonly currency: string; readonly member: string }): Promise<Replica> {
     if (!isName(group.name) || !isName(group.currency) || !isName(group.member)) throw new ReplicaError('name')
+    // Checked before the identity is written, so a refused group leaves nothing behind.
+    if (!Number.isSafeInteger(Math.floor(options.runtime.now()))) throw new ReplicaError('malformed')
     const id = hex(options.runtime.randomBytes(16))
     const member = hex(options.runtime.randomBytes(16))
     await options.storage.setMeta(identityKey(id), member)
@@ -249,10 +252,12 @@ export class Replica {
       let deps: VersionVector = this.#set.vector()
       const first = seqOf(deps, replica) + 1
       const records: Record[] = make(first).map((body, i) => {
-        const record: Record = { dot: { replica, seq: first + i }, deps, author: this.member, wall: runtime.now(), body }
+        const record: Record = { dot: { replica, seq: first + i }, deps, author: this.member, wall: Math.floor(runtime.now()), body }
         deps = { ...deps, [replica]: first + i }
         return record
       })
+      // The check every peer makes (I18). A record that fails it could never be synced.
+      if (!records.every(isRecord)) throw new ReplicaError('malformed')
       await storage.append(this.group, records)
       for (const record of records) {
         if (this.#set.ingest(record) !== 'added') throw new ReplicaError('storage')

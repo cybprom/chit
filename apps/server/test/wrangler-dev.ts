@@ -17,8 +17,8 @@ const BASE = `ws://127.0.0.1:${PORT}/g/`
 const state = mkdtempSync(join(tmpdir(), 'chit-wrangler-'))
 
 const runtime: Runtime = {
-  // Whole ms: the envelope requires an integer wall, and the Replica does not round.
-  now: () => Date.now(),
+  // Fractional on purpose: the Replica must round it (I18).
+  now: () => performance.now(),
   randomBytes: (n) => getRandomValues(new Uint8Array(n)),
   setTimer: (ms, fn) => setTimeout(fn, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),

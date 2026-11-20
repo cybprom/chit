@@ -339,6 +339,7 @@ These must hold. A change that breaks one needs an ADR first. Each names its tes
 | I15 | A local write is durable before the UI shows it. | Storage contract test |
 | I16 | An incremental fold, if ever added, equals the full fold. | Property test, added with the optimisation |
 | I17 | The record set is always causally closed: it holds every record in the causal past of each record it holds. Clients and the server both decline a record whose `deps` are not all held. Deltas are ordered by `(lamport, replica, seq)`, with lamport derived at ingest from `deps`, never carried; storage loads in append order. A declined record in a sync chunk restarts the session. | `set.ts`; property test with random delivery order; storage contract test; server integration test |
+| I18 | A device never stores a record its peers would refuse. A local write rounds `wall` down to whole milliseconds and runs the same envelope check (`isRecord`) that sync applies to received records, on every record, before appending; if any fails, the write throws `ReplicaError('malformed')` and nothing is stored. | `replica.ts`; tests with a clock giving fractional, non-finite and unsafe values; wrangler-dev check runs on `performance.now()` |
 
 ## 8. Interfaces
 
