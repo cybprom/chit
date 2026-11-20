@@ -98,9 +98,13 @@ export interface SyncPort extends Source {
   subscribe(listener: () => void): () => void
 }
 
-let portOf: (replica: Replica) => SyncPort
+const ports = new WeakMap<Replica, SyncPort>()
 
-export const syncPort = (replica: Replica): SyncPort => portOf(replica)
+export const syncPort = (replica: Replica): SyncPort => {
+  const port = ports.get(replica)
+  if (port === undefined) throw new Error('replica: no sync port')
+  return port
+}
 
 export class Replica {
   readonly group: GroupId
@@ -112,8 +116,18 @@ export class Replica {
   #queue: Promise<unknown> = Promise.resolve()
   #acked = 0
 
-  static {
-    portOf = (r) => ({
+  private constructor(options: ReplicaOptions, group: GroupId, member: MemberId, set: RecordSet) {
+    this.#options = options
+    this.group = group
+    this.member = member
+    this.#set = set
+    this.#view = timedFold(options, set)
+    ports.set(this, this.#port())
+  }
+
+  #port(): SyncPort {
+    const r = this
+    return {
       replica: r.#options.replica,
       get acked() {
         return r.#acked
@@ -127,15 +141,7 @@ export class Replica {
       delta: (vector) => r.#set.delta(vector),
       receive: (records) => r.#receive(records),
       subscribe: (listener) => r.subscribe(listener),
-    })
-  }
-
-  private constructor(options: ReplicaOptions, group: GroupId, member: MemberId, set: RecordSet) {
-    this.#options = options
-    this.group = group
-    this.member = member
-    this.#set = set
-    this.#view = timedFold(options, set)
+    }
   }
 
   // Needs no server (ADR-0007). The group and its creator are written as one batch.
