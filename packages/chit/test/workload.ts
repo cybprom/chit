@@ -1,0 +1,521 @@
+// The seeded workload: the convergence suite and bench/ draw from the same generator
+// (ARCHITECTURE §11). Peers write only through the drafts, as a Replica does, and
+// exchange records only within a partition, in random order.
+import fc from 'fast-check'
+import { compareDots, compareText, type ReplicaId } from '../src/clock.ts'
+import {
+  draftAdd,
+  draftEdit,
+  draftRemove,
+  draftResolve,
+  draftRestore,
+  ExpenseError,
+  type ExpenseId,
+  type ExpenseView,
+  expenseGraph,
+  foldExpenses,
+  type Values,
+} from '../src/fold/expenses.ts'
+import { MoneyError, splitEqually } from '../src/money.ts'
+import { type Body, type FoldRecord, forFold, type MemberId, type Record } from '../src/record.ts'
+import { type IngestResult, RecordSet } from '../src/set.ts'
+
+export type Profile = 'contested' | 'steady'
+
+type Edit = { amount: number | null; words: number | null; payer: number | null }
+
+export type Op =
+  | { t: 'add'; p: number; amount: number; words: number; payer: number; among: number; stranger: boolean; foreign: boolean }
+  | { t: 'edit'; p: number; e: number; change: Edit }
+  | { t: 'remove'; p: number; e: number }
+  | { t: 'restore'; p: number; e: number; amount: number; words: number }
+  | { t: 'resolve'; p: number; e: number; side: number | null }
+  | { t: 'member'; p: number; name: number }
+  | { t: 'rename'; p: number; m: number; name: number }
+  | { t: 'currency'; p: number; foreign: boolean }
+  // p and q change different groups and exchange them, then each changes the money
+  // before they meet again: a contest on top of a merged state.
+  | { t: 'merged-contest'; p: number; q: number; e: number; amount: number; other: number; words: number }
+  // p and q make the same change; r overtakes p's unseen; q builds on both.
+  | { t: 'agree'; p: number; q: number; r: number; e: number; amount: number; other: number; words: number }
+  // p removes, q receives it, and each restores before they meet again.
+  | { t: 'rival-restores'; p: number; q: number; e: number; amount: number; other: number; words: number }
+  | { t: 'link'; p: number; q: number; seed: number }
+  | { t: 'deliver'; p: number; q: number; limit: number; seed: number }
+  | { t: 'gossip'; p: number; seed: number }
+  | { t: 'split'; parts: number; seed: number }
+  | { t: 'heal' }
+
+export type Outcome = 'applied' | 'refused' | 'blocked'
+
+export const MAX_PEERS = 6
+const DATE = '2026-11-20'
+const HOUR = 3_600_000
+const STRANGER = 'm-stranger'
+const NAMES = ['Ada', 'Bayo', 'Chen', 'Dara', 'Esi', 'Femi']
+
+type Palette = { readonly amounts: readonly number[]; readonly words: readonly string[] }
+
+// Few values in the contested profile, so concurrent changes agree as often as they differ.
+const PALETTES: { readonly [p in Profile]: Palette } = {
+  contested: { amounts: [12000, 15000, 18000], words: ['Dinner', "Dinner at Luca's", 'Supper'] },
+  steady: {
+    amounts: Array.from({ length: 40 }, (_, i) => 350 + ((i * 7919) % 24000)),
+    words: ['Groceries', 'Taxi from the station', 'Dinner at Luca’s', 'Petrol', 'Cinema tickets', 'Coffee', 'Train to Leeds', 'Rent share', 'Pharmacy', 'Takeaway'],
+  },
+}
+
+type Weights = { readonly [t in Op['t']]: number }
+
+const WEIGHTS: { readonly [p in Profile]: Weights } = {
+  contested: {
+    add: 2,
+    edit: 8,
+    remove: 3,
+    restore: 3,
+    resolve: 6,
+    member: 1,
+    rename: 1,
+    currency: 1,
+    'merged-contest': 3,
+    agree: 2,
+    'rival-restores': 2,
+    link: 4,
+    deliver: 5,
+    gossip: 2,
+    split: 1,
+    heal: 1,
+  },
+  // Roughly how a group is used: mostly adds, some edits, conflicts rare.
+  steady: {
+    add: 30,
+    edit: 20,
+    remove: 4,
+    restore: 2,
+    resolve: 4,
+    // A group is a handful of people: the peers' members, no more.
+    member: 0,
+    rename: 1,
+    currency: 0,
+    'merged-contest': 0,
+    agree: 0,
+    'rival-restores': 0,
+    link: 10,
+    deliver: 15,
+    gossip: 10,
+    split: 2,
+    heal: 3,
+  },
+}
+
+export function opArb(profile: Profile): fc.Arbitrary<Op> {
+  const peer = fc.nat(MAX_PEERS - 1)
+  const index = fc.nat(1 << 16)
+  const seed = fc.nat()
+  // Mostly one group at a time, so concurrent edits merge as often as they clash.
+  const edit: fc.Arbitrary<Edit> = fc.oneof(
+    { weight: 4, arbitrary: fc.record({ amount: index, words: fc.constant(null), payer: fc.constant(null) }) },
+    { weight: 4, arbitrary: fc.record({ amount: fc.constant(null), words: index, payer: fc.constant(null) }) },
+    { weight: 1, arbitrary: fc.record({ amount: fc.constant(null), words: fc.constant(null), payer: index }) },
+    { weight: 1, arbitrary: fc.record({ amount: index, words: index, payer: fc.constant(null) }) },
+  )
+  const rare = (freq: number) => fc.integer({ min: 1, max: freq }).map((n) => n === 1)
+  const trio = { e: index, amount: index, other: index, words: index }
+  const arbs: { readonly [t in Op['t']]: fc.Arbitrary<Op> } = {
+    add: fc.record({ t: fc.constant('add'), p: peer, amount: index, words: index, payer: index, among: index, stranger: rare(10), foreign: rare(12) }),
+    edit: fc.record({ t: fc.constant('edit'), p: peer, e: index, change: edit }),
+    remove: fc.record({ t: fc.constant('remove'), p: peer, e: index }),
+    restore: fc.record({ t: fc.constant('restore'), p: peer, e: index, amount: index, words: index }),
+    resolve: fc.record({ t: fc.constant('resolve'), p: peer, e: index, side: fc.option(fc.nat(2), { freq: 3, nil: null }) }),
+    member: fc.record({ t: fc.constant('member'), p: peer, name: index }),
+    rename: fc.record({ t: fc.constant('rename'), p: peer, m: index, name: index }),
+    currency: fc.record({ t: fc.constant('currency'), p: peer, foreign: fc.boolean() }),
+    'merged-contest': fc.record({ t: fc.constant('merged-contest'), p: peer, q: peer, ...trio }),
+    agree: fc.record({ t: fc.constant('agree'), p: peer, q: peer, r: peer, ...trio }),
+    'rival-restores': fc.record({ t: fc.constant('rival-restores'), p: peer, q: peer, ...trio }),
+    link: fc.record({ t: fc.constant('link'), p: peer, q: peer, seed }),
+    deliver: fc.record({ t: fc.constant('deliver'), p: peer, q: peer, limit: fc.integer({ min: 1, max: 4 }), seed }),
+    gossip: fc.record({ t: fc.constant('gossip'), p: peer, seed }),
+    split: fc.record({ t: fc.constant('split'), parts: fc.integer({ min: 2, max: 3 }), seed }),
+    heal: fc.record({ t: fc.constant('heal') }),
+  }
+  const weights = WEIGHTS[profile]
+  const kinds = (Object.keys(arbs) as Op['t'][]).filter((t) => weights[t] > 0)
+  return fc.oneof(...kinds.map((t) => ({ weight: weights[t], arbitrary: arbs[t] })))
+}
+
+// Peer counts are uniform, so runs with more than three peers are three in five.
+// size 'max': without it fast-check keeps arrays near ten long and most histories trivial.
+export const runArb = (profile: Profile = 'contested') =>
+  fc.record({
+    peers: fc.integer({ min: 2, max: MAX_PEERS }),
+    ops: fc.array(opArb(profile), { minLength: 8, maxLength: 80, size: 'max' }),
+    settleSeed: fc.nat(),
+  })
+
+// An endless seeded stream of operations, for bench/.
+export function* operations(seed: number, profile: Profile): Generator<Op> {
+  for (let chunk = 0; ; chunk++) yield* fc.sample(opArb(profile), { seed: seed + chunk, numRuns: 1000 })
+}
+
+export function shuffled<T>(xs: readonly T[], seed: number): T[] {
+  const out = [...xs]
+  let s = seed >>> 0
+  for (let i = out.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    const j = s % (i + 1)
+    const a = out[i]
+    const b = out[j]
+    if (a !== undefined && b !== undefined) [out[i], out[j]] = [b, a]
+  }
+  return out
+}
+
+const at = <T>(xs: readonly T[], i: number): T | undefined => xs[i % Math.max(xs.length, 1)]
+
+// What a replica does when it writes, and an index so a draft reads one expense, not the set.
+export class Peer {
+  readonly set = new RecordSet()
+  readonly #expenses = new Map<ExpenseId, FoldRecord[]>()
+  readonly #ids: ExpenseId[] = []
+  readonly #members: MemberId[] = []
+  readonly #metas: Record[] = []
+
+  constructor(
+    readonly replica: ReplicaId,
+    readonly member: MemberId,
+    // Wall clocks hours apart, some running backwards. Nothing may notice.
+    private readonly skew: number,
+  ) {}
+
+  receive(record: Record): IngestResult {
+    const result = this.set.ingest(record)
+    if (result === 'added') this.#index(record)
+    return result
+  }
+
+  write(body: Body): Record {
+    const deps = this.set.vector()
+    const seq = (deps[this.replica] ?? 0) + 1
+    const record: Record = { dot: { replica: this.replica, seq }, deps, author: this.member, wall: this.skew + (this.skew < 0 ? -seq : seq), body }
+    if (this.receive(record) !== 'added') throw new Error('write: not added')
+    return record
+  }
+
+  get nextSeq(): number {
+    return (this.set.vector()[this.replica] ?? 0) + 1
+  }
+
+  expenseIds(): readonly ExpenseId[] {
+    return this.#ids
+  }
+
+  members(): readonly MemberId[] {
+    return this.#members
+  }
+
+  records(id: ExpenseId): readonly FoldRecord[] {
+    return this.#expenses.get(id) ?? []
+  }
+
+  expense(id: ExpenseId): ExpenseView | undefined {
+    return foldExpenses(this.records(id))[0]
+  }
+
+  values(id: ExpenseId): Values | undefined {
+    const state = expenseGraph(this.records(id), id)?.state
+    return state?.status === 'live' ? { money: state.money, words: state.words } : undefined
+  }
+
+  // Last writer by (lamport, dot), as the fold reads it.
+  currency(): string {
+    const top = [...this.#metas].sort((a, b) => (this.set.lamportOf(a.dot) ?? 0) - (this.set.lamportOf(b.dot) ?? 0) || compareDots(a.dot, b.dot)).at(-1)
+    return typeof top?.body.currency === 'string' ? top.body.currency : 'EUR'
+  }
+
+  #index(record: Record): void {
+    const { body } = record
+    if (body.type === 'group.meta') this.#metas.push(record)
+    if (body.type === 'member.add' && typeof body.memberId === 'string' && !this.#members.includes(body.memberId)) insertSorted(this.#members, body.memberId)
+    if ((body.type === 'expense.rev' || body.type === 'expense.remove') && typeof body.expenseId === 'string') {
+      const held = this.#expenses.get(body.expenseId)
+      if (held === undefined) {
+        this.#expenses.set(body.expenseId, [forFold(record)])
+        insertSorted(this.#ids, body.expenseId)
+      } else held.push(forFold(record))
+    }
+  }
+}
+
+const insertSorted = (xs: string[], x: string): void => {
+  const i = xs.findIndex((y) => compareText(x, y) < 0)
+  xs.splice(i === -1 ? xs.length : i, 0, x)
+}
+
+// Offers records in a random order; ones the receiver cannot take yet are offered again.
+export function deliver(from: Peer, to: Peer, limit: number, seed: number): number {
+  let pending = shuffled(from.set.delta(to.set.vector()), seed)
+  let sent = 0
+  for (let progress = true; progress && sent < limit; ) {
+    progress = false
+    const next: Record[] = []
+    for (const record of pending) {
+      if (sent < limit && to.receive(record) === 'added') {
+        sent++
+        progress = true
+      } else next.push(record)
+    }
+    pending = next
+  }
+  return sent
+}
+
+const refusal = (error: unknown): boolean => error instanceof ExpenseError || error instanceof MoneyError
+
+const attempt = (write: () => void): boolean => {
+  try {
+    write()
+    return true
+  } catch (error) {
+    if (refusal(error)) return false
+    throw error
+  }
+}
+
+export type WorldStats = { writes: number; partitionedWrites: boolean; resolved: number; restored: number }
+
+export class World {
+  readonly peers: Peer[]
+  readonly palette: Palette
+  readonly stats: WorldStats = { writes: 0, partitionedWrites: false, resolved: 0, restored: 0 }
+  #side: number[]
+  #writersThisSplit = new Set<number>()
+
+  // Peer 0 creates the group, adds every peer's member and, in the contested profile, one
+  // expense; everyone then holds that.
+  constructor(count: number, profile: Profile = 'contested') {
+    this.palette = PALETTES[profile]
+    this.peers = Array.from({ length: count }, (_, i) => new Peer(`r${i}`, `m${i}`, (i % 2 === 0 ? i : -i) * HOUR))
+    this.#side = this.peers.map(() => 0)
+    const [first, ...rest] = this.peers
+    if (first === undefined) throw new Error('World: no peers')
+    first.write({ type: 'group.meta', name: 'Flat 4', currency: 'EUR' })
+    for (const [i, peer] of this.peers.entries()) first.write({ type: 'member.add', memberId: peer.member, name: NAMES[i] ?? peer.member })
+    if (profile === 'contested') this.#apply({ t: 'add', p: 0, amount: 0, words: 0, payer: 0, among: 0, stranger: false, foreign: false }, first)
+    for (const peer of rest) deliver(first, peer, Number.POSITIVE_INFINITY, 0)
+  }
+
+  connected(a: Peer, b: Peer): boolean {
+    return this.#side[this.peers.indexOf(a)] === this.#side[this.peers.indexOf(b)]
+  }
+
+  partitioned(): boolean {
+    return this.#side.some((s) => s !== this.#side[0])
+  }
+
+  // A refused write throws a draft's error and writes nothing.
+  apply(op: Op): Outcome {
+    const p = this.#peer(op.t === 'split' || op.t === 'heal' ? 0 : op.p)
+    try {
+      return this.#apply(op, p)
+    } catch (error) {
+      if (refusal(error)) return 'refused'
+      throw error
+    }
+  }
+
+  // Heal, then exchange in random order until every peer holds the same set.
+  settle(seed: number): void {
+    this.#side = this.peers.map(() => 0)
+    const pairs = this.peers.flatMap((a) => this.peers.filter((b) => b !== a).map((b) => [a, b] as const))
+    for (let round = 0; round <= this.peers.length; round++) {
+      for (const [a, b] of shuffled(pairs, seed + round)) deliver(a, b, Number.POSITIVE_INFINITY, seed + round)
+    }
+  }
+
+  #peer(i: number): Peer {
+    const peer = at(this.peers, i)
+    if (peer === undefined) throw new Error('World: no peers')
+    return peer
+  }
+
+  #target(p: Peer, e: number): ExpenseId {
+    const id = at(p.expenseIds(), e)
+    if (id === undefined) throw new ExpenseError('unknown-expense')
+    return id
+  }
+
+  #write(p: Peer, body: Body): void {
+    p.write(body)
+    this.stats.writes++
+    if (this.partitioned()) {
+      this.#writersThisSplit.add(this.#side[this.peers.indexOf(p)] ?? 0)
+      if (this.#writersThisSplit.size > 1) this.stats.partitionedWrites = true
+    }
+  }
+
+  #link(a: Peer, b: Peer, seed: number): void {
+    if (!this.connected(a, b)) return
+    deliver(a, b, Number.POSITIVE_INFINITY, seed)
+    deliver(b, a, Number.POSITIVE_INFINITY, seed + 1)
+  }
+
+  // An equal split, rotated by the new record's seq as the Replica does.
+  #money(p: Peer, amountMinor: number, paidBy: MemberId, among: readonly MemberId[], currency: string): Values['money'] {
+    return { amountMinor, currency, paidBy, split: splitEqually(amountMinor, among, p.nextSeq) }
+  }
+
+  #words(i: number): Values['words'] {
+    return { description: at(this.palette.words, i) ?? '', date: DATE }
+  }
+
+  #amount(i: number): number {
+    return at(this.palette.amounts, i) ?? 1
+  }
+
+  // An amount other than what p sees and than `avoid`, so a compound step is not a no-op
+  // and its two rival edits differ.
+  #differing(p: Peer, id: ExpenseId, i: number, avoid: number | null = null): number {
+    const seen = p.values(id)?.money.amountMinor
+    return at(
+      this.palette.amounts.filter((a) => a !== seen && a !== avoid),
+      i,
+    ) ?? this.#amount(i)
+  }
+
+  #edit(p: Peer, id: ExpenseId, change: Edit, amountMinor?: number): void {
+    // A draft refuses a removed or contested expense before it reads the values.
+    const base = p.values(id) ?? { money: this.#money(p, 1, p.member, [p.member], 'EUR'), words: this.#words(0) }
+    amountMinor ??= change.amount === null ? base.money.amountMinor : this.#amount(change.amount)
+    const paidBy = change.payer === null ? base.money.paidBy : (at(p.members(), change.payer) ?? base.money.paidBy)
+    const money =
+      amountMinor === base.money.amountMinor
+        ? { ...base.money, paidBy }
+        : this.#money(
+            p,
+            amountMinor,
+            paidBy,
+            base.money.split.shares.map((s) => s.member),
+            base.money.currency,
+          )
+    const words = change.words === null ? base.words : this.#words(change.words)
+    this.#write(p, draftEdit(p.records(id), id, { money, words }))
+  }
+
+  #restore(p: Peer, id: ExpenseId, amountMinor: number, words: number): void {
+    this.#write(p, draftRestore(p.records(id), id, { money: this.#money(p, amountMinor, p.members()[0] ?? p.member, p.members(), p.currency()), words: this.#words(words) }))
+    this.stats.restored++
+  }
+
+  #apply(op: Op, p: Peer): Outcome {
+    switch (op.t) {
+      case 'add': {
+        const known = p.members()
+        const chosen = known.filter((_, i) => ((op.among >> i) & 1) === 1)
+        const among = [...(chosen.length > 0 ? chosen : known), ...(op.stranger ? [STRANGER] : [])]
+        const paidBy = op.stranger && op.payer % 2 === 0 ? STRANGER : (at(known, op.payer) ?? p.member)
+        const currency = op.foreign ? 'USD' : p.currency()
+        const id = `e-${p.replica}:${p.nextSeq}`
+        this.#write(p, draftAdd(id, { money: this.#money(p, this.#amount(op.amount), paidBy, among, currency), words: this.#words(op.words) }))
+        return 'applied'
+      }
+      case 'edit':
+        this.#edit(p, this.#target(p, op.e), op.change)
+        return 'applied'
+      case 'remove': {
+        const id = this.#target(p, op.e)
+        this.#write(p, draftRemove(p.records(id), id))
+        return 'applied'
+      }
+      case 'restore':
+        this.#restore(p, this.#target(p, op.e), this.#amount(op.amount), op.words)
+        return 'applied'
+      case 'resolve': {
+        const id = this.#target(p, op.e)
+        const e = p.expense(id)
+        const choice = op.side === null ? e?.removal : at(e?.sides ?? [], op.side)?.choose
+        if (choice === undefined || choice === null) throw new ExpenseError('stale-view')
+        this.#write(p, draftResolve(p.records(id), choice))
+        this.stats.resolved++
+        return 'applied'
+      }
+      case 'member':
+        this.#write(p, { type: 'member.add', memberId: `m-${p.replica}-${p.nextSeq}`, name: at(NAMES, op.name) ?? 'Someone' })
+        return 'applied'
+      case 'rename': {
+        // Two members only, so renames of one member are concurrent often enough to test.
+        const memberId = at(p.members().slice(0, 2), op.m)
+        if (memberId === undefined) return 'refused'
+        this.#write(p, { type: 'member.rename', memberId, name: at(NAMES, op.name) ?? 'Someone' })
+        return 'applied'
+      }
+      case 'currency':
+        this.#write(p, { type: 'group.meta', name: 'Flat 4', currency: op.foreign ? 'GBP' : 'EUR' })
+        return 'applied'
+      case 'merged-contest': {
+        const q = this.#peer(op.q)
+        const id = this.#target(p, op.e)
+        // Any step may be refused, q may not hold the expense, and p and q may be one peer.
+        const amountOnly = { amount: null, words: null, payer: null }
+        attempt(() => this.#edit(p, id, { ...amountOnly, words: op.words }))
+        if (q.records(id).length > 0) attempt(() => this.#edit(q, id, amountOnly, this.#differing(q, id, op.amount)))
+        this.#link(p, q, op.e)
+        const ours = this.#differing(p, id, op.other)
+        attempt(() => this.#edit(p, id, amountOnly, ours))
+        if (q.records(id).length > 0) attempt(() => this.#edit(q, id, amountOnly, this.#differing(q, id, op.amount, ours)))
+        return 'applied'
+      }
+      case 'agree': {
+        const q = this.#peer(op.q)
+        const r = this.#peer(op.r)
+        const id = this.#target(p, op.e)
+        const amountOnly = { amount: null, words: null, payer: null }
+        const agreed = this.#differing(p, id, op.amount)
+        attempt(() => this.#edit(p, id, amountOnly, agreed))
+        if (q.records(id).length > 0) attempt(() => this.#edit(q, id, amountOnly, agreed))
+        this.#link(p, r, op.e)
+        if (r.records(id).length > 0) attempt(() => this.#edit(r, id, amountOnly, this.#differing(r, id, op.other)))
+        this.#link(p, q, op.e + 1)
+        if (q.records(id).length > 0) attempt(() => this.#edit(q, id, { ...amountOnly, words: op.words }))
+        return 'applied'
+      }
+      case 'rival-restores': {
+        const q = this.#peer(op.q)
+        const id = this.#target(p, op.e)
+        attempt(() => this.#write(p, draftRemove(p.records(id), id)))
+        this.#link(p, q, op.e)
+        const ours = this.#amount(op.amount)
+        attempt(() => this.#restore(p, id, ours, op.words))
+        if (q.records(id).length > 0) attempt(() => this.#restore(q, id, this.#differing(q, id, op.other, ours), op.words))
+        return 'applied'
+      }
+      case 'link': {
+        const q = this.#peer(op.q)
+        if (!this.connected(p, q)) return 'blocked'
+        this.#link(p, q, op.seed)
+        return 'applied'
+      }
+      case 'deliver': {
+        const q = this.#peer(op.q)
+        if (!this.connected(p, q)) return 'blocked'
+        deliver(q, p, op.limit, op.seed)
+        return 'applied'
+      }
+      case 'gossip':
+        for (const q of shuffled(this.peers, op.seed)) this.#link(p, q, op.seed)
+        return 'applied'
+      case 'split': {
+        let s = op.seed >>> 0
+        this.#side = this.peers.map(() => {
+          s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+          return (s >>> 16) % op.parts
+        })
+        this.#writersThisSplit = new Set()
+        return 'applied'
+      }
+      case 'heal':
+        this.#side = this.peers.map(() => 0)
+        return 'applied'
+    }
+  }
+}
