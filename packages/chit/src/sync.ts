@@ -1,0 +1,179 @@
+// The sync protocol as a pure state machine: frames in, frames and effects out (ADR-0009).
+// No timers, no sockets, no storage. A driver performs the effects and keeps time.
+import { type Dot, dominates, seqOf, type VersionVector } from './clock.ts'
+import { hasExactly, isCount, isName, isObject, isRecord, type Record } from './record.ts'
+
+export const PROTOCOL = 1
+export const CHUNK = 256
+
+export type Frame =
+  | { readonly t: 'ready'; readonly vector: VersionVector }
+  | { readonly t: 'hello'; readonly protocol: number; readonly vector: VersionVector }
+  | { readonly t: 'records'; readonly records: readonly Record[] }
+  | { readonly t: 'ack'; readonly vector: VersionVector }
+
+export type Role = 'client' | 'server'
+
+export type Phase = 'handshake' | 'catching-up' | 'live' | 'closed'
+
+// 'protocol' and 'mismatch' end syncing until something changes; the others are retried.
+export type CloseReason = 'protocol' | 'malformed' | 'mismatch' | 'declined' | 'stalled'
+
+// What storing a received chunk came to. 'declined': some record's past was missing.
+export type Received = 'ok' | 'declined' | 'mismatch' | 'malformed'
+
+export type Output =
+  | { readonly kind: 'send'; readonly text: string; readonly records: number }
+  // Store these, then call received(). Acknowledged only after (ADR-0013).
+  | { readonly kind: 'receive'; readonly records: readonly Record[] }
+  | { readonly kind: 'close'; readonly reason: CloseReason }
+
+// What a session reads from the side it speaks for. A RecordSet is one.
+export interface Source {
+  vector(): VersionVector
+  delta(vector: VersionVector): Record[]
+}
+
+const isVector = (x: unknown): x is VersionVector => isObject(x) && Object.keys(x).every((replica) => isName(replica) && isCount(x[replica]))
+
+export function parseFrame(text: string): Frame | undefined {
+  let x: unknown
+  try {
+    x = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!isObject(x)) return undefined
+  switch (x.t) {
+    case 'ready':
+    case 'ack':
+      return hasExactly(x, ['t', 'vector']) && isVector(x.vector) ? { t: x.t, vector: x.vector } : undefined
+    case 'hello':
+      return hasExactly(x, ['t', 'protocol', 'vector']) && Number.isSafeInteger(x.protocol) && typeof x.protocol === 'number' && isVector(x.vector)
+        ? { t: 'hello', protocol: x.protocol, vector: x.vector }
+        : undefined
+    case 'records':
+      return hasExactly(x, ['t', 'records']) && Array.isArray(x.records) && x.records.every(isRecord) ? { t: 'records', records: x.records } : undefined
+    default:
+      return undefined
+  }
+}
+
+const send = (frame: Frame): Output => ({ kind: 'send', text: JSON.stringify(frame), records: frame.t === 'records' ? frame.records.length : 0 })
+
+const withDot = (vector: VersionVector, { replica, seq }: Dot): VersionVector =>
+  seq <= seqOf(vector, replica) ? vector : { ...vector, [replica]: seq }
+
+const max = (a: VersionVector, b: VersionVector): VersionVector =>
+  Object.keys(b).reduce((out, replica) => withDot(out, { replica, seq: seqOf(b, replica) }), a)
+
+export class Session {
+  readonly role: Role
+  readonly #source: Source
+  readonly #chunk: number
+  #phase: Phase = 'handshake'
+  // A lower bound on what the peer holds: it only grows, so a stale ack is harmless.
+  #peer: VersionVector | undefined
+  // Client: the server has heard the hello. Server: always, once it has.
+  #confirmed = false
+  // What the peer will hold once the chunk in flight is acknowledged. One at a time.
+  #inflight: VersionVector | undefined
+  #storing = 0
+
+  constructor(role: Role, source: Source, options: { readonly chunk?: number } = {}) {
+    this.role = role
+    this.#source = source
+    this.#chunk = options.chunk ?? CHUNK
+  }
+
+  get phase(): Phase {
+    return this.#phase
+  }
+
+  peer(): VersionVector {
+    return this.#peer ?? {}
+  }
+
+  // True while this side is owed a frame. A driver that sees no frame for long enough
+  // closes with 'stalled'.
+  awaiting(): boolean {
+    if (this.#phase === 'closed') return false
+    if (this.#peer === undefined || !this.#confirmed) return true
+    if (this.#inflight !== undefined || this.#storing > 0) return true
+    return !dominates(this.#source.vector(), this.#peer)
+  }
+
+  open(): Output[] {
+    return this.role === 'server' && this.#phase !== 'closed' ? [send({ t: 'ready', vector: this.#source.vector() })] : []
+  }
+
+  frame(text: string): Output[] {
+    if (this.#phase === 'closed') return []
+    const frame = parseFrame(text)
+    if (frame === undefined) return this.#close('malformed')
+    return this.#settle(this.#take(frame))
+  }
+
+  received(result: Received): Output[] {
+    if (this.#phase === 'closed') return []
+    this.#storing = Math.max(0, this.#storing - 1)
+    if (result !== 'ok') return this.#close(result)
+    return this.#settle([send({ t: 'ack', vector: this.#source.vector() }), ...this.#pump()])
+  }
+
+  // The source holds something new.
+  grew(): Output[] {
+    if (this.#phase === 'closed' || this.#peer === undefined) return []
+    return this.#settle(this.#pump())
+  }
+
+  #take(frame: Frame): Output[] {
+    switch (frame.t) {
+      case 'ready':
+        if (this.role !== 'client') return this.#close('malformed')
+        if (this.#peer !== undefined) return []
+        this.#peer = frame.vector
+        return [send({ t: 'hello', protocol: PROTOCOL, vector: this.#source.vector() }), ...this.#pump()]
+      case 'hello':
+        if (this.role !== 'server') return this.#close('malformed')
+        if (this.#peer !== undefined) return []
+        if (frame.protocol < PROTOCOL) return this.#close('protocol')
+        this.#peer = frame.vector
+        this.#confirmed = true
+        return [send({ t: 'ack', vector: this.#source.vector() }), ...this.#pump()]
+      case 'ack':
+        if (this.#peer === undefined) return this.#close('malformed')
+        this.#peer = max(this.#peer, frame.vector)
+        this.#confirmed = true
+        if (this.#inflight !== undefined && dominates(this.#peer, this.#inflight)) this.#inflight = undefined
+        return this.#pump()
+      case 'records': {
+        if (this.#peer === undefined) return this.#close('malformed')
+        let peer = this.#peer
+        for (const record of frame.records) peer = withDot(peer, record.dot)
+        this.#peer = peer
+        this.#storing += 1
+        return [{ kind: 'receive', records: frame.records }]
+      }
+    }
+  }
+
+  #pump(): Output[] {
+    if (this.#inflight !== undefined || this.#peer === undefined) return []
+    const chunk = this.#source.delta(this.#peer).slice(0, this.#chunk)
+    if (chunk.length === 0) return []
+    this.#inflight = chunk.reduce((vector, record) => withDot(vector, record.dot), this.#peer)
+    return [send({ t: 'records', records: chunk })]
+  }
+
+  #settle(out: Output[]): Output[] {
+    if (this.#phase === 'handshake' && this.#peer !== undefined && this.#confirmed) this.#phase = 'catching-up'
+    if (this.#phase === 'catching-up' && !this.awaiting()) this.#phase = 'live'
+    return out
+  }
+
+  #close(reason: CloseReason): Output[] {
+    this.#phase = 'closed'
+    return [{ kind: 'close', reason }]
+  }
+}

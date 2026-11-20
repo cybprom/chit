@@ -12,6 +12,14 @@ type Entry = { readonly record: Record; readonly lamport: number }
 const deltaOrder = (a: Entry, b: Entry): number =>
   a.lamport - b.lamport || compareText(a.record.dot.replica, b.record.dot.replica) || a.record.dot.seq - b.record.dot.seq
 
+const classify = (record: Record, length: (replica: ReplicaId) => number, at: (replica: ReplicaId, seq: number) => Record | undefined): IngestResult => {
+  const { replica, seq } = record.dot
+  const have = length(replica)
+  if (seq <= have) return sameContent(at(replica, seq), record) ? 'held' : 'mismatch'
+  if (seq !== have + 1) return 'gap'
+  return Object.keys(record.deps).every((other) => seqOf(record.deps, other) <= length(other)) ? 'added' : 'missing-deps'
+}
+
 // Grow-only and causally closed (I1, I2, I17). There is no way to remove or replace a record.
 export class RecordSet {
   // Per replica, the record with seq n is at index n - 1.
@@ -42,21 +50,34 @@ export class RecordSet {
 
   // Trusts the envelope's shape: check untrusted input with isRecord first.
   ingest(record: Record): IngestResult {
+    const result = classify(record, this.#length, (replica, seq) => this.#entry(replica, seq)?.record)
+    if (result !== 'added') return result
     const { replica, seq } = record.dot
     const held = this.#byReplica.get(replica)
-    const have = held?.length ?? 0
-    if (seq <= have) return sameContent(held?.[seq - 1]?.record, record) ? 'held' : 'mismatch'
-    if (seq !== have + 1) return 'gap'
-    const replicas = Object.keys(record.deps)
-    if (!replicas.every((other) => seqOf(record.deps, other) <= (this.#byReplica.get(other)?.length ?? 0))) return 'missing-deps'
     // The set is closed, so the highest lamport in the past is at the deps' frontier. The
     // record's own previous seq counts whether or not deps names it.
-    const seen = replicas.map((other) => this.#entry(other, seqOf(record.deps, other))?.lamport ?? 0)
-    const entry = { record, lamport: 1 + Math.max(held?.[have - 1]?.lamport ?? 0, ...seen) }
+    const seen = Object.keys(record.deps).map((other) => this.#entry(other, seqOf(record.deps, other))?.lamport ?? 0)
+    const entry = { record, lamport: 1 + Math.max(this.#entry(replica, seq - 1)?.lamport ?? 0, ...seen) }
     if (held === undefined) this.#byReplica.set(replica, [entry])
     else held.push(entry)
     this.#size += 1
     return 'added'
+  }
+
+  // What ingesting the records in turn would return, changing nothing. Lets a caller
+  // store a chunk before the set takes it (ADR-0010, amendment).
+  preview(records: readonly Record[]): IngestResult[] {
+    const extra = new Map<ReplicaId, Record[]>()
+    const length = (replica: ReplicaId): number => this.#length(replica) + (extra.get(replica)?.length ?? 0)
+    const at = (replica: ReplicaId, seq: number): Record | undefined => {
+      const base = this.#length(replica)
+      return seq <= base ? this.#entry(replica, seq)?.record : extra.get(replica)?.[seq - base - 1]
+    }
+    return records.map((record) => {
+      const result = classify(record, length, at)
+      if (result === 'added') extra.set(record.dot.replica, [...(extra.get(record.dot.replica) ?? []), record])
+      return result
+    })
   }
 
   // The records a holder of `vector` lacks, in (lamport, replica, seq) order: every record
@@ -77,6 +98,8 @@ export class RecordSet {
       if (result !== 'added') throw new Error(`merge: ${record.dot.replica}:${record.dot.seq} ${result}`)
     }
   }
+
+  readonly #length = (replica: ReplicaId): number => this.#byReplica.get(replica)?.length ?? 0
 
   #entry(replica: ReplicaId, seq: number): Entry | undefined {
     return this.#byReplica.get(replica)?.[seq - 1]

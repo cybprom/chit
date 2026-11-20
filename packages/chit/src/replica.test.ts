@@ -6,7 +6,7 @@ import { ManualRuntime, MemoryStorage } from './memory.ts'
 import type { Metrics } from './metrics.ts'
 import { MoneyError } from './money.ts'
 import type { Record } from './record.ts'
-import { type ExpenseInput, identityKey, Replica, ReplicaError, type ReplicaOptions } from './replica.ts'
+import { type ExpenseInput, identityKey, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
 import { RecordSet } from './set.ts'
 
 const options = (over: Partial<ReplicaOptions> = {}): ReplicaOptions => ({
@@ -409,6 +409,106 @@ describe('metrics', () => {
     const r = await create(options({ metrics: {} }))
     await r.addMember('Sam')
     expect(r.getSnapshot().members).toHaveLength(2)
+  })
+})
+
+describe('receiving records through the sync port', () => {
+  // A second device in the same group: same identity meta, its own replica id.
+  const second = async (o: ReplicaOptions, group: string, member: string) => {
+    const storage = new MemoryStorage()
+    await storage.setMeta(identityKey(group), member)
+    await storage.append(group, await stored(o.storage, group))
+    return { storage, open: () => Replica.open({ ...o, storage, replica: 'r-phone' }, group) }
+  }
+
+  it('stores, shows and tells subscribers about what it takes', async () => {
+    const { o, r, input } = await setup()
+    const other = await second(o, r.group, r.member)
+    const phone = await other.open()
+    await r.addExpense(input(9000))
+    const port = syncPort(phone)
+    const missing = syncPort(r).delta(port.vector())
+    let told = 0
+    phone.subscribe(() => {
+      told += 1
+    })
+    expect(await port.receive(missing)).toBe('ok')
+    expect(told).toBe(1)
+    expect(JSON.stringify(phone.getSnapshot())).toBe(JSON.stringify(r.getSnapshot()))
+    expect((await stored(other.storage, r.group)).length).toBe((await stored(o.storage, r.group)).length)
+    expect(JSON.stringify((await other.open()).getSnapshot())).toBe(JSON.stringify(r.getSnapshot()))
+  })
+
+  it('takes a duplicate as ok and tells no one', async () => {
+    const { r } = await setup()
+    const port = syncPort(r)
+    let told = 0
+    r.subscribe(() => {
+      told += 1
+    })
+    expect(await port.receive(port.delta({}))).toBe('ok')
+    expect(told).toBe(0)
+  })
+
+  it('keeps the records that fit and reports declined when one does not (I17)', async () => {
+    const { o, r, input } = await setup()
+    const other = await second(o, r.group, r.member)
+    const phone = await other.open()
+    const before = syncPort(phone).vector()
+    await r.addExpense(input(100))
+    await r.addExpense(input(200))
+    const [first, second_] = syncPort(r).delta(before)
+    if (first === undefined || second_ === undefined) throw new Error('unreachable')
+    expect(await syncPort(phone).receive([second_, first])).toBe('declined')
+    expect(syncPort(phone).vector()).toEqual({ ...before, 'r-maya': first.dot.seq })
+    expect((await stored(other.storage, r.group)).at(-1)).toEqual(first)
+  })
+
+  it('writes nothing for a chunk with a mismatch in it', async () => {
+    const { o, r, input } = await setup()
+    const other = await second(o, r.group, r.member)
+    const phone = await other.open()
+    const before = syncPort(phone).vector()
+    await r.addExpense(input(100))
+    const [fresh] = syncPort(r).delta(before)
+    const [held] = syncPort(r).delta({})
+    if (fresh === undefined || held === undefined) throw new Error('unreachable')
+    const altered = { ...held, body: { type: 'test.altered' } }
+    expect(await syncPort(phone).receive([fresh, altered])).toBe('mismatch')
+    expect(syncPort(phone).vector()).toEqual(before)
+    expect(await stored(other.storage, r.group)).toHaveLength(Object.values(before).reduce((a, b) => a + b, 0))
+  })
+
+  it('stores before it takes: a failed append leaves the set as it was', async () => {
+    const { o, r, input } = await setup()
+    const other = await second(o, r.group, r.member)
+    const phone = await other.open()
+    const before = syncPort(phone).vector()
+    await r.addExpense(input(100))
+    other.storage.failNext = true
+    await expect(syncPort(phone).receive(syncPort(r).delta(before))).rejects.toThrow()
+    expect(syncPort(phone).vector()).toEqual(before)
+    expect(await syncPort(phone).receive(syncPort(r).delta(before))).toBe('ok')
+  })
+
+  it('reports malformed for a record with a bad envelope, writing nothing', async () => {
+    const { r } = await setup()
+    const bad = { dot: { replica: 'x', seq: 1 } } as unknown as Record
+    expect(await syncPort(r).receive([bad])).toBe('malformed')
+  })
+
+  it('waits for a write in progress, and a write waits for it', async () => {
+    const { o, r, input } = await setup()
+    const other = await second(o, r.group, r.member)
+    const phone = await other.open()
+    const before = syncPort(phone).vector()
+    await r.addExpense(input(100))
+    const writing = phone.addMember('Ola')
+    const receiving = syncPort(phone).receive(syncPort(r).delta(before))
+    await Promise.all([writing, receiving])
+    const records = await stored(other.storage, r.group)
+    const set = new RecordSet()
+    for (const record of records) expect(set.ingest(record)).toBe('added')
   })
 })
 

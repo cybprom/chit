@@ -1,0 +1,337 @@
+import { describe, expect, it } from 'vitest'
+import { seqOf, type VersionVector } from './clock.ts'
+import type { Record } from './record.ts'
+import { RecordSet } from './set.ts'
+import { type Frame, type Output, PROTOCOL, type Received, Session } from './sync.ts'
+
+const write = (set: RecordSet, replica: string): Record => {
+  const record: Record = {
+    dot: { replica, seq: seqOf(set.vector(), replica) + 1 },
+    deps: set.vector(),
+    author: `member-${replica}`,
+    wall: 0,
+    body: { type: 'test.note' },
+  }
+  expect(set.ingest(record)).toBe('added')
+  return record
+}
+
+const text = (frame: Frame): string => JSON.stringify(frame)
+
+const sent = (out: readonly Output[]): Frame[] => out.flatMap((o) => (o.kind === 'send' ? [JSON.parse(o.text) as Frame] : []))
+const closed = (out: readonly Output[]) => out.find((o) => o.kind === 'close')
+const receives = (out: readonly Output[]): (readonly Record[])[] => out.flatMap((o) => (o.kind === 'receive' ? [o.records] : []))
+
+// Applies a receive effect to a set the way a Replica does: all or nothing for a mismatch.
+const apply = (set: RecordSet, records: readonly Record[]): Received => {
+  const results = set.preview(records)
+  if (results.includes('mismatch')) return 'mismatch'
+  records.forEach((record, i) => {
+    if (results[i] === 'added') set.ingest(record)
+  })
+  return results.some((r) => r === 'gap' || r === 'missing-deps') ? 'declined' : 'ok'
+}
+
+// Two sessions joined by a perfect wire, stepped until quiet.
+const pair = (clientSet: RecordSet, serverSet: RecordSet, chunk = 3) => {
+  const client = new Session('client', clientSet, { chunk })
+  const server = new Session('server', serverSet, { chunk })
+  const log: { from: 'client' | 'server'; frame: Frame }[] = []
+  const closes: string[] = []
+  const run = (from: Session, to: Session, set: RecordSet, out: readonly Output[]): void => {
+    const name = from === client ? 'client' : 'server'
+    for (const o of out) {
+      if (o.kind === 'send') {
+        log.push({ from: name, frame: JSON.parse(o.text) })
+        run(to, from, to === client ? clientSet : serverSet, to.frame(o.text))
+      } else if (o.kind === 'receive') {
+        const result = apply(set, o.records)
+        run(from, to, set, [...from.received(result), ...from.grew()])
+        // A server relays what it took to everyone else; here there is no one else.
+      } else closes.push(`${name}:${o.reason}`)
+    }
+  }
+  return {
+    client,
+    server,
+    log,
+    closes,
+    open: () => {
+      run(client, server, clientSet, client.open())
+      run(server, client, serverSet, server.open())
+    },
+    clientWrote: () => run(client, server, clientSet, client.grew()),
+    serverWrote: () => run(server, client, serverSet, server.grew()),
+  }
+}
+
+describe('a session between two correct parties', () => {
+  it('opens with ready from the server and hello with the protocol number from the client', () => {
+    const client = new Session('client', new RecordSet())
+    const server = new Session('server', new RecordSet())
+    expect(client.open()).toEqual([])
+    const ready = sent(server.open())
+    expect(ready).toEqual([{ t: 'ready', vector: {} }])
+    const hello = sent(client.frame(text({ t: 'ready', vector: {} })))
+    expect(hello).toEqual([{ t: 'hello', protocol: PROTOCOL, vector: {} }])
+  })
+
+  it('makes both sides hold the same records', () => {
+    const a = new RecordSet()
+    const s = new RecordSet()
+    for (let i = 0; i < 7; i++) write(a, 'a')
+    for (let i = 0; i < 5; i++) write(s, 'b')
+    const p = pair(a, s)
+    p.open()
+    expect(p.closes).toEqual([])
+    expect(a.records()).toEqual(s.records())
+    expect(p.client.phase).toBe('live')
+    expect(p.server.phase).toBe('live')
+    expect(p.client.awaiting()).toBe(false)
+    expect(p.server.awaiting()).toBe(false)
+  })
+
+  it('cuts catch-up into chunks and sends the next only after the last is acknowledged', () => {
+    const a = new RecordSet()
+    for (let i = 0; i < 10; i++) write(a, 'a')
+    const p = pair(a, new RecordSet(), 3)
+    p.open()
+    const fromClient = p.log.filter((x) => x.from === 'client').map((x) => x.frame.t)
+    expect(fromClient).toEqual(['hello', 'records', 'records', 'records', 'records'])
+    const sizes = p.log.flatMap((x) => (x.frame.t === 'records' ? [x.frame.records.length] : []))
+    expect(sizes).toEqual([3, 3, 3, 1])
+    // Between two records frames from the client there is always an ack from the server.
+    const order = p.log.map((x) => `${x.from}:${x.frame.t}`)
+    for (let i = 0; i < order.length; i++) {
+      if (order[i] !== 'client:records') continue
+      const nextRecords = order.indexOf('client:records', i + 1)
+      if (nextRecords > 0) expect(order.slice(i + 1, nextRecords)).toContain('server:ack')
+    }
+  })
+
+  it('sends a record written while live, and nothing when there is nothing new', () => {
+    const a = new RecordSet()
+    const s = new RecordSet()
+    const p = pair(a, s)
+    p.open()
+    const before = p.log.length
+    p.clientWrote()
+    expect(p.log.length).toBe(before)
+    write(a, 'a')
+    p.clientWrote()
+    expect(s.records()).toEqual(a.records())
+    write(s, 'b')
+    p.serverWrote()
+    expect(a.records()).toEqual(s.records())
+  })
+
+  it('does not send back what it received', () => {
+    const a = new RecordSet()
+    const s = new RecordSet()
+    for (let i = 0; i < 4; i++) write(s, 'b')
+    const p = pair(a, s)
+    p.open()
+    p.clientWrote()
+    const fromClient = p.log.filter((x) => x.from === 'client' && x.frame.t === 'records')
+    expect(fromClient).toEqual([])
+  })
+
+  it('keeps one chunk in flight while new records arrive, then sends them together', () => {
+    const a = new RecordSet()
+    const client = new Session('client', a, { chunk: 10 })
+    client.open()
+    client.frame(text({ t: 'ready', vector: {} }))
+    client.frame(text({ t: 'ack', vector: {} }))
+    write(a, 'a')
+    expect(sent(client.grew()).map((f) => f.t)).toEqual(['records'])
+    write(a, 'a')
+    write(a, 'a')
+    expect(client.grew()).toEqual([])
+    expect(client.awaiting()).toBe(true)
+    const next = sent(client.frame(text({ t: 'ack', vector: { a: 1 } })))
+    expect(next).toEqual([{ t: 'records', records: a.records().slice(1) }])
+  })
+})
+
+describe('the peer vector', () => {
+  it('only grows: a stale ack does not cause a resend', () => {
+    const a = new RecordSet()
+    for (let i = 0; i < 2; i++) write(a, 'a')
+    const client = new Session('client', a, { chunk: 10 })
+    client.open()
+    client.frame(text({ t: 'ready', vector: {} }))
+    client.frame(text({ t: 'ack', vector: { a: 2 } }))
+    expect(client.peer()).toEqual({ a: 2 })
+    expect(client.frame(text({ t: 'ack', vector: {} }))).toEqual([])
+    expect(client.frame(text({ t: 'ack', vector: { a: 1 } }))).toEqual([])
+    expect(client.peer()).toEqual({ a: 2 })
+  })
+
+  it('counts records received from the peer as held by it', () => {
+    const s = new RecordSet()
+    const b1 = write(s, 'b')
+    const client = new Session('client', new RecordSet())
+    client.open()
+    client.frame(text({ t: 'ready', vector: {} }))
+    client.frame(text({ t: 'records', records: [b1] }))
+    expect(client.peer()).toEqual({ b: 1 })
+  })
+})
+
+describe('receiving', () => {
+  const live = (set = new RecordSet()) => {
+    const client = new Session('client', set)
+    client.open()
+    client.frame(text({ t: 'ready', vector: {} }))
+    client.frame(text({ t: 'ack', vector: {} }))
+    return client
+  }
+
+  it('asks for the records to be stored and acknowledges only after it hears they were', () => {
+    const s = new RecordSet()
+    const b1 = write(s, 'b')
+    const set = new RecordSet()
+    const client = live(set)
+    const out = client.frame(text({ t: 'records', records: [b1] }))
+    expect(receives(out)).toEqual([[b1]])
+    expect(sent(out)).toEqual([])
+    set.ingest(b1)
+    expect(sent(client.received('ok'))).toEqual([{ t: 'ack', vector: { b: 1 } }])
+  })
+
+  it('acknowledges a duplicate chunk again rather than failing', () => {
+    const s = new RecordSet()
+    const b1 = write(s, 'b')
+    const set = new RecordSet()
+    set.ingest(b1)
+    const client = live(set)
+    client.frame(text({ t: 'records', records: [b1] }))
+    expect(sent(client.received('ok'))).toEqual([{ t: 'ack', vector: { b: 1 } }])
+  })
+
+  it('closes with declined when a chunk leaves a record out (I17)', () => {
+    const client = live()
+    client.frame(text({ t: 'records', records: [] }))
+    expect(closed(client.received('declined'))).toEqual({ kind: 'close', reason: 'declined' })
+    expect(client.phase).toBe('closed')
+  })
+
+  it('closes with mismatch and does nothing more', () => {
+    const client = live()
+    client.frame(text({ t: 'records', records: [] }))
+    expect(closed(client.received('mismatch'))).toEqual({ kind: 'close', reason: 'mismatch' })
+    expect(client.frame(text({ t: 'ack', vector: {} }))).toEqual([])
+    expect(client.grew()).toEqual([])
+  })
+})
+
+describe('frames it cannot accept', () => {
+  const vector: VersionVector = {}
+  const ready = () => {
+    const client = new Session('client', new RecordSet())
+    client.open()
+    return client
+  }
+
+  it.each([
+    ['not JSON', '{'],
+    ['an unknown frame', text({ t: 'hello', protocol: 1, vector }).replace('hello', 'shout')],
+    ['an extra field', JSON.stringify({ t: 'ack', vector, extra: 1 })],
+    ['a vector with a zero', JSON.stringify({ t: 'ack', vector: { a: 0 } })],
+    ['a vector that is an array', JSON.stringify({ t: 'ack', vector: [] })],
+    ['a record with a bad envelope', JSON.stringify({ t: 'records', records: [{ dot: { replica: 'a', seq: 1 } }] })],
+    ['records that are not a list', JSON.stringify({ t: 'records', records: {} })],
+  ])('closes with malformed on %s', (_, frame) => {
+    const client = ready()
+    client.frame(text({ t: 'ready', vector }))
+    expect(closed(client.frame(frame))).toEqual({ kind: 'close', reason: 'malformed' })
+  })
+
+  it('closes with malformed on records or an ack before the handshake', () => {
+    expect(closed(ready().frame(text({ t: 'records', records: [] })))).toEqual({ kind: 'close', reason: 'malformed' })
+    expect(closed(ready().frame(text({ t: 'ack', vector })))).toEqual({ kind: 'close', reason: 'malformed' })
+    const server = new Session('server', new RecordSet())
+    server.open()
+    expect(closed(server.frame(text({ t: 'records', records: [] })))).toEqual({ kind: 'close', reason: 'malformed' })
+  })
+
+  it('closes with malformed on a frame that belongs to the other role', () => {
+    const server = new Session('server', new RecordSet())
+    server.open()
+    expect(closed(server.frame(text({ t: 'ready', vector })))).toEqual({ kind: 'close', reason: 'malformed' })
+    expect(closed(ready().frame(text({ t: 'hello', protocol: PROTOCOL, vector })))).toEqual({ kind: 'close', reason: 'malformed' })
+  })
+
+  it('ignores a repeated ready or hello', () => {
+    const client = ready()
+    client.frame(text({ t: 'ready', vector }))
+    expect(client.frame(text({ t: 'ready', vector }))).toEqual([])
+    const server = new Session('server', new RecordSet())
+    server.open()
+    server.frame(text({ t: 'hello', protocol: PROTOCOL, vector }))
+    expect(server.frame(text({ t: 'hello', protocol: PROTOCOL, vector }))).toEqual([])
+  })
+
+  it('refuses a hello with an older protocol before sending any record (ADR-0009)', () => {
+    const s = new RecordSet()
+    write(s, 'b')
+    const server = new Session('server', s)
+    server.open()
+    const out = server.frame(text({ t: 'hello', protocol: PROTOCOL - 1, vector }))
+    expect(sent(out)).toEqual([])
+    expect(closed(out)).toEqual({ kind: 'close', reason: 'protocol' })
+  })
+})
+
+describe('awaiting', () => {
+  it('is true from open until the handshake is confirmed', () => {
+    const client = new Session('client', new RecordSet())
+    client.open()
+    expect(client.awaiting()).toBe(true)
+    client.frame(text({ t: 'ready', vector: {} }))
+    expect(client.awaiting()).toBe(true)
+    client.frame(text({ t: 'ack', vector: {} }))
+    expect(client.awaiting()).toBe(false)
+    const server = new Session('server', new RecordSet())
+    server.open()
+    expect(server.awaiting()).toBe(true)
+    server.frame(text({ t: 'hello', protocol: PROTOCOL, vector: {} }))
+    expect(server.awaiting()).toBe(false)
+  })
+
+  it('is true while the peer is known to hold records this side lacks', () => {
+    const client = new Session('client', new RecordSet())
+    client.open()
+    client.frame(text({ t: 'ready', vector: { b: 2 } }))
+    client.frame(text({ t: 'ack', vector: { b: 2 } }))
+    expect(client.awaiting()).toBe(true)
+    expect(client.phase).toBe('catching-up')
+  })
+
+  it('is false once closed', () => {
+    const client = new Session('client', new RecordSet())
+    client.open()
+    client.frame('{')
+    expect(client.awaiting()).toBe(false)
+  })
+})
+
+describe('phase', () => {
+  it('goes from handshake to catching-up to live, and stays live', () => {
+    const a = new RecordSet()
+    write(a, 'a')
+    const client = new Session('client', a)
+    expect(client.phase).toBe('handshake')
+    client.open()
+    client.frame(text({ t: 'ready', vector: {} }))
+    expect(client.phase).toBe('handshake')
+    client.frame(text({ t: 'ack', vector: {} }))
+    expect(client.phase).toBe('catching-up')
+    client.frame(text({ t: 'ack', vector: { a: 1 } }))
+    expect(client.phase).toBe('live')
+    write(a, 'a')
+    client.grew()
+    expect(client.awaiting()).toBe(true)
+    expect(client.phase).toBe('live')
+  })
+})

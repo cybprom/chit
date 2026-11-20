@@ -1,7 +1,10 @@
 // In-memory adapters for tests, benchmarks and Node (ARCHITECTURE §8).
-import type { GroupId, Runtime, StorageAdapter } from './adapters.ts'
+import type { GroupId, Runtime, StorageAdapter, TransportAdapter } from './adapters.ts'
 import { compareText } from './clock.ts'
+import { random01, STALL_MS, Watchdog } from './driver.ts'
 import type { Record } from './record.ts'
+import { RecordSet } from './set.ts'
+import { type CloseReason, type Output, type Received, Session } from './sync.ts'
 
 const dotKey = (record: Record): string => `${record.dot.replica}:${record.dot.seq}`
 
@@ -106,5 +109,163 @@ export class ManualRuntime implements Runtime {
       timer.fn()
     }
     this.#now = until
+  }
+}
+
+// Probabilities per frame, and the most a frame may be delayed. Different delays reorder.
+export type Faults = { readonly drop?: number; readonly duplicate?: number; readonly delay?: number }
+
+export type HubStats = {
+  connects: number
+  frames: number
+  dropped: number
+  duplicated: number
+  // Delivered after a frame sent later on the same link and direction.
+  overtaken: number
+  // Records per chunk the hub sent.
+  chunks: number[]
+  // Sessions the hub closed, by reason.
+  closes: { [reason: string]: number }
+}
+
+type Peer = {
+  readonly session: Session
+  readonly on: { open(): void; message(text: string): void; close(reason: string): void }
+  readonly watchdog: Watchdog
+  readonly sent: { up: number; down: number }
+  readonly delivered: { up: number; down: number }
+  alive: boolean
+}
+
+// A sync server in memory, for tests: one group, the server role of the same Session,
+// persisting by holding records in a RecordSet. Frames travel by Runtime timers.
+export class MemoryHub {
+  readonly set = new RecordSet()
+  readonly stats: HubStats = { connects: 0, frames: 0, dropped: 0, duplicated: 0, overtaken: 0, chunks: [], closes: {} }
+  faults: Faults
+  readonly #runtime: Runtime
+  readonly #chunk: number | undefined
+  readonly #stallMs: number
+  readonly #peers = new Set<Peer>()
+  #online = true
+
+  constructor(runtime: Runtime, options: { readonly faults?: Faults; readonly chunk?: number; readonly stallMs?: number } = {}) {
+    this.#runtime = runtime
+    this.faults = options.faults ?? {}
+    this.#chunk = options.chunk
+    this.#stallMs = options.stallMs ?? STALL_MS
+  }
+
+  get online(): boolean {
+    return this.#online
+  }
+
+  // Offline closes every connection and refuses new ones.
+  set online(value: boolean) {
+    this.#online = value
+    if (!value) for (const peer of [...this.#peers]) this.#end(peer, 'offline')
+  }
+
+  transport(): TransportAdapter {
+    return { connect: (_url, on) => this.#connect(on) }
+  }
+
+  #connect(on: Peer['on']): { send(text: string): void; close(): void } {
+    this.stats.connects += 1
+    if (!this.#online) {
+      this.#runtime.setTimer(1, () => on.close('offline'))
+      return { send: () => undefined, close: () => undefined }
+    }
+    const session = new Session('server', this.set, this.#chunk === undefined ? {} : { chunk: this.#chunk })
+    const peer: Peer = {
+      session,
+      on,
+      watchdog: new Watchdog(this.#runtime, this.#stallMs, () => this.#close(peer, 'stalled')),
+      sent: { up: 0, down: 0 },
+      delivered: { up: 0, down: 0 },
+      alive: true,
+    }
+    this.#peers.add(peer)
+    this.#runtime.setTimer(1, () => {
+      if (!peer.alive) return
+      on.open()
+      this.#run(peer, session.open())
+    })
+    return {
+      send: (text) => this.#travel(peer, 'up', () => this.#heard(peer, text)),
+      close: () => this.#forget(peer),
+    }
+  }
+
+  #heard(peer: Peer, text: string): void {
+    this.#run(peer, peer.session.frame(text), true)
+  }
+
+  #run(peer: Peer, out: readonly Output[], heard = false): void {
+    if (!peer.alive) return
+    for (const o of out) {
+      if (o.kind === 'send') {
+        if (o.records > 0) this.stats.chunks.push(o.records)
+        this.#travel(peer, 'down', () => peer.on.message(o.text))
+      } else if (o.kind === 'receive') {
+        const before = this.set.size
+        this.#run(peer, peer.session.received(this.#store(o.records)))
+        // Persist, acknowledge, then relay (ADR-0013).
+        if (this.set.size > before) for (const other of [...this.#peers]) if (other !== peer) this.#run(other, other.session.grew())
+      } else {
+        this.#close(peer, o.reason)
+        return
+      }
+    }
+    if (peer.alive) peer.watchdog.update(peer.session.awaiting(), heard)
+  }
+
+  #store(records: readonly Record[]): Received {
+    const results = this.set.preview(records)
+    if (results.includes('mismatch')) return 'mismatch'
+    records.forEach((record, i) => {
+      if (results[i] === 'added') this.set.ingest(record)
+    })
+    return results.some((r) => r === 'gap' || r === 'missing-deps') ? 'declined' : 'ok'
+  }
+
+  #travel(peer: Peer, way: 'up' | 'down', deliver: () => void): void {
+    if (!peer.alive) return
+    const { drop = 0, duplicate = 0, delay = 0 } = this.faults
+    const index = ++peer.sent[way]
+    this.stats.frames += 1
+    if (random01(this.#runtime) < drop) {
+      this.stats.dropped += 1
+      return
+    }
+    const copies = random01(this.#runtime) < duplicate ? 2 : 1
+    if (copies === 2) this.stats.duplicated += 1
+    for (let i = 0; i < copies; i++) {
+      this.#runtime.setTimer(1 + Math.floor(random01(this.#runtime) * delay), () => {
+        if (!peer.alive) return
+        if (index < peer.delivered[way]) this.stats.overtaken += 1
+        peer.delivered[way] = Math.max(peer.delivered[way], index)
+        deliver()
+      })
+    }
+  }
+
+  // The hub ends the session and tells the client.
+  #close(peer: Peer, reason: CloseReason): void {
+    this.stats.closes[reason] = (this.stats.closes[reason] ?? 0) + 1
+    this.#end(peer, reason)
+  }
+
+  #end(peer: Peer, reason: string): void {
+    if (!peer.alive) return
+    this.#forget(peer)
+    this.#runtime.setTimer(1, () => peer.on.close(reason))
+  }
+
+  // The client closed: no event back to it.
+  #forget(peer: Peer): void {
+    peer.alive = false
+    peer.watchdog.clear()
+    this.#peers.delete(peer)
   }
 }

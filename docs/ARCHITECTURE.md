@@ -310,6 +310,9 @@ client                                   server (GroupObject)
   │ ── presence { activity } ─────────────► │  ephemeral, never stored
 ```
 
+Both roles run the same `Session` in `sync.ts`. Each side keeps one chunk in flight and
+acks every chunk it stores, and the server acks the hello (ADR-0009, third amendment).
+
 Sync status in the footer is derived, not tracked: `held offline` = own records with
 `seq` above the last acked seq.
 

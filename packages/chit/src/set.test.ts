@@ -366,6 +366,48 @@ describe('ingest (I2, I17)', () => {
   })
 })
 
+describe('preview', () => {
+  const altered = (record: Record): Record => ({ ...record, body: { type: 'test.altered' } })
+
+  it('says what ingesting the records in turn would say, and changes nothing', () => {
+    const offered = ops.chain((script) => {
+      const sets = play(script)
+      const all = everything(sets).records()
+      const [target] = three(sets)
+      const pool = [...all, ...all, ...all.slice(0, 2).map(altered)]
+      return fc.tuple(fc.constant(target), fc.shuffledSubarray(pool, { minLength: 0 }))
+    })
+    let mismatches = 0
+    let declines = 0
+    fc.assert(
+      fc.property(offered, ([target, offers]) => {
+        const before = target.records()
+        const results = target.preview(offers)
+        expectSame(target, copy(target))
+        expect(target.records()).toEqual(before)
+        const set = copy(target)
+        expect(results).toEqual(offers.map((record) => set.ingest(record)))
+        mismatches += results.filter((r) => r === 'mismatch').length
+        declines += results.filter((r) => r === 'gap' || r === 'missing-deps').length
+      }),
+      RUNS,
+    )
+    expect(mismatches).toBeGreaterThan(10)
+    expect(declines).toBeGreaterThan(10)
+  })
+
+  it('counts records earlier in the same batch as held', () => {
+    const set = new RecordSet()
+    const source = new RecordSet()
+    const a1 = write(source, 'a')
+    const b1 = write(source, 'b')
+    const a2 = write(source, 'a')
+    expect(set.preview([a1, b1, a2, a1, altered(b1)])).toEqual(['added', 'added', 'added', 'held', 'mismatch'])
+    expect(set.preview([a2, b1, a1])).toEqual(['gap', 'missing-deps', 'added'])
+    expect(set.size).toBe(0)
+  })
+})
+
 describe('delta', () => {
   it('returns exactly the records the vector lacks, in (lamport, replica, seq) order', () => {
     fc.assert(

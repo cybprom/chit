@@ -1,0 +1,419 @@
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import { backoffDelay, SyncDriver, type SyncDriverOptions } from './driver.ts'
+import { type Faults as HubFaults, ManualRuntime, MemoryHub, MemoryStorage } from './memory.ts'
+import type { Record } from './record.ts'
+import { identityKey, Replica, syncPort } from './replica.ts'
+import { PROTOCOL } from './sync.ts'
+
+declare const console: { info(text: string): void }
+
+const STEP = 50
+
+const hubWith =
+  (faults: HubFaults = {}) =>
+  (rt: ManualRuntime) =>
+    new MemoryHub(rt, { faults, chunk: 4, stallMs: 1000 })
+
+type Device = { replica: Replica; storage: MemoryStorage; driver: SyncDriver }
+
+// One group: the first device creates it, the others start empty with the same member.
+const world = async (devices: number, hub: (rt: ManualRuntime) => MemoryHub, seed = 1, over: Partial<SyncDriverOptions> = {}) => {
+  const runtime = new ManualRuntime(seed)
+  const h = hub(runtime)
+  const make = (replica: Replica, storage: MemoryStorage): Device => ({
+    replica,
+    storage,
+    driver: new SyncDriver(replica, { transport: h.transport(), runtime, url: 'memory://group', stallMs: 1000, backoff: { base: 100, cap: 2000 }, chunk: 4, ...over }),
+  })
+  const firstStorage = new MemoryStorage()
+  const first = await Replica.createGroup({ storage: firstStorage, runtime, replica: 'r0' }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+  const out = [make(first, firstStorage)]
+  for (let i = 1; i < devices; i++) {
+    const storage = new MemoryStorage()
+    await storage.setMeta(identityKey(first.group), first.member)
+    out.push(make(await Replica.open({ storage, runtime, replica: `r${i}` }, first.group), storage))
+  }
+  const settle = async () => {
+    for (const d of out) await d.driver.idle()
+  }
+  const advance = async (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      runtime.advance(STEP)
+      await settle()
+    }
+  }
+  const converged = () => {
+    const views = out.map((d) => JSON.stringify(d.replica.getSnapshot()))
+    const vectors = out.map((d) => JSON.stringify(syncPort(d.replica).vector()))
+    return views.every((v) => v === views[0]) && vectors.every((v) => v === JSON.stringify(h.set.vector()))
+  }
+  // Steps until every device holds what the hub holds, or the limit.
+  const until = async (limit: number): Promise<number> => {
+    for (let i = 0; i < limit; i++) {
+      if (converged()) return i
+      await advance(1)
+    }
+    return converged() ? limit : -1
+  }
+  return { runtime, hub: h, devices: out, group: first.group, member: first.member, advance, settle, until, converged }
+}
+
+const expense = (member: string, amountMinor: number) => ({
+  amountMinor,
+  paidBy: member,
+  split: { kind: 'equal' as const, members: [member] },
+  description: `x${amountMinor}`,
+  date: '2026-11-20',
+})
+
+describe('backoffDelay (ADR-0013)', () => {
+  it('stays between zero and the exponential cap', () => {
+    fc.assert(
+      fc.property(fc.nat(40), fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }), (attempt, r) => {
+        const delay = backoffDelay(attempt, r, { base: 100, cap: 2000 })
+        expect(Number.isInteger(delay)).toBe(true)
+        expect(delay).toBeGreaterThanOrEqual(0)
+        expect(delay).toBeLessThan(Math.min(2000, 100 * 2 ** attempt))
+      }),
+    )
+  })
+
+  it('spreads retries across the whole window rather than bunching them', () => {
+    const runtime = new ManualRuntime(7)
+    const delays: number[] = []
+    for (let i = 0; i < 4000; i++) {
+      const [a = 0, b = 0, c = 0, d = 0] = runtime.randomBytes(4)
+      delays.push(backoffDelay(5, (((a << 24) | (b << 16) | (c << 8) | d) >>> 0) / 2 ** 32, { base: 100, cap: 2000 }))
+    }
+    const buckets = [0, 0, 0, 0]
+    for (const delay of delays) buckets[Math.floor(delay / 500)] = (buckets[Math.floor(delay / 500)] ?? 0) + 1
+    for (const count of buckets) expect(count).toBeGreaterThan(850)
+  })
+})
+
+describe('two devices through the hub', () => {
+  it('converge, writing before and after connecting', async () => {
+    const w = await world(2, hubWith())
+    const [a, b] = w.devices
+    if (a === undefined || b === undefined) throw new Error('unreachable')
+    await a.replica.addExpense(expense(w.member, 300))
+    for (const d of w.devices) d.driver.start()
+    expect(await w.until(100)).toBeGreaterThanOrEqual(0)
+    await b.replica.addExpense(expense(w.member, 500))
+    await a.replica.addExpense(expense(w.member, 700))
+    expect(await w.until(100)).toBeGreaterThanOrEqual(0)
+    expect(b.replica.getSnapshot().expenses).toHaveLength(3)
+    for (const d of w.devices) expect(d.driver.status().state).toBe('live')
+  })
+
+  it('catch up in chunks no bigger than the bound', async () => {
+    const out: number[] = []
+    const w = await world(2, hubWith(), 1, { metrics: { syncRecords: (direction, n) => direction === 'out' && out.push(n) } })
+    const [a] = w.devices
+    if (a === undefined) throw new Error('unreachable')
+    for (let i = 1; i <= 10; i++) await a.replica.addExpense(expense(w.member, i * 100))
+    for (const d of w.devices) d.driver.start()
+    expect(await w.until(200)).toBeGreaterThanOrEqual(0)
+    expect(out).toEqual([4, 4, 4])
+    expect(w.hub.stats.chunks).toEqual([4, 4, 4])
+  })
+
+})
+
+const later = (fn: () => void): void => {
+  Promise.resolve().then(fn)
+}
+
+// A server that sends what it is told to, to test what the driver does with a bad one.
+const scripted = (
+  respond: (frame: { t: string; protocol?: number; records?: unknown[] }, send: (text: string) => void, close: (reason: string) => void) => void,
+  timing?: { runtime: ManualRuntime; ms: number },
+) => {
+  let connects = 0
+  const open = new Set<(reason: string) => void>()
+  const transport = {
+    connect: (_url: string, on: { open(): void; message(text: string): void; close(reason: string): void }) => {
+      connects += 1
+      let alive = true
+      later(() => {
+        on.open()
+        on.message(JSON.stringify({ t: 'ready', vector: {} }))
+      })
+      const send = (text: string) =>
+        timing === undefined ? later(() => alive && on.message(text)) : timing.runtime.setTimer(timing.ms, () => alive && on.message(text))
+      const close = (reason: string) => later(() => alive && on.close(reason))
+      open.add(close)
+      return { send: (text: string) => respond(JSON.parse(text), send, close), close: () => (alive = false) }
+    },
+  }
+  const closeAll = (reason: string) => {
+    for (const close of open) close(reason)
+    open.clear()
+  }
+  return { transport, connects: () => connects, closeAll }
+}
+
+describe('a server that misbehaves', () => {
+  const device = async () => {
+    const runtime = new ManualRuntime(1)
+    const storage = new MemoryStorage()
+    const replica = await Replica.createGroup({ storage, runtime, replica: 'r0' }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+    return { runtime, replica }
+  }
+  const flush = async (driver: SyncDriver) => {
+    for (let i = 0; i < 20; i++) await driver.idle()
+  }
+
+  it('stops after a mismatch and does not offer the record again (ADR-0009)', async () => {
+    const { runtime, replica } = await device()
+    const [own] = syncPort(replica).delta({})
+    if (own === undefined) throw new Error('unreachable')
+    const s = scripted((frame, send) => {
+      if (frame.t === 'hello') send(JSON.stringify({ t: 'records', records: [{ ...own, body: { type: 'test.forged' } }] }))
+    })
+    const driver = new SyncDriver(replica, { transport: s.transport, runtime, url: 'x' })
+    driver.start()
+    await flush(driver)
+    expect(driver.status()).toMatchObject({ state: 'stopped', reason: 'mismatch' })
+    runtime.advance(120_000)
+    await flush(driver)
+    expect(s.connects()).toBe(1)
+  })
+
+  it.each(['protocol', 'mismatch'])('stops when the server closes with %s', async (reason) => {
+    const { runtime, replica } = await device()
+    const s = scripted((frame, _send, close) => {
+      if (frame.t === 'hello') close(reason)
+    })
+    const driver = new SyncDriver(replica, { transport: s.transport, runtime, url: 'x' })
+    driver.start()
+    await flush(driver)
+    expect(driver.status()).toMatchObject({ state: 'stopped', reason })
+    runtime.advance(120_000)
+    expect(s.connects()).toBe(1)
+  })
+
+  it('retries after any other close, and says hello with the protocol number', async () => {
+    const { runtime, replica } = await device()
+    const hellos: unknown[] = []
+    const s = scripted((frame, _send, close) => {
+      if (frame.t === 'hello') {
+        hellos.push(frame.protocol)
+        close('going away')
+      }
+    })
+    const driver = new SyncDriver(replica, { transport: s.transport, runtime, url: 'x' })
+    driver.start()
+    await flush(driver)
+    for (let i = 0; i < 5; i++) {
+      runtime.advance(60_000)
+      await flush(driver)
+    }
+    expect(s.connects()).toBe(6)
+    expect(hellos.every((p) => p === PROTOCOL)).toBe(true)
+    expect(driver.status().state).toBe('offline')
+  })
+})
+
+describe('timing', () => {
+  const device = async (records: number) => {
+    const runtime = new ManualRuntime(3)
+    const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, replica: 'r0' }, { name: 'L', currency: 'EUR', member: 'M' })
+    for (let i = 1; i < records; i++) await replica.addMember(`m${i}`)
+    return { runtime, replica }
+  }
+  const step = async (runtime: ManualRuntime, driver: SyncDriver, ms: number) => {
+    runtime.advance(ms)
+    for (let i = 0; i < 10; i++) await driver.idle()
+  }
+
+  it('does not call a slow session stalled while each frame comes within the limit', async () => {
+    const { runtime, replica } = await device(10)
+    let held: { [r: string]: number } = {}
+    const s = scripted(
+      (frame, send) => {
+        if (frame.t === 'records') for (const r of frame.records ?? []) held = { r0: Math.max(held.r0 ?? 0, (r as Record).dot.seq) }
+        if (frame.t === 'hello' || frame.t === 'records') send(JSON.stringify({ t: 'ack', vector: held }))
+      },
+      { runtime, ms: 600 },
+    )
+    const driver = new SyncDriver(replica, { transport: s.transport, runtime, url: 'x', chunk: 2, stallMs: 1000 })
+    driver.start()
+    for (let i = 0; i < 80; i++) await step(runtime, driver, 50)
+    expect(driver.status()).toEqual({ state: 'live', held: 0 })
+    expect(s.connects()).toBe(1)
+  })
+
+  it('starts backing off from the beginning again after a session reached live', async () => {
+    const { runtime, replica } = await device(1)
+    let fail = 6
+    const s = scripted((frame, send, close) => {
+      if (frame.t !== 'hello') return
+      if (fail-- > 0) close('going away')
+      else send(JSON.stringify({ t: 'ack', vector: { r0: 2 } }))
+    })
+    const base = 100
+    const driver = new SyncDriver(replica, { transport: s.transport, runtime, url: 'x', backoff: { base, cap: 1_000_000 }, stallMs: 10_000_000 })
+    driver.start()
+    for (let i = 0; i < 2000 && driver.status().state !== 'live'; i++) await step(runtime, driver, 10)
+    expect(driver.status().state).toBe('live')
+    const connects = s.connects()
+    // The server goes away; the first retry comes within one base delay.
+    s.closeAll('going away')
+    await step(runtime, driver, 0)
+    await step(runtime, driver, base)
+    expect(s.connects()).toBe(connects + 1)
+  })
+})
+
+describe('held offline', () => {
+  it('counts own records the hub has not acknowledged, and only those', async () => {
+    const w = await world(2, hubWith())
+    const [a, b] = w.devices
+    if (a === undefined || b === undefined) throw new Error('unreachable')
+    expect(a.driver.status()).toEqual({ state: 'offline', held: 2 })
+    a.driver.start()
+    b.driver.start()
+    expect(await w.until(100)).toBeGreaterThanOrEqual(0)
+    expect(a.driver.status().held).toBe(0)
+    w.hub.online = false
+    await w.advance(2)
+    await a.replica.addExpense(expense(w.member, 100))
+    await a.replica.addExpense(expense(w.member, 200))
+    await b.replica.addMember('Sam')
+    await w.advance(20)
+    expect(a.driver.status()).toEqual({ state: 'offline', held: 2 })
+    expect(b.driver.status()).toEqual({ state: 'offline', held: 1 })
+    const held: number[] = []
+    a.driver.subscribe(() => held.push(a.driver.status().held))
+    w.hub.online = true
+    expect(await w.until(400)).toBeGreaterThanOrEqual(0)
+    // Never more than were written offline, even before the server's ready arrives.
+    expect(Math.max(...held)).toBe(2)
+    expect(a.driver.status()).toEqual({ state: 'live', held: 0 })
+    expect(b.driver.status()).toEqual({ state: 'live', held: 0 })
+  })
+
+  it('tells subscribers when it changes', async () => {
+    const w = await world(1, hubWith())
+    const [a] = w.devices
+    if (a === undefined) throw new Error('unreachable')
+    const seen: string[] = []
+    a.driver.subscribe(() => seen.push(`${a.driver.status().state}:${a.driver.status().held}`))
+    a.driver.start()
+    await w.until(100)
+    expect(seen.at(-1)).toBe('live:0')
+    expect(new Set(seen).size).toBe(seen.length)
+  })
+})
+
+describe('the hub as a server', () => {
+  it('closes with mismatch when offered a held dot with different content', async () => {
+    const runtime = new ManualRuntime(1)
+    const hub = new MemoryHub(runtime)
+    const record: Record = { dot: { replica: 'x', seq: 1 }, deps: {}, author: 'm', wall: 0, body: { type: 'test.note' } }
+    hub.set.ingest(record)
+    const events: string[] = []
+    const link = hub.transport().connect('memory://group', {
+      open: () => events.push('open'),
+      message: (text) => events.push(JSON.parse(text).t),
+      close: (reason) => events.push(`close:${reason}`),
+    })
+    runtime.advance(5)
+    link.send(JSON.stringify({ t: 'hello', protocol: PROTOCOL, vector: { x: 1 } }))
+    runtime.advance(5)
+    link.send(JSON.stringify({ t: 'records', records: [{ ...record, body: { type: 'test.forged' } }] }))
+    runtime.advance(5)
+    expect(events).toEqual(['open', 'ready', 'ack', 'close:mismatch'])
+    expect(hub.set.get(record.dot)).toEqual(record)
+  })
+})
+
+describe('a link that loses every frame', () => {
+  it('closes as stalled and reconnects with backoff, then recovers', async () => {
+    const w = await world(2, hubWith({ drop: 1 }))
+    const [a] = w.devices
+    if (a === undefined) throw new Error('unreachable')
+    a.driver.start()
+    await w.advance(400)
+    expect(w.hub.stats.connects).toBeGreaterThan(3)
+    expect(w.hub.stats.connects).toBeLessThan(40)
+    expect(a.driver.status().state).not.toBe('stopped')
+    w.hub.faults = {}
+    for (const d of w.devices) d.driver.start()
+    expect(await w.until(400)).toBeGreaterThanOrEqual(0)
+  })
+
+  it('stop() closes and does not reconnect', async () => {
+    const w = await world(1, hubWith())
+    const [a] = w.devices
+    if (a === undefined) throw new Error('unreachable')
+    a.driver.start()
+    await w.until(100)
+    a.driver.stop()
+    const connects = w.hub.stats.connects
+    await w.advance(400)
+    expect(w.hub.stats.connects).toBe(connects)
+    expect(a.driver.status().state).toBe('offline')
+  })
+})
+
+describe('convergence over a faulty link', () => {
+  const stats = { runs: 0, frames: 0, dropped: 0, duplicated: 0, overtaken: 0, restarts: 0, faultyRuns: 0, restartedRuns: 0, maxRecords: 0, records: 0, closes: {} as { [r: string]: number } }
+
+  it('converges when frames are dropped, duplicated and reordered', async () => {
+    const scenario = fc.record({
+      seed: fc.integer({ min: 1, max: 2 ** 31 - 1 }),
+      devices: fc.integer({ min: 2, max: 4 }),
+      drop: fc.constantFrom(0, 0.05, 0.15, 0.3),
+      duplicate: fc.constantFrom(0, 0.1, 0.3),
+      delay: fc.constantFrom(0, 40, 200),
+      writes: fc.array(fc.record({ device: fc.nat(3), amount: fc.integer({ min: 1, max: 99 }), wait: fc.nat(6) }), { minLength: 4, maxLength: 60, size: 'max' }),
+    })
+    await fc.assert(
+      fc.asyncProperty(scenario, async (s) => {
+        const w = await world(s.devices, hubWith({ drop: s.drop, duplicate: s.duplicate, delay: s.delay }), s.seed)
+        // Some write before anyone connects, the rest while connected.
+        const half = Math.floor(s.writes.length / 2)
+        const write = async ({ device, amount }: { device: number; amount: number }) => {
+          // A device that has not yet received the group cannot write; its creator does instead.
+          const picked = w.devices[device % s.devices]
+          const d = picked !== undefined && picked.replica.getSnapshot().group !== null ? picked : w.devices[0]
+          await d?.replica.addExpense(expense(w.member, amount * 100))
+        }
+        for (const op of s.writes.slice(0, half)) await write(op)
+        for (const d of w.devices) d.driver.start()
+        for (const op of s.writes.slice(half)) {
+          await write(op)
+          await w.advance(op.wait)
+        }
+        const steps = await w.until(6000)
+        expect(steps).toBeGreaterThanOrEqual(0)
+        for (const d of w.devices) expect(d.driver.status().state).not.toBe('stopped')
+        const h = w.hub.stats
+        stats.runs += 1
+        stats.frames += h.frames
+        stats.dropped += h.dropped
+        stats.duplicated += h.duplicated
+        stats.overtaken += h.overtaken
+        stats.restarts += h.connects - s.devices
+        if (h.dropped + h.duplicated + h.overtaken > 0) stats.faultyRuns += 1
+        if (h.connects > s.devices) stats.restartedRuns += 1
+        stats.maxRecords = Math.max(stats.maxRecords, w.hub.set.size)
+        stats.records += w.hub.set.size
+        for (const [reason, n] of Object.entries(h.closes)) stats.closes[reason] = (stats.closes[reason] ?? 0) + n
+      }),
+      { numRuns: 200, seed: 20261120 },
+    )
+    console.info(`faulty link ${JSON.stringify(stats)}`)
+    // The faults must actually happen, and force restarts, for this to mean anything.
+    expect(stats.faultyRuns).toBeGreaterThan(stats.runs * 0.6)
+    expect(stats.restartedRuns).toBeGreaterThan(stats.runs * 0.3)
+    expect(stats.dropped).toBeGreaterThan(stats.frames * 0.05)
+    expect(stats.duplicated).toBeGreaterThan(stats.frames * 0.05)
+    expect(stats.overtaken).toBeGreaterThan(stats.frames * 0.02)
+    expect(stats.closes.stalled ?? 0).toBeGreaterThan(50)
+    expect(stats.closes.malformed ?? 0).toBeGreaterThan(50)
+  }, 120_000)
+})

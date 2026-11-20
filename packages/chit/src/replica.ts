@@ -17,6 +17,7 @@ import type { Metrics } from './metrics.ts'
 import { type Part, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 import { type Body, type FoldRecord, forFold, isName, isRecord, type MemberId, type Record, sameContent } from './record.ts'
 import { RecordSet } from './set.ts'
+import type { Received, Source } from './sync.ts'
 
 export type SplitInput =
   | { readonly kind: 'equal'; readonly members: readonly MemberId[] }
@@ -83,6 +84,18 @@ const reproduces = (input: ExpenseInput, current: Money, currency: string): bool
   return false
 }
 
+// What a sync driver needs from a Replica. Not a method, so the public surface never
+// takes or returns a version vector.
+export interface SyncPort extends Source {
+  readonly replica: ReplicaId
+  receive(records: readonly Record[]): Promise<Received>
+  subscribe(listener: () => void): () => void
+}
+
+let portOf: (replica: Replica) => SyncPort
+
+export const syncPort = (replica: Replica): SyncPort => portOf(replica)
+
 export class Replica {
   readonly group: GroupId
   readonly member: MemberId
@@ -91,6 +104,16 @@ export class Replica {
   readonly #listeners = new Set<() => void>()
   #view: View
   #queue: Promise<unknown> = Promise.resolve()
+
+  static {
+    portOf = (r) => ({
+      replica: r.#options.replica,
+      vector: () => r.#set.vector(),
+      delta: (vector) => r.#set.delta(vector),
+      receive: (records) => r.#receive(records),
+      subscribe: (listener) => r.subscribe(listener),
+    })
+  }
 
   private constructor(options: ReplicaOptions, group: GroupId, member: MemberId, set: RecordSet) {
     this.#options = options
@@ -213,6 +236,28 @@ export class Replica {
       this.#refresh()
       for (const listener of [...this.#listeners]) listener()
       if (metrics?.storageBytes && storage.estimate) metrics.storageBytes((await storage.estimate()).bytes)
+    })
+    this.#queue = run.catch(() => undefined)
+    return run
+  }
+
+  // Stored before the set takes it, so the set is never ahead of the disk (ADR-0010,
+  // amendment). The records that fit are kept even when one is declined (ADR-0009).
+  #receive(records: readonly Record[]): Promise<Received> {
+    const run = this.#queue.then(async (): Promise<Received> => {
+      if (!records.every(isRecord)) return 'malformed'
+      const results = this.#set.preview(records)
+      if (results.includes('mismatch')) return 'mismatch'
+      const added = records.filter((_, i) => results[i] === 'added')
+      if (added.length > 0) {
+        await this.#options.storage.append(this.group, added)
+        for (const record of added) {
+          if (this.#set.ingest(record) !== 'added') throw new ReplicaError('storage')
+        }
+        this.#refresh()
+        for (const listener of [...this.#listeners]) listener()
+      }
+      return added.length === records.filter((_, i) => results[i] !== 'held').length ? 'ok' : 'declined'
     })
     this.#queue = run.catch(() => undefined)
     return run

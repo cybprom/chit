@@ -1,6 +1,6 @@
 # 0009 — Version-vector delta exchange over a star topology, JSON frames
 
-**Status:** Accepted, amended twice on 2026-11-16 (see the two amendments at the end)
+**Status:** Accepted, amended twice on 2026-11-16 and once on 2026-11-20 (see the amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -169,3 +169,80 @@ I11). That keeps old clients syncing, at a stated cost: until they update, devic
 different versions may compute different views of the same set. The envelope itself is
 closed: a record with an unknown envelope field is rejected, so changing the envelope
 means raising the protocol number.
+
+## Third amendment — 2026-11-20
+
+Found while building the session as a state machine and running it over a link that
+drops, duplicates and delays frames. The text above is left as written. Where it and
+this section disagree, this section holds.
+
+### 1. One session, two roles
+
+The client and the server run the same `Session` (`sync.ts`). They differ only in the
+handshake: the server sends `ready` on open and waits for `hello`; the client waits for
+`ready` and answers with `hello`. After that both do the same thing: send what the
+peer's vector lacks, ack what they store. The server's relay of others' writes is that
+same step, run when its set grows.
+
+The alternative was a client state machine in the core and a separate server
+implementation. It lost because the two would have to agree on every frame and every
+edge case, and only one of them would be tested against a faulty link. The server can
+still store in SQLite: a session reads its side through `Source` (`vector`, `delta`).
+
+### 2. One chunk in flight, acked in both directions
+
+Each side sends one chunk, then waits for an `ack` whose vector covers it before sending
+the next. Records written meanwhile go in the next chunk. Each side acks every chunk
+it stores, with its whole vector, after storing it.
+
+The alternative was to send every chunk at once and ack as they land. It lost because
+nothing would then bound what is queued on a slow socket. Window-of-one gives that
+bound, and it coalesces live writes without a timer. The cost is one round trip per
+chunk during catch-up.
+
+What a side knows the peer holds only grows: it takes the pointwise maximum of every
+vector the peer sends, plus the dot of every record the peer sends. So a stale or
+duplicated ack never causes a resend, and a record is never echoed to the side it
+came from.
+
+### 3. The hello is acknowledged
+
+The server answers `hello` with `ack { vector }`. Without it, a lost `hello` leaves both
+sides idle: the server waits for the hello, and a client with nothing to send waits for
+nothing.
+
+### 4. Stalls are derived, and the driver keeps the time
+
+A session reports `awaiting()` when it is owed a frame: the handshake is not finished,
+a chunk is unacked, a received chunk is still being stored, or the peer is known to
+hold records this side lacks. The session never reads a clock. A driver that sees
+`awaiting()` and hears nothing for a while closes the session with `stalled` and
+reconnects. On a real socket that only happens when the connection is dead without
+saying so.
+
+### 5. Close reasons
+
+`protocol` (hello too old), `malformed` (a frame that does not parse, or arrives in the
+wrong role or before the handshake), `mismatch`, `declined` (a chunk that left a record's
+past out), `stalled`. `protocol` and `mismatch` stop syncing: the driver does not
+reconnect, as the second amendment requires. The server's close reason reaches the
+client through the transport, so a server-side mismatch stops the client too. Every
+other reason is retried with backoff (ADR-0013).
+
+A restart "from step 1" is a new connection, not a second handshake on the same one.
+That way frames from an old session can never be read as part of a new one.
+
+### Consequences
+
+- With one chunk in flight, a delayed or duplicated frame cannot reorder records within
+  a direction. Over a faulty link the restarts come from `stalled` and from `malformed`
+  (records that overtook their hello), not from `declined`. A decline means the sender
+  is wrong.
+- A mismatch is caught only when one side offers a dot the other already holds. Vector
+  exchange never offers a dot the peer's vector covers, so two parties holding
+  different content under one dot, with equal vectors, are not caught by sync. This
+  limit was already implied above; now it is stated.
+- "Held offline" is `own seq − the peer's seq for own replica`, read from the session.
+- Evidence: `sync.test.ts`; `driver.test.ts`, "convergence over a faulty link". In 200
+  runs with 2–4 devices: 26,675 frames, 15% dropped, 12% duplicated, 901 delivered
+  out of order, 3,722 reconnects. Every run converges.
