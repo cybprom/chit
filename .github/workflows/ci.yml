@@ -21,3 +21,26 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+
+  hermes:
+    runs-on: ubuntu-latest
+    env:
+      HERMES_VERSION: v0.13.0
+      HERMES_SHA256: aead6eb0b8f563bb022354352eae32dad96c933330b6c1941b6db17674ca68ae
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Download the Hermes CLI
+        run: |
+          mkdir -p "$RUNNER_TEMP/hermes"
+          cd "$RUNNER_TEMP/hermes"
+          curl -fsSL -o hermes.tar.gz "https://github.com/facebook/hermes/releases/download/$HERMES_VERSION/hermes-cli-linux.tar.gz"
+          echo "$HERMES_SHA256  hermes.tar.gz" | sha256sum -c -
+          tar xzf hermes.tar.gz
+          echo "HERMES=$RUNNER_TEMP/hermes/hermes" >> "$GITHUB_ENV"
+      - run: pnpm check:hermes

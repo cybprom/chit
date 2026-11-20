@@ -6,7 +6,10 @@ docs/decisions/. This file is the map and the list of things that must stay true
 ## 1. Two deliverables
 
 1. **`chit`** — a local-first ledger core. Plain TypeScript, no DOM, no framework, no
-   runtime dependencies. Runs unmodified in browsers, Node and Hermes.
+   runtime dependencies. Runs unmodified in browsers and Node, and in Hermes after React
+   Native's standard build transform, the same as any RN library. `pnpm check:hermes`
+   verifies it: it applies an equivalent transform, runs the convergence workload under
+   Hermes and Node, and fails unless both produce the same views.
 2. **Tally** — a PWA expense splitter that exists to prove `chit` works.
 
 Plus a small sync server. The server is a relay with an auth boundary, not a source of

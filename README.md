@@ -6,7 +6,8 @@
 
 **A local-first ledger for money shared between people.** Plain TypeScript. No
 framework, no DOM, no dependencies. The same code runs in a browser, in Node and in
-React Native.
+React Native: the source runs unmodified in Hermes after React Native's standard build
+transform, the same as any RN library. `pnpm check:hermes` verifies this in CI.
 
 Several people record shared expenses on their own phones with no network. When they
 reconnect, everyone sees the same balances, and anything that genuinely conflicted is
