@@ -1,0 +1,21 @@
+{
+  "name": "chit-ledger-idb",
+  "version": "0.0.0",
+  "private": true,
+  "description": "IndexedDB storage for chit-ledger.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "chit-ledger": "workspace:*",
+    "idb": "8.0.4"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.8"
+  }
+}

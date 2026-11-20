@@ -31,6 +31,7 @@ export class MemoryStorage implements StorageAdapter {
     }
     // Copied as a real store would serialise them; the caller keeps its objects.
     const texts = records.map((record) => JSON.stringify(record))
+    if (records.length === 0) return
     const log = this.#logs.get(group) ?? { records: [], dots: new Set<string>() }
     this.#logs.set(group, log)
     records.forEach((record, i) => {
