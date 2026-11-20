@@ -9,10 +9,20 @@ export type Balance = { readonly member: MemberId; readonly amountMinor: number 
 export type Debt = { readonly from: MemberId; readonly to: MemberId; readonly amountMinor: number }
 export type Balances = { readonly net: readonly Balance[]; readonly pairwise: readonly Debt[] }
 
-// An expense naming a non-member, or in a currency other than the group's, is shown but
-// not counted: money the fold cannot fully interpret is not counted rather than counted wrongly.
+export type Uncounted = 'foreign-currency' | 'unknown-member'
+
+// Why a live expense counts for nothing: money the fold cannot fully interpret is not
+// counted rather than counted wrongly. With no group there is no currency to match.
+export function uncounted(e: ExpenseView, members: ReadonlySet<MemberId>, group: GroupView | null): Uncounted | undefined {
+  if (e.status !== 'live') return undefined
+  if (group === null || e.money.currency !== group.currency) return 'foreign-currency'
+  if (!members.has(e.money.paidBy) || !e.money.split.shares.every((s) => members.has(s.member))) return 'unknown-member'
+  return undefined
+}
+
 export function foldBalances(expenses: readonly ExpenseView[], members: readonly MemberView[], group: GroupView | null): Balances {
   const ids = members.map((m) => m.id).sort(compareText)
+  const known = new Set(ids)
   const net = new Map(ids.map((id) => [id, 0]))
   // Keyed by the ordered pair; positive means the lower id owes the higher.
   const pairs = new Map<string, { low: MemberId; high: MemberId; amountMinor: number }>()
@@ -25,9 +35,8 @@ export function foldBalances(expenses: readonly ExpenseView[], members: readonly
   }
 
   for (const e of expenses) {
-    if (e.status !== 'live' || group === null || e.money.currency !== group.currency) continue
+    if (e.status !== 'live' || uncounted(e, known, group) !== undefined) continue
     const { paidBy, amountMinor, split } = e.money
-    if (!net.has(paidBy) || !split.shares.every((s) => net.has(s.member))) continue
     net.set(paidBy, (net.get(paidBy) ?? 0) + amountMinor)
     for (const share of split.shares) {
       net.set(share.member, (net.get(share.member) ?? 0) - share.amountMinor)

@@ -753,3 +753,10 @@ For each: what is missing, and the principle that should guide the choice.
 27. **Screen transitions.** Only sheets and the keypad are listed as animating.
     Principle: everything else cuts.
 28. **Haptics and sound.** None.
+29. **An expense that counts for nothing.** The core marks a live expense it shows but
+    does not count in any balance, with a reason: `foreign-currency` (until currencies are
+    built, or when written by a newer device) or `unknown-member` (it names someone whose
+    `member.add` has not arrived; it starts counting when it does). How such an expense
+    looks in lists and on 05 is not drawn. Not decided. Principle, until ruled: §10.10,
+    one mono sentence where its effect on the balance would have appeared, saying it is
+    not counted and why; no signal colour unless someone can act on it.
