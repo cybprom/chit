@@ -348,6 +348,19 @@ describe('the hub as a server', () => {
     expect(events).toEqual(['open', 'ready', 'ack', 'close:mismatch'])
     expect(hub.set.get(record.dot)).toEqual(record)
   })
+
+  it('keeps sockets open across a sleep and still relays and catches up (ADR-0017)', async () => {
+    const w = await world(3, hubWith())
+    for (let i = 0; i < 9; i++) await w.devices[0]?.replica.addExpense(expense(w.member, 100 + i))
+    for (const d of w.devices) d.driver.start()
+    await w.advance(2)
+    w.hub.hibernate()
+    await w.devices[1]?.replica.addExpense(expense(w.member, 7))
+    w.hub.hibernate()
+    expect(await w.until(400)).toBeGreaterThanOrEqual(0)
+    expect(w.hub.stats.connects).toBe(3)
+    expect(w.hub.stats.hibernations).toBe(2)
+  })
 })
 
 describe('a link that loses every frame', () => {
@@ -380,7 +393,7 @@ describe('a link that loses every frame', () => {
 })
 
 describe('convergence over a faulty link', () => {
-  const stats = { runs: 0, frames: 0, dropped: 0, duplicated: 0, overtaken: 0, restarts: 0, faultyRuns: 0, restartedRuns: 0, maxRecords: 0, records: 0, closes: {} as { [r: string]: number } }
+  const stats = { runs: 0, hibernations: 0, frames: 0, dropped: 0, duplicated: 0, overtaken: 0, restarts: 0, faultyRuns: 0, restartedRuns: 0, maxRecords: 0, records: 0, closes: {} as { [r: string]: number } }
 
   it('converges when frames are dropped, duplicated and reordered', async () => {
     const scenario = fc.record({
@@ -389,11 +402,12 @@ describe('convergence over a faulty link', () => {
       drop: fc.constantFrom(0, 0.05, 0.15, 0.3),
       duplicate: fc.constantFrom(0, 0.1, 0.3),
       delay: fc.constantFrom(0, 40, 200),
+      hibernate: fc.constantFrom(0, 0.02, 0.1),
       writes: fc.array(fc.record({ device: fc.nat(3), amount: fc.integer({ min: 1, max: 99 }), wait: fc.nat(6) }), { minLength: 4, maxLength: 60, size: 'max' }),
     })
     await fc.assert(
       fc.asyncProperty(scenario, async (s) => {
-        const w = await world(s.devices, hubWith({ drop: s.drop, duplicate: s.duplicate, delay: s.delay }), s.seed)
+        const w = await world(s.devices, hubWith({ drop: s.drop, duplicate: s.duplicate, delay: s.delay, hibernate: s.hibernate }), s.seed)
         // Some write before anyone connects, the rest while connected.
         const half = Math.floor(s.writes.length / 2)
         const write = async ({ device, amount }: { device: number; amount: number }) => {
@@ -414,6 +428,7 @@ describe('convergence over a faulty link', () => {
         const h = w.hub.stats
         stats.runs += 1
         stats.frames += h.frames
+        stats.hibernations += h.hibernations
         stats.dropped += h.dropped
         stats.duplicated += h.duplicated
         stats.overtaken += h.overtaken
@@ -435,5 +450,6 @@ describe('convergence over a faulty link', () => {
     expect(stats.overtaken).toBeGreaterThan(stats.frames * 0.02)
     expect(stats.closes.stalled ?? 0).toBeGreaterThan(50)
     expect(stats.closes.malformed ?? 0).toBeGreaterThan(50)
+    expect(stats.hibernations).toBeGreaterThan(500)
   }, 120_000)
 })

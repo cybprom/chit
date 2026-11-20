@@ -1,0 +1,17 @@
+{
+  "name": "chit-ledger-ws",
+  "version": "0.0.0",
+  "private": true,
+  "description": "WebSocket transport for chit-ledger.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "chit-ledger": "workspace:*"
+  }
+}

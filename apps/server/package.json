@@ -1,0 +1,22 @@
+{
+  "name": "chit-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tally's sync relay: a Cloudflare Worker with one Durable Object per group.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test:dev": "node test/wrangler-dev.ts"
+  },
+  "dependencies": {
+    "chit-ledger": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261110.1",
+    "@types/node": "24.19.2",
+    "chit-ledger-ws": "workspace:*",
+    "wrangler": "4.160.0"
+  }
+}

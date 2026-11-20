@@ -79,11 +79,23 @@ export class Session {
   // What the peer will hold once the chunk in flight is acknowledged. One at a time.
   #inflight: VersionVector | undefined
   #storing = 0
+  #resumed = false
 
   constructor(role: Role, source: Source, options: { readonly chunk?: number } = {}) {
     this.role = role
     this.#source = source
     this.#chunk = options.chunk ?? CHUNK
+  }
+
+  // A server session whose object slept while its socket stayed open. `peer` need only be
+  // a lower bound on what the client holds: anything below the truth costs a resend,
+  // which ingest skips as held (ADR-0017). open() sends what the bound says is missing.
+  static resume(source: Source, peer: VersionVector, options: { readonly chunk?: number } = {}): Session {
+    const session = new Session('server', source, options)
+    session.#peer = peer
+    session.#confirmed = true
+    session.#resumed = true
+    return session
   }
 
   get phase(): Phase {
@@ -104,6 +116,7 @@ export class Session {
   }
 
   open(): Output[] {
+    if (this.#resumed) return this.#settle(this.#pump())
     return this.role === 'server' && this.#phase !== 'closed' ? [send({ t: 'ready', vector: this.#source.vector() })] : []
   }
 

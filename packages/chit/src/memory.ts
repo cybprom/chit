@@ -2,6 +2,7 @@
 import type { GroupId, Runtime, StorageAdapter, TransportAdapter } from './adapters.ts'
 import { compareText } from './clock.ts'
 import { random01, STALL_MS, Watchdog } from './driver.ts'
+import type { VersionVector } from './clock.ts'
 import type { Record } from './record.ts'
 import { RecordSet } from './set.ts'
 import { type CloseReason, type Output, type Received, Session } from './sync.ts'
@@ -114,10 +115,13 @@ export class ManualRuntime implements Runtime {
 }
 
 // Probabilities per frame, and the most a frame may be delayed. Different delays reorder.
-export type Faults = { readonly drop?: number; readonly duplicate?: number; readonly delay?: number }
+// `hibernate`: the chance the hub sleeps before handling a frame it receives.
+export type Faults = { readonly drop?: number; readonly duplicate?: number; readonly delay?: number; readonly hibernate?: number }
 
 export type HubStats = {
   connects: number
+  // Times every server session was thrown away and rebuilt, sockets kept open.
+  hibernations: number
   frames: number
   dropped: number
   duplicated: number
@@ -130,7 +134,7 @@ export type HubStats = {
 }
 
 type Peer = {
-  readonly session: Session
+  session: Session
   readonly on: { open(): void; message(text: string): void; close(reason: string): void }
   readonly watchdog: Watchdog
   readonly sent: { up: number; down: number }
@@ -142,7 +146,7 @@ type Peer = {
 // persisting by holding records in a RecordSet. Frames travel by Runtime timers.
 export class MemoryHub {
   readonly set = new RecordSet()
-  readonly stats: HubStats = { connects: 0, frames: 0, dropped: 0, duplicated: 0, overtaken: 0, chunks: [], closes: {} }
+  readonly stats: HubStats = { connects: 0, hibernations: 0, frames: 0, dropped: 0, duplicated: 0, overtaken: 0, chunks: [], closes: {} }
   faults: Faults
   readonly #runtime: Runtime
   readonly #chunk: number | undefined
@@ -199,7 +203,34 @@ export class MemoryHub {
   }
 
   #heard(peer: Peer, text: string): void {
+    const { hibernate = 0 } = this.faults
+    if (hibernate > 0 && random01(this.#runtime) < hibernate) this.hibernate()
     this.#run(peer, peer.session.frame(text), true)
+  }
+
+  // Loses every session as a sleeping Durable Object does; sockets stay open. Each is
+  // rebuilt from a random lower bound of what it knew the client held (ADR-0017).
+  hibernate(): void {
+    this.stats.hibernations += 1
+    const options = this.#chunk === undefined ? {} : { chunk: this.#chunk }
+    for (const peer of [...this.#peers]) {
+      const before = peer.session
+      if (before.phase === 'handshake') {
+        peer.session = new Session('server', this.set, options)
+        continue
+      }
+      peer.session = Session.resume(this.set, this.#lowerBound(before.peer()), options)
+      this.#run(peer, peer.session.open())
+    }
+  }
+
+  #lowerBound(vector: VersionVector): VersionVector {
+    const out: { [replica: string]: number } = {}
+    for (const replica of Object.keys(vector).sort(compareText)) {
+      const seq = Math.floor(random01(this.#runtime) * ((vector[replica] ?? 0) + 1))
+      if (seq > 0) out[replica] = seq
+    }
+    return out
   }
 
   #run(peer: Peer, out: readonly Output[], heard = false): void {

@@ -402,8 +402,10 @@ provide `crypto.getRandomValues` without a polyfill.
 
 - One **Durable Object per group**, addressed by group id. Single-threaded, so ingest
   needs no locking.
-- **SQLite storage** in the object: `records(replica, seq, json)`, `devices`, `invites`.
-- **Hibernating WebSockets**, so idle groups cost nothing.
+- **SQLite storage** in the object: `records(id, replica, seq, lamport, json)`, `devices`,
+  `invites`. The relay rebuilds its record set from `records` on each wake (ADR-0017).
+- **Hibernating WebSockets**, so idle groups cost nothing. Each socket's attachment holds a
+  lower bound of what its client holds; the session resumes from it (ADR-0017).
 - **Auth** is an in-band challenge-response on the socket (browsers cannot set WebSocket
   headers). Unauthenticated sockets receive nothing and are closed after a short timeout.
 - **Reconnect storms**: clients use full-jitter exponential backoff; the server sends

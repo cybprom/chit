@@ -1,6 +1,6 @@
 # 0008 — Raw Cloudflare Durable Objects, one per group
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-20 (see the amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -55,3 +55,30 @@ point for free.
 - A requirement appears that needs cross-group queries or a long-lived process.
 - Hibernation makes presence reaping unreliable in a way alarms cannot fix.
 - Someone wants to self-host. Then implement option C against the same protocol.
+
+## Amendment — 2026-11-20: free-plan limits, checked
+
+The Consequences say free-plan limits are "to be checked before anything depends on
+them". Checked against Cloudflare's Durable Objects pricing and limits pages on
+2026-11-20. The text above is left as written.
+
+| Limit (Workers Free) | Value | What it means here |
+|---|---|---|
+| Storage backend | SQLite-backed classes only | `new_sqlite_classes` in the migration |
+| Requests | 100,000 a day | Incoming WebSocket messages count at 20:1; outgoing are free |
+| Duration | 13,000 GB-s a day | Hibernation avoids it for idle sockets |
+| SQLite rows read | 5 million a day | The relay reads every row on each wake (ADR-0017) |
+| SQLite rows written | 100,000 a day | One row per record; whether the `(replica, seq)` index counts as a second is not stated, and is to be measured |
+| Stored data | 5 GB per account | Records are never deleted (I1) |
+| Received WebSocket message | 32 MiB | A 256-record chunk is far below it |
+| Socket attachment | 16 KiB | The relay saves at most 8 KiB (ADR-0017) |
+| CPU | 30 s per event, reset by each message | Not near it |
+
+Two points the documentation leaves open: the per-object storage limit on the free plan
+(the limits table says 10 GB, an FAQ on the same page says 1 GB), and whether local
+`wrangler dev` evicts hibernated objects. Neither affects anything built so far.
+
+Limits reset daily at 00:00 UTC, and an operation past a limit fails with an error.
+The limits are per account, so every group on it stops syncing for the rest of the
+day rather than costing money. The
+client's driver treats the resulting close as retryable and backs off.

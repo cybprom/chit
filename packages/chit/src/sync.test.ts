@@ -335,3 +335,82 @@ describe('phase', () => {
     expect(client.phase).toBe('live')
   })
 })
+
+describe('a server session resumed after the object slept', () => {
+  const live = () => {
+    const set = new RecordSet()
+    write(set, 'a')
+    write(set, 'b')
+    return set
+  }
+
+  it('sends nothing and is live when the peer held everything', () => {
+    const set = live()
+    const server = Session.resume(set, set.vector())
+    expect(server.role).toBe('server')
+    expect(server.open()).toEqual([])
+    expect(server.phase).toBe('live')
+    expect(server.awaiting()).toBe(false)
+  })
+
+  it('sends on open what a lower bound says the peer may lack, in delta order', () => {
+    const set = live()
+    const server = Session.resume(set, { b: 1 }, { chunk: 5 })
+    expect(sent(server.open())).toEqual([{ t: 'records', records: set.delta({ b: 1 }) }])
+    expect(server.awaiting()).toBe(true)
+    expect(server.phase).toBe('catching-up')
+  })
+
+  it('relays a new record, takes an ack and receives records as a fresh session would', () => {
+    const set = live()
+    const server = Session.resume(set, set.vector())
+    server.open()
+    const record = write(set, 'a')
+    expect(sent(server.grew())).toEqual([{ t: 'records', records: [record] }])
+    expect(sent(server.frame(text({ t: 'ack', vector: set.vector() })))).toEqual([])
+    expect(server.awaiting()).toBe(false)
+    const other = new RecordSet()
+    other.merge(set)
+    const theirs = write(other, 'c')
+    expect(receives(server.frame(text({ t: 'records', records: [theirs] })))).toEqual([[theirs]])
+    expect(sent(server.received(apply(set, [theirs])))).toEqual([{ t: 'ack', vector: set.vector() }])
+  })
+
+  it('ignores a hello: the handshake on this connection already happened', () => {
+    const set = live()
+    const server = Session.resume(set, set.vector())
+    expect(server.frame(text({ t: 'hello', protocol: PROTOCOL, vector: {} }))).toEqual([])
+    expect(server.phase).toBe('live')
+  })
+
+  it('brings a client to the same records from any lower bound of what it held', () => {
+    for (const keep of [[], ['a'], ['b'], ['a', 'b']]) {
+      const serverSet = live()
+      const clientSet = new RecordSet()
+      clientSet.merge(serverSet)
+      const before = serverSet.vector()
+      const client = new Session('client', clientSet, { chunk: 1 })
+      client.frame(text({ t: 'ready', vector: before }))
+      client.frame(text({ t: 'ack', vector: before }))
+      write(serverSet, 'a')
+      write(clientSet, 'c')
+      const held = clientSet.vector()
+      const bound = Object.fromEntries(keep.map((replica) => [replica, seqOf(held, replica)]))
+      const server = Session.resume(serverSet, bound, { chunk: 1 })
+      const wire = (from: Session, out: readonly Output[]): void => {
+        const to = from === server ? client : server
+        const set = from === server ? serverSet : clientSet
+        for (const o of out) {
+          if (o.kind === 'send') wire(to, to.frame(o.text))
+          else if (o.kind === 'receive') wire(from, [...from.received(apply(set, o.records)), ...from.grew()])
+          else throw new Error(`closed: ${o.reason}`)
+        }
+      }
+      wire(server, server.open())
+      wire(client, client.grew())
+      expect(clientSet.vector()).toEqual(serverSet.vector())
+      expect(server.phase).toBe('live')
+      expect(client.awaiting()).toBe(false)
+    }
+  })
+})
