@@ -1,0 +1,431 @@
+import { describe, expect, it } from 'vitest'
+import type { GroupId, StorageAdapter } from './adapters.ts'
+import { ExpenseError } from './fold/expenses.ts'
+import type { View } from './fold/index.ts'
+import { ManualRuntime, MemoryStorage } from './memory.ts'
+import type { Metrics } from './metrics.ts'
+import { MoneyError } from './money.ts'
+import type { Record } from './record.ts'
+import { type ExpenseInput, identityKey, Replica, ReplicaError, type ReplicaOptions } from './replica.ts'
+import { RecordSet } from './set.ts'
+
+const options = (over: Partial<ReplicaOptions> = {}): ReplicaOptions => ({
+  storage: new MemoryStorage(),
+  runtime: new ManualRuntime(1),
+  replica: 'r-maya',
+  ...over,
+})
+
+const create = (o = options()) => Replica.createGroup(o, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+
+const stored = async (storage: StorageAdapter, group: GroupId): Promise<Record[]> => {
+  const out: Record[] = []
+  for await (const batch of storage.load(group)) out.push(...batch)
+  return out
+}
+
+const reasonOf = async (run: () => Promise<unknown>): Promise<string> => {
+  try {
+    await run()
+  } catch (error) {
+    if (error instanceof ExpenseError || error instanceof ReplicaError || error instanceof MoneyError) return error.reason
+    throw error
+  }
+  return 'no error'
+}
+
+// Three people; an equal split of `amountMinor` among all of them, paid by Maya.
+const setup = async () => {
+  const o = options()
+  const r = await create(o)
+  const maya = r.member
+  const sam = await r.addMember('Sam')
+  const theo = await r.addMember('Theo')
+  const among = [maya, sam, theo]
+  const input = (amountMinor: number, description = 'Dinner', paidBy = maya): ExpenseInput => ({
+    amountMinor,
+    paidBy,
+    split: { kind: 'equal', members: among },
+    description,
+    date: '2026-11-20',
+  })
+  return { o, r, maya, sam, theo, among, input }
+}
+
+const expense = (view: View, id: string) => {
+  const e = view.expenses.find((x) => x.id === id)
+  if (e === undefined) throw new Error(`no expense ${id}`)
+  return e
+}
+
+const netOf = (view: View, member: string) => view.balances.net.find((row) => row.member === member)?.amountMinor
+
+describe('creating and opening a group', () => {
+  it('writes the group and its creator, and shows them', async () => {
+    const o = options()
+    const r = await create(o)
+    const view = r.getSnapshot()
+    expect(view.group).toEqual({ name: 'Lisbon', currency: 'EUR' })
+    expect(view.members).toEqual([{ id: r.member, name: 'Maya' }])
+    expect(r.group).toMatch(/^[0-9a-f]{32}$/)
+    const records = await stored(o.storage, r.group)
+    expect(records.map((x) => x.body.type)).toEqual(['group.meta', 'member.add'])
+    expect(records.every((x) => x.author === r.member && x.dot.replica === 'r-maya')).toBe(true)
+  })
+
+  it('reopens from storage to the same view', async () => {
+    const { o, r, input } = await setup()
+    await r.addExpense(input(9000))
+    const again = await Replica.open(o, r.group)
+    expect(again.member).toBe(r.member)
+    expect(JSON.stringify(again.getSnapshot())).toBe(JSON.stringify(r.getSnapshot()))
+  })
+
+  it('refuses to open a group this device has no identity in', async () => {
+    expect(await reasonOf(() => Replica.open(options(), 'nope'))).toBe('no-identity')
+  })
+
+  it('refuses to open storage that does not hold a valid causal log', async () => {
+    const { o, r } = await setup()
+    const good = await stored(o.storage, r.group)
+    const open = async (records: unknown[]) => {
+      const storage = new MemoryStorage()
+      await storage.setMeta(identityKey(r.group), r.member)
+      await storage.append(r.group, records as Record[])
+      return Replica.open(options({ storage }), r.group)
+    }
+    expect(await reasonOf(() => open([{ ...good[0], extra: 1 }]))).toBe('storage')
+    expect(await reasonOf(() => open(good.slice(1)))).toBe('storage')
+  })
+
+  it('refuses an empty member name', async () => {
+    const { r } = await setup()
+    expect(await reasonOf(() => r.addMember(''))).toBe('name')
+  })
+})
+
+describe('a local write (ARCHITECTURE §6)', () => {
+  it('builds each record on everything held, with the next seq and the wall clock', async () => {
+    const { o, r, input } = await setup()
+    ;(o.runtime as ManualRuntime).advance(5000)
+    await r.addExpense(input(9000))
+    const records = await stored(o.storage, r.group)
+    const last = records[records.length - 1]
+    expect(last?.dot).toEqual({ replica: 'r-maya', seq: records.length })
+    expect(last?.deps).toEqual({ 'r-maya': records.length - 1 })
+    expect(last?.wall).toBe(5000)
+  })
+
+  it('shows nothing and consumes no seq when storage refuses the append (I15)', async () => {
+    const storage = new MemoryStorage()
+    const o = options({ storage })
+    const r = await create(o)
+    const before = r.getSnapshot()
+    storage.failNext = true
+    await expect(r.addMember('Sam')).rejects.toThrow('append failed')
+    expect(r.getSnapshot()).toBe(before)
+    await r.addMember('Sam')
+    const records = await stored(storage, r.group)
+    expect(records.map((x) => x.dot.seq)).toEqual([1, 2, 3])
+  })
+
+  it('serialises writes made at the same time', async () => {
+    const { o, r, input } = await setup()
+    const ids = await Promise.all([r.addExpense(input(100, 'a')), r.addExpense(input(200, 'b')), r.addExpense(input(300, 'c'))])
+    expect(new Set(ids).size).toBe(3)
+    const records = await stored(o.storage, r.group)
+    expect(records.map((x) => x.dot.seq)).toEqual(records.map((_, i) => i + 1))
+    expect(r.getSnapshot().expenses).toHaveLength(3)
+  })
+
+  it('keeps working after a refused write', async () => {
+    const { r, input } = await setup()
+    expect(await reasonOf(() => r.editExpense('missing', input(1)))).toBe('unknown-expense')
+    await r.addExpense(input(100))
+    expect(r.getSnapshot().expenses).toHaveLength(1)
+  })
+})
+
+describe('expenses', () => {
+  it('adds an expense and counts it in the balances', async () => {
+    const { r, maya, sam, input } = await setup()
+    const id = await r.addExpense(input(9000))
+    const view = r.getSnapshot()
+    expect(expense(view, id)).toMatchObject({ status: 'live', money: { amountMinor: 9000, currency: 'EUR', paidBy: maya } })
+    expect(netOf(view, maya)).toBe(6000)
+    expect(netOf(view, sam)).toBe(-3000)
+    expect(view.balances.pairwise).toContainEqual({ from: sam, to: maya, amountMinor: 3000 })
+  })
+
+  it('moves the leftover unit round the group on consecutive equal expenses', async () => {
+    const { r, input } = await setup()
+    const a = await r.addExpense(input(100, 'a'))
+    const b = await r.addExpense(input(100, 'b'))
+    const view = r.getSnapshot()
+    const odd = (id: string) => {
+      const e = expense(view, id)
+      return e.status === 'live' ? e.money.split.shares.find((s) => s.amountMinor === 34)?.member : undefined
+    }
+    expect(odd(a)).toBeDefined()
+    expect(odd(b)).toBeDefined()
+    expect(odd(a)).not.toBe(odd(b))
+  })
+
+  it('splits by exact amounts and by percentage', async () => {
+    const { r, maya, sam, theo, input } = await setup()
+    const exact = await r.addExpense({ ...input(1000), split: { kind: 'exact', shares: [{ member: sam, amountMinor: 1000 }] } })
+    const percent = await r.addExpense({
+      ...input(1000),
+      split: { kind: 'percent', parts: [{ member: maya, basisPoints: 2500 }, { member: theo, basisPoints: 7500 }] },
+    })
+    const view = r.getSnapshot()
+    const e1 = expense(view, exact)
+    const e2 = expense(view, percent)
+    expect(e1.status === 'live' && e1.money.split.kind).toBe('exact')
+    expect(e2.status === 'live' && e2.money.split.shares.map((s) => s.amountMinor)).toEqual(
+      [maya, theo].sort().map((m) => (m === maya ? 250 : 750)),
+    )
+  })
+
+  it('refuses an expense naming someone who is not a member, writing nothing', async () => {
+    const { o, r, input } = await setup()
+    const count = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.addExpense(input(100, 'x', 'stranger')))).toBe('unknown-member')
+    expect(await reasonOf(() => r.addExpense({ ...input(100), split: { kind: 'equal', members: ['stranger'] } }))).toBe('unknown-member')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
+  })
+
+  it('lets a split error through as a typed error', async () => {
+    const { r, input } = await setup()
+    expect(await reasonOf(() => r.addExpense(input(0)))).toBe('amount')
+  })
+
+  it('treats an empty note as no note', async () => {
+    const { o, r, input } = await setup()
+    const id = await r.addExpense({ ...input(100), note: '' })
+    const e = expense(r.getSnapshot(), id)
+    expect(e.status === 'live' && Object.hasOwn(e.words, 'note')).toBe(false)
+    const records = await stored(o.storage, r.group)
+    expect(JSON.stringify(records[records.length - 1]?.body)).not.toContain('note')
+  })
+
+  it('writes only the groups an edit changes', async () => {
+    const { o, r, input } = await setup()
+    const id = await r.addExpense(input(100))
+    await r.editExpense(id, input(100, 'Supper'))
+    const records = await stored(o.storage, r.group)
+    expect(Object.keys(records[records.length - 1]?.body ?? {}).sort()).toEqual(['expenseId', 'type', 'words'])
+    const e = expense(r.getSnapshot(), id)
+    expect(e.status === 'live' && e.words.description).toBe('Supper')
+  })
+
+  it('writes nothing for an edit that changes nothing, even though the seq has moved on', async () => {
+    const { o, r, input } = await setup()
+    const id = await r.addExpense(input(100))
+    await r.addMember('Nkem')
+    const count = (await stored(o.storage, r.group)).length
+    const before = r.getSnapshot()
+    expect(await reasonOf(() => r.editExpense(id, input(100)))).toBe('no-change')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
+    expect(r.getSnapshot()).toBe(before)
+  })
+
+  it('writes the money when only the payer changes', async () => {
+    const { r, sam, input } = await setup()
+    const id = await r.addExpense(input(100))
+    await r.editExpense(id, input(100, 'Dinner', sam))
+    const e = expense(r.getSnapshot(), id)
+    expect(e.status === 'live' && e.money.paidBy).toBe(sam)
+  })
+
+  it('writes the money when only the way the split was entered changes', async () => {
+    const { r, maya, sam, input } = await setup()
+    const two = { ...input(100), split: { kind: 'equal', members: [maya, sam] } } as const
+    const id = await r.addExpense(two)
+    await r.editExpense(id, { ...two, split: { kind: 'percent', parts: [{ member: maya, basisPoints: 5000 }, { member: sam, basisPoints: 5000 }] } })
+    const e = expense(r.getSnapshot(), id)
+    expect(e.status === 'live' && e.money.split.kind).toBe('percent')
+  })
+
+  it('writes a new split when the amount changes', async () => {
+    const { r, input } = await setup()
+    const id = await r.addExpense(input(100))
+    await r.editExpense(id, input(200))
+    const e = expense(r.getSnapshot(), id)
+    expect(e.status === 'live' && e.money.split.shares.reduce((s, x) => s + x.amountMinor, 0)).toBe(200)
+  })
+
+  it('removes an expense, and refuses to remove it again', async () => {
+    const { o, r, maya, input } = await setup()
+    const id = await r.addExpense(input(9000))
+    await r.removeExpense(id)
+    expect(expense(r.getSnapshot(), id).status).toBe('removed')
+    expect(netOf(r.getSnapshot(), maya)).toBe(0)
+    const count = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.removeExpense(id))).toBe('removed')
+    expect(await reasonOf(() => r.editExpense(id, input(1)))).toBe('removed')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
+  })
+
+  it('restores a removed expense with the values given, and refuses a live one', async () => {
+    const { r, input } = await setup()
+    const id = await r.addExpense(input(9000))
+    expect(await reasonOf(() => r.restoreExpense(id, input(9000)))).toBe('not-removed')
+    await r.removeExpense(id)
+    await r.restoreExpense(id, input(4500, 'Half'))
+    const e = expense(r.getSnapshot(), id)
+    expect(e).toMatchObject({ status: 'live', money: { amountMinor: 4500 }, words: { description: 'Half' } })
+  })
+})
+
+// Exchange what two storages hold, in a causal order, as sync will (ADR-0010).
+const loadSet = async (storage: StorageAdapter, group: GroupId): Promise<RecordSet> => {
+  const set = new RecordSet()
+  for (const record of await stored(storage, group)) set.ingest(record)
+  return set
+}
+
+const exchange = async (a: StorageAdapter, b: StorageAdapter, group: GroupId): Promise<void> => {
+  const sa = await loadSet(a, group)
+  const sb = await loadSet(b, group)
+  await a.append(group, sb.delta(sa.vector()))
+  await b.append(group, sa.delta(sb.vector()))
+}
+
+describe('a contested expense', () => {
+  const contested = async () => {
+    const s = await setup()
+    const id = await s.r.addExpense(s.input(12000))
+    const theoStorage = new MemoryStorage()
+    await exchange(s.o.storage, theoStorage, s.r.group)
+    await theoStorage.setMeta(identityKey(s.r.group), s.theo)
+    const to = options({ storage: theoStorage, replica: 'r-theo' })
+    let theo = await Replica.open(to, s.r.group)
+    await s.r.editExpense(id, s.input(15000))
+    await theo.editExpense(id, s.input(18000))
+    await exchange(s.o.storage, theoStorage, s.r.group)
+    const maya = await Replica.open(s.o, s.r.group)
+    theo = await Replica.open(to, s.r.group)
+    return { ...s, id, maya, theo, to }
+  }
+
+  it('is shown with both sides and counts at what both had seen', async () => {
+    const { maya, id } = await contested()
+    const e = expense(maya.getSnapshot(), id)
+    expect(e.contested).toEqual(['money'])
+    expect(e.sides).toHaveLength(2)
+    expect(e.status === 'live' && e.money.amountMinor).toBe(12000)
+  })
+
+  it('cannot be edited or removed, only resolved', async () => {
+    const { maya, id, input } = await contested()
+    expect(await reasonOf(() => maya.editExpense(id, input(1)))).toBe('contested')
+    expect(await reasonOf(() => maya.removeExpense(id))).toBe('contested')
+  })
+
+  it('is resolved by a handle from the view', async () => {
+    const { maya, id } = await contested()
+    const side = expense(maya.getSnapshot(), id).sides.find((x) => x.status === 'live' && x.money.amountMinor === 18000)
+    if (side === undefined) throw new Error('no side')
+    await maya.resolveExpense(side.choose)
+    const e = expense(maya.getSnapshot(), id)
+    expect(e.contested).toEqual([])
+    expect(e.status === 'live' && e.money.amountMinor).toBe(18000)
+  })
+
+  it('is resolved to removal by the removal handle', async () => {
+    const { maya, id } = await contested()
+    const removal = expense(maya.getSnapshot(), id).removal
+    if (removal === null) throw new Error('no removal')
+    await maya.resolveExpense(removal)
+    expect(expense(maya.getSnapshot(), id).status).toBe('removed')
+  })
+
+  it('refuses a handle from a view whose heads have since changed, writing nothing', async () => {
+    const { o, maya, theo, to, id, r } = await contested()
+    const stale = expense(maya.getSnapshot(), id).sides[0]?.choose
+    if (stale === undefined) throw new Error('no side')
+    // Theo resolves; Maya receives it before acting on what she was shown.
+    const theirs = expense(theo.getSnapshot(), id).sides[1]?.choose
+    if (theirs === undefined) throw new Error('no side')
+    await theo.resolveExpense(theirs)
+    await exchange(o.storage, to.storage, r.group)
+    const fresh = await Replica.open(o, r.group)
+    const count = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => fresh.resolveExpense(stale))).toBe('stale-view')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
+  })
+
+  it('refuses a forged handle as stale', async () => {
+    const { maya } = await contested()
+    expect(await reasonOf(() => maya.resolveExpense('garbage' as never))).toBe('stale-view')
+  })
+})
+
+describe('subscribers', () => {
+  it('get a new snapshot after each write, and the same one between writes', async () => {
+    const { r, input } = await setup()
+    const seen: View[] = []
+    const stop = r.subscribe(() => seen.push(r.getSnapshot()))
+    const first = r.getSnapshot()
+    expect(r.getSnapshot()).toBe(first)
+    await r.addExpense(input(100))
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).not.toBe(first)
+    expect(r.getSnapshot()).toBe(seen[0])
+    stop()
+    await r.addExpense(input(200))
+    expect(seen).toHaveLength(1)
+  })
+
+  it('are not told about a refused write', async () => {
+    const { r } = await setup()
+    let calls = 0
+    r.subscribe(() => {
+      calls += 1
+    })
+    await reasonOf(() => r.removeExpense('missing'))
+    expect(calls).toBe(0)
+  })
+})
+
+describe('metrics', () => {
+  it('reports fold time with the record count, and storage size after a write', async () => {
+    const folds: [number, number][] = []
+    const bytes: number[] = []
+    const metrics: Metrics = { foldMs: (records, ms) => folds.push([records, ms]), storageBytes: (n) => bytes.push(n) }
+    const o = options({ metrics })
+    const r = await create(o)
+    await r.addMember('Sam')
+    expect(folds.map(([records]) => records)).toEqual([2, 3])
+    expect(folds.every(([, ms]) => ms >= 0)).toBe(true)
+    expect(bytes).toHaveLength(2)
+    expect(bytes[1]).toBeGreaterThan(bytes[0] ?? 0)
+    await Replica.open(o, r.group)
+    expect(folds.map(([records]) => records)).toEqual([2, 3, 3])
+  })
+
+  it('works with no hooks at all, and with some missing', async () => {
+    const r = await create(options({ metrics: {} }))
+    await r.addMember('Sam')
+    expect(r.getSnapshot().members).toHaveLength(2)
+  })
+})
+
+describe('the public surface', () => {
+  it('offers exactly the intent methods, none taking or returning a version vector', async () => {
+    const methods = Object.getOwnPropertyNames(Replica.prototype).filter((name) => name !== 'constructor').sort()
+    expect(methods).toEqual(
+      ['addExpense', 'addMember', 'editExpense', 'getSnapshot', 'removeExpense', 'resolveExpense', 'restoreExpense', 'subscribe'].sort(),
+    )
+    expect(Object.getOwnPropertyNames(Replica).filter((n) => typeof (Replica as unknown as { [k: string]: unknown })[n] === 'function').sort()).toEqual([
+      'createGroup',
+      'open',
+    ])
+    const { r, input } = await setup()
+    await r.addExpense(input(100))
+    const json = JSON.stringify(r.getSnapshot())
+    expect(json).not.toContain('deps')
+    expect(json).not.toContain('"r-maya"')
+  })
+})

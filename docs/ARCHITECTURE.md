@@ -253,6 +253,9 @@ to 10 000. Shares are listed in member id order.
   version left alone, the value that group had in the fold of what its author had seen.
 
 Balances use the result of all of the above (ADR-0016).
+An expense counts toward balances only if its currency is the group's and its payer
+and every sharer are members; otherwise it is shown and counts for nothing, for the
+same reason as strict known bodies.
 
 ### Payments and the barrier
 

@@ -1,0 +1,232 @@
+// The public API. A write is durable before anyone is told about it (ARCHITECTURE §6, I15).
+import type { GroupId, Runtime, StorageAdapter } from './adapters.ts'
+import { type ReplicaId, seqOf, type VersionVector } from './clock.ts'
+import {
+  draftAdd,
+  draftEdit,
+  draftRemove,
+  draftResolve,
+  draftRestore,
+  type ExpenseId,
+  type Money,
+  type ResolveChoice,
+  type Values,
+} from './fold/expenses.ts'
+import { fold, type View } from './fold/index.ts'
+import type { Metrics } from './metrics.ts'
+import { type Part, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
+import { type Body, type FoldRecord, forFold, isName, isRecord, type MemberId, type Record, sameContent } from './record.ts'
+import { RecordSet } from './set.ts'
+
+export type SplitInput =
+  | { readonly kind: 'equal'; readonly members: readonly MemberId[] }
+  | { readonly kind: 'exact'; readonly shares: readonly Share[] }
+  | { readonly kind: 'percent'; readonly parts: readonly Part[] }
+
+// What a person entered. Shares are worked out here, once; currency is the group's.
+export type ExpenseInput = {
+  readonly amountMinor: number
+  readonly paidBy: MemberId
+  readonly split: SplitInput
+  readonly description: string
+  readonly date: string
+  readonly note?: string
+}
+
+export type ReplicaOptions = {
+  readonly storage: StorageAdapter
+  readonly runtime: Runtime
+  readonly replica: ReplicaId
+  readonly metrics?: Metrics
+}
+
+export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage'
+
+export class ReplicaError extends Error {
+  readonly reason: ReplicaErrorReason
+
+  constructor(reason: ReplicaErrorReason) {
+    super(`replica: ${reason}`)
+    this.name = 'ReplicaError'
+    this.reason = reason
+  }
+}
+
+// Which member this device writes as, in a group.
+export const identityKey = (group: GroupId): string => `member:${group}`
+
+const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+const splitOf = (amountMinor: number, split: SplitInput, rotation: number): Split => {
+  switch (split.kind) {
+    case 'equal':
+      return splitEqually(amountMinor, split.members, rotation)
+    case 'exact':
+      return splitExactly(amountMinor, split.shares)
+    case 'percent':
+      return splitByBasisPoints(amountMinor, split.parts, rotation)
+  }
+}
+
+const membersOf = (split: SplitInput): readonly MemberId[] =>
+  split.kind === 'equal' ? split.members : split.kind === 'exact' ? split.shares.map((s) => s.member) : split.parts.map((p) => p.member)
+
+// Rotation only matters mod n. If some rotation reproduces the current shares, the input
+// says what is already there, and moving the odd unit would be a change nobody asked for.
+const reproduces = (input: ExpenseInput, current: Money, currency: string): boolean => {
+  if (current.amountMinor !== input.amountMinor || current.paidBy !== input.paidBy || current.currency !== currency) return false
+  if (current.split.kind !== input.split.kind) return false
+  const n = membersOf(input.split).length
+  for (let rotation = 0; rotation < n; rotation += 1) {
+    if (sameContent(splitOf(input.amountMinor, input.split, rotation).shares, current.split.shares)) return true
+  }
+  return false
+}
+
+export class Replica {
+  readonly group: GroupId
+  readonly member: MemberId
+  readonly #options: ReplicaOptions
+  readonly #set: RecordSet
+  readonly #listeners = new Set<() => void>()
+  #view: View
+  #queue: Promise<unknown> = Promise.resolve()
+
+  private constructor(options: ReplicaOptions, group: GroupId, member: MemberId, set: RecordSet) {
+    this.#options = options
+    this.group = group
+    this.member = member
+    this.#set = set
+    this.#view = timedFold(options, set)
+  }
+
+  // Needs no server (ADR-0007). The group and its creator are written as one batch.
+  static async createGroup(options: ReplicaOptions, group: { readonly name: string; readonly currency: string; readonly member: string }): Promise<Replica> {
+    if (!isName(group.name) || !isName(group.currency) || !isName(group.member)) throw new ReplicaError('name')
+    const id = hex(options.runtime.randomBytes(16))
+    const member = hex(options.runtime.randomBytes(16))
+    await options.storage.setMeta(identityKey(id), member)
+    const replica = new Replica(options, id, member, new RecordSet())
+    await replica.#commit(() => [
+      { type: 'group.meta', name: group.name, currency: group.currency },
+      { type: 'member.add', memberId: member, name: group.member },
+    ])
+    return replica
+  }
+
+  static async open(options: ReplicaOptions, group: GroupId): Promise<Replica> {
+    const member = await options.storage.getMeta(identityKey(group))
+    if (member === undefined) throw new ReplicaError('no-identity')
+    const set = new RecordSet()
+    // Append order is causal, so a load declines nothing (ADR-0010, amendment).
+    for await (const batch of options.storage.load(group)) {
+      for (const record of batch) {
+        if (!isRecord(record) || set.ingest(record) !== 'added') throw new ReplicaError('storage')
+      }
+    }
+    return new Replica(options, group, member, set)
+  }
+
+  getSnapshot(): View {
+    return this.#view
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener)
+    return () => {
+      this.#listeners.delete(listener)
+    }
+  }
+
+  async addMember(name: string): Promise<MemberId> {
+    if (!isName(name)) throw new ReplicaError('name')
+    const id = hex(this.#options.runtime.randomBytes(16))
+    await this.#commit(() => [{ type: 'member.add', memberId: id, name }])
+    return id
+  }
+
+  async addExpense(input: ExpenseInput): Promise<ExpenseId> {
+    const id = hex(this.#options.runtime.randomBytes(16))
+    await this.#commit((seq) => [draftAdd(id, this.#values(input, seq))])
+    return id
+  }
+
+  // Refused if contested or removed, or if it changes nothing (ADR-0016).
+  async editExpense(id: ExpenseId, input: ExpenseInput): Promise<void> {
+    await this.#commit((seq) => {
+      const e = this.#view.expenses.find((x) => x.id === id)
+      const current = e?.status === 'live' ? e.money : undefined
+      return [draftEdit(this.#records(), id, this.#values(input, seq, current))]
+    })
+  }
+
+  // Refused if already removed or contested.
+  async removeExpense(id: ExpenseId, note = ''): Promise<void> {
+    await this.#commit(() => [draftRemove(this.#records(), id, note)])
+  }
+
+  // Explicit values, like an edit: the core does not infer what was removed.
+  async restoreExpense(id: ExpenseId, input: ExpenseInput): Promise<void> {
+    await this.#commit((seq) => [draftRestore(this.#records(), id, this.#values(input, seq))])
+  }
+
+  // Refused as stale, writing nothing, if the heads are no longer those the handle was shown with.
+  async resolveExpense(choice: ResolveChoice): Promise<void> {
+    await this.#commit(() => [draftResolve(this.#records(), choice)])
+  }
+
+  #records(): FoldRecord[] {
+    return this.#set.records().map(forFold)
+  }
+
+  // The new record's seq is the rotation, so the odd unit moves round the group.
+  #values(input: ExpenseInput, seq: number, current?: Money): Values {
+    const group = this.#view.group
+    if (group === null) throw new ReplicaError('no-group')
+    const members = new Set(this.#view.members.map((m) => m.id))
+    if (!members.has(input.paidBy) || !membersOf(input.split).every((m) => members.has(m))) throw new ReplicaError('unknown-member')
+    const money: Money =
+      current !== undefined && reproduces(input, current, group.currency)
+        ? current
+        : { amountMinor: input.amountMinor, currency: group.currency, paidBy: input.paidBy, split: splitOf(input.amountMinor, input.split, seq) }
+    // An empty note and no note are different values to the fold; only one is written.
+    const words = { description: input.description, date: input.date, ...(input.note ? { note: input.note } : {}) }
+    return { money, words }
+  }
+
+  // One write at a time: each builds on everything the previous one left. A `make` that
+  // throws writes nothing.
+  #commit(make: (seq: number) => Body[]): Promise<void> {
+    const run = this.#queue.then(async () => {
+      const { storage, runtime, replica, metrics } = this.#options
+      let deps: VersionVector = this.#set.vector()
+      const first = seqOf(deps, replica) + 1
+      const records: Record[] = make(first).map((body, i) => {
+        const record: Record = { dot: { replica, seq: first + i }, deps, author: this.member, wall: runtime.now(), body }
+        deps = { ...deps, [replica]: first + i }
+        return record
+      })
+      await storage.append(this.group, records)
+      for (const record of records) {
+        if (this.#set.ingest(record) !== 'added') throw new ReplicaError('storage')
+      }
+      this.#refresh()
+      for (const listener of [...this.#listeners]) listener()
+      if (metrics?.storageBytes && storage.estimate) metrics.storageBytes((await storage.estimate()).bytes)
+    })
+    this.#queue = run.catch(() => undefined)
+    return run
+  }
+
+  #refresh(): void {
+    this.#view = timedFold(this.#options, this.#set)
+  }
+}
+
+// An empty set has nothing to measure.
+function timedFold({ runtime, metrics }: ReplicaOptions, set: RecordSet): View {
+  const start = runtime.now()
+  const view = fold(set)
+  if (set.size > 0) metrics?.foldMs?.(set.size, runtime.now() - start)
+  return view
+}
