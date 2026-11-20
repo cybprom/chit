@@ -86,6 +86,7 @@ export class SyncDriver {
 
   constructor(replica: Replica, options: SyncDriverOptions) {
     this.#port = syncPort(replica)
+    this.#acked = this.#port.acked
     this.#options = options
     this.#watchdog = new Watchdog(options.runtime, options.stallMs ?? STALL_MS, () => this.#drop('stalled'))
   }
@@ -176,7 +177,12 @@ export class SyncDriver {
         return
       }
     }
-    this.#acked = Math.max(this.#acked, seqOf(session.peer(), this.#port.replica))
+    const acked = seqOf(session.peer(), this.#port.replica)
+    if (acked > this.#acked) {
+      this.#acked = acked
+      // A lost write only makes held overcount after a reload, until the next ready.
+      this.#chain = this.#chain.then(() => this.#port.saveAcked(acked)).catch(() => undefined)
+    }
     if (!connection.live && session.phase === 'live') {
       connection.live = true
       this.#attempt = 0

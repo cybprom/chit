@@ -56,6 +56,9 @@ export class ReplicaError extends Error {
 // Which member this device writes as, in a group.
 export const identityKey = (group: GroupId): string => `member:${group}`
 
+// So "held offline" is right straight after a reload (ADR-0009).
+export const ackedKey = (group: GroupId): string => `acked:${group}`
+
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 const splitOf = (amountMinor: number, split: SplitInput, rotation: number): Split => {
@@ -88,6 +91,9 @@ const reproduces = (input: ExpenseInput, current: Money, currency: string): bool
 // takes or returns a version vector.
 export interface SyncPort extends Source {
   readonly replica: ReplicaId
+  // The highest own seq the server has acknowledged, as last stored.
+  readonly acked: number
+  saveAcked(seq: number): Promise<void>
   receive(records: readonly Record[]): Promise<Received>
   subscribe(listener: () => void): () => void
 }
@@ -104,10 +110,19 @@ export class Replica {
   readonly #listeners = new Set<() => void>()
   #view: View
   #queue: Promise<unknown> = Promise.resolve()
+  #acked = 0
 
   static {
     portOf = (r) => ({
       replica: r.#options.replica,
+      get acked() {
+        return r.#acked
+      },
+      saveAcked: async (seq) => {
+        if (seq <= r.#acked) return
+        r.#acked = seq
+        await r.#options.storage.setMeta(ackedKey(r.group), String(seq))
+      },
       vector: () => r.#set.vector(),
       delta: (vector) => r.#set.delta(vector),
       receive: (records) => r.#receive(records),
@@ -147,7 +162,10 @@ export class Replica {
         if (!isRecord(record) || set.ingest(record) !== 'added') throw new ReplicaError('storage')
       }
     }
-    return new Replica(options, group, member, set)
+    const replica = new Replica(options, group, member, set)
+    const acked = Number(await options.storage.getMeta(ackedKey(group)))
+    if (Number.isSafeInteger(acked) && acked > 0) replica.#acked = acked
+    return replica
   }
 
   getSnapshot(): View {

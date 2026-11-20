@@ -295,6 +295,26 @@ describe('held offline', () => {
     expect(b.driver.status()).toEqual({ state: 'live', held: 0 })
   })
 
+  it('is right straight after a reload with no connection', async () => {
+    const w = await world(1, hubWith())
+    const [a] = w.devices
+    if (a === undefined) throw new Error('unreachable')
+    a.driver.start()
+    expect(await w.until(100)).toBeGreaterThanOrEqual(0)
+    await a.replica.addMember('Sam')
+    expect(await w.until(100)).toBeGreaterThanOrEqual(0)
+    expect(a.driver.status().held).toBe(0)
+    await w.settle()
+    a.driver.stop()
+    const options = { storage: a.storage, runtime: w.runtime, replica: 'r0' }
+    const offline = { transport: new MemoryHub(w.runtime).transport(), runtime: w.runtime, url: 'x' }
+    const reopened = await Replica.open(options, w.group)
+    expect(new SyncDriver(reopened, offline).status()).toEqual({ state: 'offline', held: 0 })
+    await reopened.addMember('Ola')
+    const again = await Replica.open(options, w.group)
+    expect(new SyncDriver(again, offline).status()).toEqual({ state: 'offline', held: 1 })
+  })
+
   it('tells subscribers when it changes', async () => {
     const w = await world(1, hubWith())
     const [a] = w.devices
