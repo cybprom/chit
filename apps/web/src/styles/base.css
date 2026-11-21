@@ -1,0 +1,23 @@
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-variant-numeric: tabular-nums;
+    background-color: var(--color-field);
+    color: var(--color-ink);
+  }
+
+  /* iOS rounds and shades native controls regardless (ADR-0012). */
+  button,
+  input,
+  select,
+  textarea {
+    appearance: none;
+    border-radius: 0;
+  }
+
+  /* A control without focus-ring still gets the DESIGN §3 ring, never the browser's. */
+  :focus-visible {
+    outline: var(--focus-width) solid var(--focus-color, var(--focus));
+    outline-offset: var(--focus-offset-on, var(--focus-offset));
+  }
+}

@@ -1,0 +1,140 @@
+// Fails on styling that escapes the token system (ADR-0012, DESIGN.md §5 and §7).
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export type Violation = { file: string; line: number; rule: string; text: string }
+
+const HEX_ALLOWED = 'styles/theme.css'
+const BANNED_WORDS = new Set(['primary', 'muted', 'error', 'success', 'warning'])
+const SIZES =
+  'xs|sm|base|lg|xl|[2-9]xl|hero|entry|count|amount-sm|amount|title|figure|row-caps|row|body|list|button-sm|button|sentence-sm|sentence|meta|label|status'
+const SANCTIONED_VARIABLE = /^duration-\(--duration-(?:flip|sheet|sync)\)$/
+
+const classRules: [string, RegExp][] = [
+  ['rounded', /(?<![\w-])rounded\b/g],
+  ['shadow', /(?<![\w-])(?:inset-|drop-|text-)?shadow\b/g],
+  ['ring', /(?<![\w-])(?:inset-)?ring\b/g],
+  ['dark', /(?<![\w-])dark:/g],
+  ['arbitrary', /(?<=\w)-\[[^\]]*\]/g],
+  ['arbitrary', /(?<![^\s:!"'`{])\[[^\]\s]*[:&@][^\]\s]*\]/g],
+  ['size', new RegExp(`(?<![\\w-])text-(?:${SIZES})(?![\\w-])`, 'g')],
+  ['family', /(?<![\w-])font-(?:sans|mono|serif)(?![\w-])/g],
+  // ADR-0012 amendment 2026-11-21: three more escape hatches the theme cannot close.
+  ['opacity', /(?<![\w-])(?:text|bg|border(?:-[trblxyse])?|outline|fill|stroke|decoration|caret|accent|divide|placeholder|from|via|to)-[a-z][\w-]*\/\d+/g],
+  ['type', /(?<![\w-])(?:font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\d+)|leading-[\w.]+|tracking-[\w.]+)(?![\w-])/g],
+  ['motion', /(?<![\w-])(?:duration-\d+|delay-\d+|ease-(?:in|out|in-out))(?![\w-])/g],
+]
+
+type Scanned = { code: string; strings: { start: number; text: string }[] }
+
+// Blanks comments (keeping offsets) and collects string literal bodies.
+function scan(source: string, css: boolean): Scanned {
+  const out = source.split('')
+  const strings: Scanned['strings'] = []
+  let i = 0
+  const blank = (from: number, to: number) => {
+    for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' '
+  }
+  while (i < source.length) {
+    const c = source[i]
+    const next = source[i + 1]
+    if (c === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2)
+      const stop = end === -1 ? source.length : end + 2
+      blank(i, stop)
+      i = stop
+    } else if (!css && c === '/' && next === '/') {
+      const end = source.indexOf('\n', i)
+      const stop = end === -1 ? source.length : end
+      blank(i, stop)
+      i = stop
+    } else if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1
+      while (j < source.length && source[j] !== c && (c === '`' || source[j] !== '\n')) {
+        j += source[j] === '\\' ? 2 : 1
+      }
+      strings.push({ start: i + 1, text: source.slice(i + 1, j) })
+      i = j + 1
+    } else {
+      i++
+    }
+  }
+  return { code: out.join(''), strings }
+}
+
+function lineOf(source: string, offset: number): number {
+  let line = 1
+  for (let k = 0; k < offset && k < source.length; k++) if (source[k] === '\n') line++
+  return line
+}
+
+export function checkSource(file: string, source: string): Violation[] {
+  const css = file.endsWith('.css')
+  const { code, strings } = scan(source, css)
+  const found: Violation[] = []
+  const add = (rule: string, offset: number, text: string) =>
+    found.push({ file, line: lineOf(source, offset), rule, text })
+
+  // In CSS every identifier can be a class (@apply, selectors); in TS only strings can.
+  const regions = css ? [{ start: 0, text: code }] : strings
+
+  for (const region of regions) {
+    for (const [rule, pattern] of classRules) {
+      for (const m of region.text.matchAll(pattern)) add(rule, region.start + m.index, m[0])
+    }
+    for (const m of region.text.matchAll(/[\w-]+-\([^)]*\)/g)) {
+      if (!SANCTIONED_VARIABLE.test(m[0])) add('arbitrary', region.start + m.index, m[0])
+    }
+    if (css) {
+      for (const m of region.text.matchAll(/(?<![a-z])(primary|muted|error|success|warning)(?![a-z])/gi)) {
+        add('variant', region.start + m.index, m[0])
+      }
+    } else {
+      for (const m of region.text.matchAll(/\S+/g)) {
+        const utility = m[0].slice(m[0].lastIndexOf(':') + 1)
+        if (utility.split('-').some((part) => BANNED_WORDS.has(part))) {
+          add('variant', region.start + m.index, m[0])
+        }
+      }
+    }
+  }
+
+  if (!css) {
+    for (const m of code.matchAll(/<[A-Za-z][\w.]*(?:\s[^<>]*?)?\s(primary|muted|error|success|warning)(?=[\s=/>])/g)) {
+      add('variant', m.index, m[1] ?? m[0])
+    }
+  }
+
+  if (!file.split(sep).join('/').endsWith(HEX_ALLOWED)) {
+    for (const m of code.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) {
+      add('hex', m.index, m[0])
+    }
+  }
+
+  return found.sort((a, b) => a.line - b.line)
+}
+
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) return files(path)
+    // Tests name banned classes to prove they produce nothing; they never ship.
+    return /\.(tsx?|css)$/.test(entry.name) && !entry.name.endsWith('.test.ts') ? [path] : []
+  })
+}
+
+export function checkTree(root: string): Violation[] {
+  return files(root).flatMap((path) => checkSource(relative(root, path), readFileSync(path, 'utf8')))
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const root = process.argv[2] ?? fileURLToPath(new URL('../apps/web/src', import.meta.url))
+  const violations = checkTree(root)
+  if (violations.length > 0) {
+    for (const v of violations) console.error(`${join(root, v.file)}:${v.line}  ${v.rule}  ${v.text}`)
+    console.error(`\n${violations.length} off-system style(s). See ADR-0012 and DESIGN.md §7.`)
+    process.exit(1)
+  }
+  console.log(`${relative(process.cwd(), root) || '.'} uses only the token system`)
+}

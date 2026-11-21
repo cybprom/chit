@@ -1,6 +1,6 @@
 # 0012 — Tailwind v4 with emptied namespaces and bound type utilities
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-21
 **Date:** 2026-11-14
 
 ## Context
@@ -87,3 +87,51 @@ the amount of ejection needed is small and enumerable, which is what the check r
 - Tailwind adds a way to restrict which utilities a colour token generates. Then move
   the two colours back and delete the custom utilities.
 - The check script produces false positives often enough that people start bypassing it.
+
+## Amendment, 2026-11-21: what the built theme showed
+
+Verified against Tailwind 4.3.5 by compiling the theme (`apps/web/src/styles/theme.test.ts`).
+
+**Confirmed.** `text-nontext`, `text-attend` and `duration-flip` produce no CSS.
+`rounded-full`, `rounded-none` and `shadow-none` survive every reset.
+
+**Item 6 resolved.** `--spacing-*: initial` removes the base `--spacing` multiplier with
+it: `p-10`, `m-0.5` and `h-96` produce nothing. The wildcard knows namespaces, though:
+`--font-*` leaves `--font-weight-*` alone and `--text-*` leaves `--text-shadow-*`
+alone. The side effect is that `p-0` and `inset-0` go too, because zero belonged to the
+multiplier. `p-px` stays because it is a static utility.
+
+**More namespaces emptied.** `--inset-shadow-*`, `--drop-shadow-*` and `--text-shadow-*`
+each need their own reset; emptying `--shadow-*` does not reach them.
+
+**Three more bans in `scripts/check-design.ts`.** These are utilities the theme cannot
+close:
+
+- **`opacity`.** Colour opacity modifiers (`text-ink/50`, `bg-action/20`) mix a new colour
+  with `color-mix`. That is an off-token colour, sub-floor text included, which is DESIGN
+  failure mode 4 by another route. It is also the opacity dimming that DESIGN §10.9 rules out.
+- **`type`.** `font-bold`, `leading-*` and `tracking-*` override the weight, line height
+  and tracking that a `type-*` utility binds. Emptying those namespaces was the
+  alternative. It loses because `leading-*` falls back to spacing values and a stray
+  `font-700` would still compile. One place to look is better than two. `font-stretch-*`
+  stays allowed, because DESIGN §10.17 narrows Archivo on its width axis.
+- **`motion`.** `duration-N`, `delay-N`, `ease-in`, `ease-out` and `ease-in-out` are not
+  motion tokens. `ease-linear` stays allowed because the sync rule is linear.
+
+`-px` utilities are not banned. The keypad's 1px grid is `gap-px`.
+
+**Exposure choices the original left open.**
+
+- `--on-action` and `--on-ink` stay on `:root` and are exposed as `text-on-action` and
+  `text-on-ink` only. Text on a fill is their one job (DESIGN §1, "Colour by job").
+  Adding them to `--color-*` would also generate `bg-on-action`.
+- The purpose-named utilities set colour only: `rule-*` sets `border-color`, `rail-*`
+  sets `border-left-color`, and `dot-*` and `bar-*` set `background-color`. Geometry
+  belongs to the component.
+- `focus-on-action` sets the ring colour and, through DESIGN §3 as amended today, the
+  inset offset. It works through custom properties, so the result does not depend on
+  the order Tailwind gives the utilities. The base layer gives every `:focus-visible`
+  element the same ring, so a control that forgets `focus-ring` still never shows the
+  browser's ring.
+- Hex literals are allowed in exactly one file, `apps/web/src/styles/theme.css`. The
+  check skips `*.test.ts`, which names banned classes to prove they compile to nothing.

@@ -1,0 +1,296 @@
+/* Token values are DESIGN.md §1 verbatim. Only exposure differs: ADR-0012.
+   The one file in apps/web/src allowed to hold hex literals. */
+
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --breakpoint-*: initial;
+  --spacing-*: initial;
+
+  --color-field:        #0F2A28;
+  --color-field-raised: #17403C;
+  --color-line:         #17403C;
+  --color-line-strong:  #2A5652;
+  --color-ink:          #E8E3D6;
+  --color-ink-quiet:    #CFC9BB;
+  --color-ink-meta:     #9AAEA5;
+  --color-ink-disabled: #8CA39C;
+  --color-action:       #F2C230;
+  --color-attend-text:  #DF8A5C;
+  --color-focus:        #E8E3D6;
+
+  --font-sans: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* DESIGN §8: the longer stack, with Consolas. */
+  --font-mono: "Spline Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Archivo */
+  --text-hero:        76px;
+  --text-hero--line-height: 0.9;
+  --text-hero--letter-spacing: -0.045em;
+  --text-hero--font-weight: 700;
+  --text-entry:       64px;
+  --text-entry--line-height: 1;
+  --text-entry--letter-spacing: -0.045em;
+  --text-entry--font-weight: 700;
+  --text-count:       62px;
+  --text-count--line-height: 0.9;
+  --text-count--letter-spacing: -0.045em;
+  --text-count--font-weight: 700;
+  --text-amount:      34px;
+  --text-amount--line-height: 1;
+  --text-amount--letter-spacing: -0.03em;
+  --text-amount--font-weight: 700;
+  --text-amount-sm:   24px;
+  --text-amount-sm--line-height: 1.1;
+  --text-amount-sm--letter-spacing: -0.02em;
+  --text-amount-sm--font-weight: 600;
+  --text-title:       22px;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.01em;
+  --text-title--font-weight: 700;
+  --text-figure:      20px;
+  --text-figure--line-height: 1.1;
+  --text-figure--letter-spacing: -0.02em;
+  --text-figure--font-weight: 600;
+  --text-row:         19px;     /* person rows; 20px when set in caps */
+  --text-row--line-height: 1.2;
+  --text-row--letter-spacing: 0.01em;
+  --text-row--font-weight: 600;
+  --text-body:        17px;
+  --text-body--line-height: 1.4;
+  --text-list:        16px;
+  --text-list--line-height: 1.4;
+  --text-list--font-weight: 500;
+  --text-button:      17px;
+  --text-button--letter-spacing: 0.03em;
+  --text-button--font-weight: 700;
+  --text-button-sm:   15px;
+  --text-button-sm--letter-spacing: 0.03em;
+  --text-button-sm--font-weight: 700;
+
+  /* Spline Sans Mono */
+  --text-sentence:    15px;
+  --text-sentence--line-height: 1.65;
+  --text-sentence-sm: 14px;
+  --text-sentence-sm--line-height: 1.6;
+  --text-meta:        13px;
+  --text-meta--line-height: 1.6;
+  --text-meta--letter-spacing: 0.06em;
+  --text-label:       12px;
+  --text-label--line-height: 1.5;
+  --text-label--letter-spacing: 0.2em;
+  --text-status:      12px;
+  --text-status--line-height: 1.5;
+  --text-status--letter-spacing: 0.1em;
+
+  --spacing-1:   4px;
+  --spacing-2:   8px;
+  --spacing-3:  12px;
+  --spacing-4:  16px;
+  --spacing-5:  20px;
+  --spacing-6:  22px;   /* screen gutter */
+  --spacing-7:  26px;
+  --spacing-8:  32px;
+  --spacing-9:  40px;
+  --spacing-tap:     44px;
+  --spacing-command: 56px;
+
+  --radius-none: 0px;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit:     cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* Outside @theme so no text utility can exist for them (DESIGN failure mode 4). */
+:root {
+  --nontext:          #7C9089;
+  --attend:           #D4764A;
+
+  --on-action:        #0F2A28;
+  --on-ink:           #0F2A28;
+
+  --focus:            #E8E3D6;
+  --focus-on-action:  #0F2A28;
+  --focus-width:      2px;
+  --focus-offset:     2px;
+  --focus-offset-in: -2px;
+
+  /* Not a Tailwind namespace; used as duration-(--duration-flip). */
+  --duration-flip:  120ms;
+  --duration-sheet: 200ms;
+  --duration-sync:  320ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-flip:  0ms;
+    --duration-sheet: 0ms;
+    --duration-sync:  0ms;
+  }
+}
+
+@utility rule-nontext { border-color: var(--nontext); }
+@utility rail-nontext { border-left-color: var(--nontext); }
+@utility dot-nontext  { background-color: var(--nontext); }
+@utility bar-nontext  { background-color: var(--nontext); }
+@utility rule-attend  { border-color: var(--attend); }
+@utility rail-attend  { border-left-color: var(--attend); }
+@utility dot-attend   { background-color: var(--attend); }
+
+@utility text-on-action { color: var(--on-action); }
+@utility text-on-ink    { color: var(--on-ink); }
+
+@utility focus-ring {
+  &:focus-visible {
+    outline: var(--focus-width) solid var(--focus-color, var(--focus));
+    outline-offset: var(--focus-offset-on, var(--focus-offset));
+  }
+}
+@utility focus-ring-in {
+  &:focus-visible {
+    outline: var(--focus-width) solid var(--focus-color, var(--focus));
+    outline-offset: var(--focus-offset-in);
+  }
+}
+/* DESIGN §3: on --action the ring flips and sits inside, on the yellow; outside it
+   would land on --field in the same colour. Set by whoever paints the --action fill. */
+@utility focus-on-action {
+  --focus-color: var(--focus-on-action);
+  --focus-offset-on: var(--focus-offset-in);
+}
+
+/* One per type token: face, size, weight, line height, tracking (ADR-0012).
+   Values missing from the @theme block come from the DESIGN §2 table. */
+@utility type-hero {
+  font-family: var(--font-sans);
+  font-size: var(--text-hero);
+  font-weight: var(--text-hero--font-weight);
+  line-height: var(--text-hero--line-height);
+  letter-spacing: var(--text-hero--letter-spacing);
+}
+@utility type-entry {
+  font-family: var(--font-sans);
+  font-size: var(--text-entry);
+  font-weight: var(--text-entry--font-weight);
+  line-height: var(--text-entry--line-height);
+  letter-spacing: var(--text-entry--letter-spacing);
+}
+@utility type-count {
+  font-family: var(--font-sans);
+  font-size: var(--text-count);
+  font-weight: var(--text-count--font-weight);
+  line-height: var(--text-count--line-height);
+  letter-spacing: var(--text-count--letter-spacing);
+}
+@utility type-amount {
+  font-family: var(--font-sans);
+  font-size: var(--text-amount);
+  font-weight: var(--text-amount--font-weight);
+  line-height: var(--text-amount--line-height);
+  letter-spacing: var(--text-amount--letter-spacing);
+}
+@utility type-amount-sm {
+  font-family: var(--font-sans);
+  font-size: var(--text-amount-sm);
+  font-weight: var(--text-amount-sm--font-weight);
+  line-height: var(--text-amount-sm--line-height);
+  letter-spacing: var(--text-amount-sm--letter-spacing);
+}
+@utility type-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-title);
+  font-weight: var(--text-title--font-weight);
+  line-height: var(--text-title--line-height);
+  letter-spacing: var(--text-title--letter-spacing);
+}
+@utility type-figure {
+  font-family: var(--font-sans);
+  font-size: var(--text-figure);
+  font-weight: var(--text-figure--font-weight);
+  line-height: var(--text-figure--line-height);
+  letter-spacing: var(--text-figure--letter-spacing);
+}
+@utility type-row {
+  font-family: var(--font-sans);
+  font-size: var(--text-row);
+  font-weight: var(--text-row--font-weight);
+  line-height: var(--text-row--line-height);
+  letter-spacing: var(--text-row--letter-spacing);
+}
+/* DESIGN §2: row is 20px when set in caps. */
+@utility type-row-caps {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: var(--text-row--font-weight);
+  line-height: var(--text-row--line-height);
+  letter-spacing: var(--text-row--letter-spacing);
+}
+@utility type-body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 400;
+  line-height: var(--text-body--line-height);
+  letter-spacing: 0;
+}
+@utility type-list {
+  font-family: var(--font-sans);
+  font-size: var(--text-list);
+  font-weight: var(--text-list--font-weight);
+  line-height: var(--text-list--line-height);
+  letter-spacing: 0;
+}
+@utility type-button {
+  font-family: var(--font-sans);
+  font-size: var(--text-button);
+  font-weight: var(--text-button--font-weight);
+  line-height: 1;
+  letter-spacing: var(--text-button--letter-spacing);
+}
+@utility type-button-sm {
+  font-family: var(--font-sans);
+  font-size: var(--text-button-sm);
+  font-weight: var(--text-button-sm--font-weight);
+  line-height: 1;
+  letter-spacing: var(--text-button-sm--letter-spacing);
+}
+@utility type-sentence {
+  font-family: var(--font-mono);
+  font-size: var(--text-sentence);
+  font-weight: 400;
+  line-height: var(--text-sentence--line-height);
+  letter-spacing: 0;
+}
+@utility type-sentence-sm {
+  font-family: var(--font-mono);
+  font-size: var(--text-sentence-sm);
+  font-weight: 400;
+  line-height: var(--text-sentence-sm--line-height);
+  letter-spacing: 0;
+}
+@utility type-meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  line-height: var(--text-meta--line-height);
+  letter-spacing: var(--text-meta--letter-spacing);
+}
+@utility type-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: 400;
+  line-height: var(--text-label--line-height);
+  letter-spacing: var(--text-label--letter-spacing);
+}
+@utility type-status {
+  font-family: var(--font-mono);
+  font-size: var(--text-status);
+  font-weight: 400;
+  line-height: var(--text-status--line-height);
+  letter-spacing: var(--text-status--letter-spacing);
+}

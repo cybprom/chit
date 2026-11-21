@@ -35,6 +35,20 @@ jobs:
       - name: Two Node clients through the relay under wrangler dev
         run: pnpm --filter chit-server test:dev
 
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter chit-web exec playwright install --with-deps chromium
+      - name: Specimen, focus and digit width with webfonts blocked
+        run: pnpm test:e2e
+
   hermes:
     runs-on: ubuntu-latest
     env:

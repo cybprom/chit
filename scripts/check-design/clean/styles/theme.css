@@ -1,0 +1,2 @@
+@theme { --color-ink: #E8E3D6; --shadow-*: initial; --text-*: initial; }
+@utility type-row { font-family: var(--font-sans); font-size: var(--text-row); }

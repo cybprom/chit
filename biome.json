@@ -3,6 +3,7 @@
 	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
 	"files": { "includes": ["**", "!spike", "!.plan", "!pnpm-lock.yaml"] },
 	"formatter": { "enabled": false },
+	"css": { "parser": { "tailwindDirectives": true } },
 	"assist": { "enabled": false },
 	"linter": {
 		"enabled": true,

@@ -282,7 +282,10 @@ FOCUS
   ring          2px solid --focus
   offset        +2px  buttons, chips
                 -2px  rows, keypad keys, text fields
-  on --action   ring colour flips to --focus-on-action
+  on --action   ring colour flips to --focus-on-action and
+                the offset is -2px: the ring sits on the
+                yellow. Outside, it would land on --field
+                in the same colour. (2026-11-21)
   never         yellow, dashed, removed, or a left rail
   co-exists     a focused railed row shows both
 ```

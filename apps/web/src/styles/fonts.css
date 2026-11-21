@@ -1,0 +1,18 @@
+/* Self-hosted, DESIGN §8. Latin subsets; licence text beside each file. */
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url("../fonts/archivo/archivo-latin-wdth-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Spline Sans Mono";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("../fonts/spline-sans-mono/spline-sans-mono-latin-wght-normal.woff2") format("woff2");
+}
