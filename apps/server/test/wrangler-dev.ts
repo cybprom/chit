@@ -1,5 +1,7 @@
-// End to end under `wrangler dev`: Node devices running Replica + SyncDriver over the
-// WebSocket transport, against the real Worker and Durable Object with local SQLite.
+// End to end under `wrangler dev`: a Node device running Replica + SyncDriver over the
+// WebSocket transport, against the real Worker and Durable Object with local SQLite, and
+// hand-driven sockets for everything a correct device would never send. One registered
+// device per group until a second can bind through an invite.
 // Run: pnpm --filter chit-server test:dev
 import assert from 'node:assert/strict'
 import { type ChildProcess, spawn } from 'node:child_process'
@@ -7,10 +9,22 @@ import { getRandomValues } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type ExpenseInput, MemoryStorage, PROTOCOL, type Record, RecordSet, Replica, type Runtime, SyncDriver, type TransportAdapter } from 'chit-ledger'
+import {
+  answerChallenge,
+  deviceIdOf,
+  type ExpenseInput,
+  MemoryStorage,
+  PROTOCOL,
+  parseChallenge,
+  type Record,
+  RecordSet,
+  Replica,
+  type Runtime,
+  type Signer,
+  SyncDriver,
+  type TransportAdapter,
+} from 'chit-ledger'
 import { WebSocketTransport } from 'chit-ledger-ws'
-// Joining has no public API yet (ADR-0007): a device is given its member directly.
-import { identityKey } from '../../../packages/chit/src/replica.ts'
 
 const PORT = Number(process.env.PORT ?? 8787 + Math.floor(Math.random() * 1000))
 const BASE = `ws://127.0.0.1:${PORT}/g/`
@@ -70,6 +84,17 @@ async function until(what: string, test: () => boolean | Promise<boolean>, ms = 
 
 type Device = { name: string; storage: MemoryStorage; replica: Replica; driver: SyncDriver }
 
+// A key held in memory, non-extractable, as the web Signer holds one in IndexedDB.
+const signer = async (): Promise<Signer & { id: string }> => {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))
+  return {
+    id: deviceIdOf(raw),
+    publicKey: async () => raw,
+    sign: async (bytes) => new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new Uint8Array(bytes))),
+  }
+}
+
 const ws = new WebSocketTransport()
 // DEBUG=1 prints every close a device sees, with its reason.
 const transport: TransportAdapter = {
@@ -82,16 +107,16 @@ const transport: TransportAdapter = {
       },
     }),
 }
-const connect = (name: string, storage: MemoryStorage, replica: Replica): Device => {
-  const driver = new SyncDriver(replica, { transport, runtime, url: BASE + replica.group, backoff: { base: 100, cap: 1000 } })
+const connect = (name: string, storage: MemoryStorage, replica: Replica, key: Signer, group = replica.group): Device => {
+  const driver = new SyncDriver(replica, { transport, runtime, signer: key, url: BASE + group, backoff: { base: 100, cap: 1000 } })
   driver.start()
   return { name, storage, replica, driver }
 }
 
-const join_ = async (name: string, group: string, member: string): Promise<Device> => {
+const create = async (name: string, key: Signer & { id: string }): Promise<{ storage: MemoryStorage; replica: Replica }> => {
   const storage = new MemoryStorage()
-  await storage.setMeta(identityKey(group), member)
-  return connect(name, storage, await Replica.open({ storage, runtime, replica: name }, group))
+  const replica = await Replica.createGroup({ storage, runtime, replica: key.id }, { name, currency: 'EUR', member: 'Maya' })
+  return { storage, replica }
 }
 
 const expense = (d: Device, amountMinor: number): ExpenseInput => ({
@@ -102,9 +127,7 @@ const expense = (d: Device, amountMinor: number): ExpenseInput => ({
   date: '2026-11-20',
 })
 
-const view = (d: Device) => JSON.stringify(d.replica.getSnapshot())
-const converged = (devices: Device[]) => () =>
-  devices.every((d) => view(d) === view(devices[0] as Device) && d.driver.status().held === 0 && d.driver.status().state === 'live')
+const synced = (d: Device) => () => d.driver.status().held === 0 && d.driver.status().state === 'live'
 
 const records = async (d: Device): Promise<Record[]> => {
   const out: Record[] = []
@@ -112,8 +135,11 @@ const records = async (d: Device): Promise<Record[]> => {
   return out
 }
 
-// A socket driven by hand. Resolves with every frame it got and how it was closed.
-function raw(group: string, script: (send: (frame: unknown) => void, frames: { t: string; [k: string]: unknown }[]) => void, ms = 3000) {
+type Script = (send: (frame: unknown) => void, frames: { t: string; [k: string]: unknown }[]) => void
+
+// A socket driven by hand. With `as`, it answers the challenge as that device and member
+// before the script sees anything. Resolves with every frame it got and how it closed.
+function raw(group: string, script: Script, options: { ms?: number; as?: { key: Signer; member: string } } = {}) {
   return new Promise<{ frames: { t: string; [k: string]: unknown }[]; close?: { code: number; reason: string } }>((resolve) => {
     const frames: { t: string; [k: string]: unknown }[] = []
     const ws = new WebSocket(BASE + group)
@@ -121,10 +147,13 @@ function raw(group: string, script: (send: (frame: unknown) => void, frames: { t
     const timer = setTimeout(() => {
       ws.close()
       resolve({ frames })
-    }, ms)
+    }, options.ms ?? 3000)
     ws.onmessage = (e) => {
-      frames.push(JSON.parse(String(e.data)))
-      script(send, frames)
+      const text = String(e.data)
+      frames.push(JSON.parse(text))
+      const challenge = frames.length === 1 ? parseChallenge(text) : undefined
+      if (challenge !== undefined && options.as !== undefined) answerChallenge(options.as.key, challenge.nonce, options.as.member).then(send)
+      else script(send, frames)
     }
     ws.onclose = (e) => {
       clearTimeout(timer)
@@ -135,33 +164,53 @@ function raw(group: string, script: (send: (frame: unknown) => void, frames: { t
 
 const step = (text: string) => console.log(`✓ ${text}`)
 
+const kinds = (frames: { t: string }[]) => frames.map((f) => f.t)
+
 async function main(): Promise<void> {
   await start()
 
-  const aStorage = new MemoryStorage()
-  const aReplica = await Replica.createGroup({ storage: aStorage, runtime, replica: 'a' }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+  const aKey = await signer()
+  const { storage: aStorage, replica: aReplica } = await create('Lisbon', aKey)
   const group = aReplica.group
   const writer: Device = { name: 'a', storage: aStorage, replica: aReplica, driver: new SyncDriver(aReplica, { transport, runtime, url: '' }) }
   for (let i = 0; i < 300; i++) await aReplica.addExpense(expense(writer, 100 + i))
-  const a = connect('a', aStorage, aReplica)
-  const b = await join_('b', group, aReplica.member)
-  await until('a and b to converge', converged([a, b]))
-  await Promise.all([...Array.from({ length: 10 }, (_, i) => a.replica.addExpense(expense(a, 1000 + i))), ...Array.from({ length: 10 }, (_, i) => b.replica.addExpense(expense(b, 2000 + i)))])
-  await until('concurrent writes to converge', converged([a, b]))
-  step(`two Node clients converge through the server (${(await records(a)).length} records, catch-up past one chunk)`)
+  const a = connect('a', aStorage, aReplica, aKey)
+  await until('a to register the group and upload past one chunk', synced(a))
+  step(`the first device registers a new group by trust on first use and uploads (${(await records(a)).length} records)`)
 
   await stop()
   await until('a to see the server gone', () => a.driver.status().state !== 'live')
   for (let i = 0; i < 3; i++) await a.replica.addExpense(expense(a, 3000 + i))
   assert.equal(a.driver.status().held, 3)
   await start()
-  await until('a and b to converge after a restart', converged([a, b]), 30_000)
-  step('records survive the server restarting; writes held offline go through after')
+  await until('a to sync after a restart', synced(a), 30_000)
+  step('the binding and the records survive the server restarting; writes held offline go through after')
 
-  const c = await join_('c', group, aReplica.member)
-  await until('a late joiner to catch up', converged([a, b, c]))
-  assert.deepEqual((await records(c)).length, (await records(a)).length)
-  step('a late joiner receives everything')
+  const as = { key: aKey, member: aReplica.member }
+  // Held open past the timeout while the device writes. The server's close after the
+  // timeout is sent from a timer, and is not seen by this client under wrangler dev.
+  const silent = raw(group, () => undefined, { ms: 12_000 })
+  for (let i = 0; i < 3; i++) await a.replica.addExpense(expense(a, 4000 + i))
+  await until('a to sync while a socket waits unauthenticated', synced(a))
+  assert.deepEqual(kinds((await silent).frames), ['challenge'], 'an unauthenticated socket hears only the challenge')
+  step('an unauthenticated socket receives only the challenge, while the group is written to and past the timeout')
+
+  const stranger = await signer()
+  const unbound = await raw(group, () => undefined, { as: { key: stranger, member: aReplica.member } })
+  assert.deepEqual(kinds(unbound.frames), ['challenge'])
+  assert.deepEqual(unbound.close, { code: 4000, reason: 'unauthorized' })
+  const wrongMember = await raw(group, () => undefined, { as: { key: aKey, member: 'someone-else' } })
+  assert.deepEqual(wrongMember.close, { code: 4000, reason: 'unauthorized' })
+  step('an unbound device, and a bound device claiming another member, are refused before any record')
+
+  const bKey = await signer()
+  const b = await create('Porto', bKey)
+  const bDevice = connect('b', b.storage, b.replica, bKey)
+  await until('b to register group B', synced(bDevice))
+  const aInB = connect('a-in-b', aStorage, aReplica, aKey, b.replica.group)
+  await until('a to be refused by group B', () => aInB.driver.status().state === 'stopped')
+  assert.equal(aInB.driver.status().reason, 'unauthorized')
+  step('a device of group A is refused by group B, and its driver stops')
 
   const received: Record[] = []
   await raw(
@@ -174,7 +223,7 @@ async function main(): Promise<void> {
         send({ t: 'ack', vector: Object.fromEntries(received.map((r) => [r.dot.replica, r.dot.seq])) })
       }
     },
-    3000,
+    { as },
   )
   const rebuilt = new RecordSet()
   for (const record of received) assert.equal(rebuilt.ingest(record), 'added', `${record.dot.replica}:${record.dot.seq} arrived before its past`)
@@ -182,34 +231,48 @@ async function main(): Promise<void> {
   assert.equal(received.length, (await records(a)).length)
   step(`the delta arrives in (lamport, replica, seq) order (${received.length} records)`)
 
-  const first = (await records(a))[0] as Record
-  const vectorBefore = JSON.stringify(c.replica.getSnapshot())
-  const handshake = (then: unknown) => (send: (f: unknown) => void, frames: { t: string }[]) => {
+  const held = Object.fromEntries(received.map((r) => [r.dot.replica, r.dot.seq]))
+  const first = received[0] as Record
+  const next = (fields: Partial<Record>): Record => ({ dot: { replica: aKey.id, seq: (held[aKey.id] ?? 0) + 1 }, deps: held, author: aReplica.member, wall: 0, body: { type: 't' }, ...fields })
+  const handshake = (then: unknown): Script => (send, frames) => {
     const last = frames.at(-1)
-    if (last?.t === 'ready') send({ t: 'hello', protocol: PROTOCOL, vector: Object.fromEntries(received.map((r) => [r.dot.replica, r.dot.seq])) })
+    if (last?.t === 'ready') send({ t: 'hello', protocol: PROTOCOL, vector: held })
     if (last?.t === 'ack' && frames.filter((f) => f.t === 'ack').length === 1) send(then)
   }
-  const cases: [string, Parameters<typeof raw>[1], string][] = [
+  const cases: [string, Script, string][] = [
     ['a frame that is not JSON', handshake('{'), 'malformed'],
-    ['a record with an extra envelope field', handshake({ t: 'records', records: [{ dot: { replica: 'z', seq: 1 }, deps: {}, author: 'm', wall: 0, body: { type: 't' }, lamport: 9 }] }), 'malformed'],
-    ['a seq gap', handshake({ t: 'records', records: [{ dot: { replica: 'z', seq: 2 }, deps: { z: 1 }, author: 'm', wall: 0, body: { type: 't' } }] }), 'declined'],
-    ['deps not held', handshake({ t: 'records', records: [{ dot: { replica: 'z', seq: 1 }, deps: { nobody: 4 }, author: 'm', wall: 0, body: { type: 't' } }] }), 'declined'],
+    ['a record with an extra envelope field', handshake({ t: 'records', records: [{ ...next({}), lamport: 9 }] }), 'malformed'],
+    ['a seq gap', handshake({ t: 'records', records: [next({ dot: { replica: aKey.id, seq: (held[aKey.id] ?? 0) + 2 }, deps: { ...held, [aKey.id]: (held[aKey.id] ?? 0) + 1 } })] }), 'declined'],
+    ['deps not held', handshake({ t: 'records', records: [next({ deps: { ...held, nobody: 4 } })] }), 'declined'],
     ['a held dot with different content', handshake({ t: 'records', records: [{ ...first, body: { type: 'forged' } }] }), 'mismatch'],
+    ['a record under another member as author', handshake({ t: 'records', records: [next({ author: 'someone-else' })] }), 'unauthorized'],
+    ["a record from a device it is not", handshake({ t: 'records', records: [next({ dot: { replica: stranger.id, seq: 1 } })] }), 'unauthorized'],
     ['an older protocol', (send, frames) => frames.at(-1)?.t === 'ready' && send({ t: 'hello', protocol: PROTOCOL - 1, vector: {} }), 'protocol'],
   ]
   for (const [what, script, reason] of cases) {
-    const result = await raw(group, script)
+    const result = await raw(group, script, { as })
     assert.deepEqual(result.close, { code: 4000, reason }, what)
-    if (reason === 'protocol') assert.deepEqual(result.frames.map((f) => f.t), ['ready'], 'no record before the protocol check')
+    if (reason === 'protocol') assert.deepEqual(kinds(result.frames), ['challenge', 'ready'], 'no record before the protocol check')
     step(`refuses ${what}: closed with ${reason}`)
   }
-  const d = await join_('d', group, aReplica.member)
-  await until('a late joiner after the refusals', converged([a, b, c, d]))
-  assert.equal(JSON.stringify(c.replica.getSnapshot()), vectorBefore)
-  assert.equal((await records(d)).length, (await records(a)).length)
-  step('nothing refused was stored or relayed')
 
-  for (const x of [a, b, c, d]) x.driver.stop()
+  const after: Record[] = []
+  await raw(
+    group,
+    (send, frames) => {
+      const last = frames.at(-1)
+      if (last?.t === 'ready') send({ t: 'hello', protocol: PROTOCOL, vector: {} })
+      if (last?.t === 'records') {
+        after.push(...(last.records as Record[]))
+        send({ t: 'ack', vector: Object.fromEntries(after.map((r) => [r.dot.replica, r.dot.seq])) })
+      }
+    },
+    { as },
+  )
+  assert.deepEqual(after, received)
+  step('nothing refused was stored')
+
+  for (const x of [a, bDevice, aInB]) x.driver.stop()
 }
 
 main()

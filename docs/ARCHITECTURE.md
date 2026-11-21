@@ -43,13 +43,14 @@ chit/
 │   │   │   │   ├── simplify.ts    settlement plan
 │   │   │   │   └── index.ts       fold(set) -> View
 │   │   │   ├── sync.ts        protocol session (pure state machine)
+│   │   │   ├── auth.ts        handshake frames, signed message, deviceId (ADR-0018)
 │   │   │   ├── driver.ts      connects session + transport + backoff
 │   │   │   ├── replica.ts     public API
 │   │   │   ├── adapters.ts    StorageAdapter, TransportAdapter, Signer, Runtime
 │   │   │   ├── memory.ts      MemoryStorage, loopback transport (for tests and Node)
 │   │   │   └── metrics.ts     Metrics hook interface
 │   │   └── test/
-│   ├── chit-storage-idb/      npm: chit-ledger-idb (uses idb)
+│   ├── chit-storage-idb/      npm: chit-ledger-idb (uses idb): storage, web Signer
 │   └── chit-transport-ws/     npm: chit-ledger-ws
 ├── apps/
 │   ├── server/                Cloudflare Worker + one Durable Object per group
@@ -298,8 +299,9 @@ state for a write, because locally it is not pending.
 ```
 client                                   server (GroupObject)
   │ ── open socket ───────────────────────► │
-  │ ◄─ challenge { nonce } ──────────────── │
-  │ ── auth { deviceId, signature } ──────► │  verify against bound key
+  │ ◄─ challenge { nonce } ──────────────── │  nothing else until auth
+  │ ── auth { publicKey, member, sig } ───► │  verify; deviceId from key;
+  │                                         │  bound, or first on empty group
   │ ◄─ ready { vector: serverVector } ───── │
   │ ── hello { protocol: 1, vector } ─────► │  refused if the protocol is too old
   │ ◄─ records [...] (chunks, causal order) │  what client lacks
@@ -333,8 +335,8 @@ These must hold. A change that breaks one needs an ADR first. Each names its tes
 | I9 | The settlement plan is a pure function of net balances and member ids. | Property test: permute input order |
 | I10 | A payment's amount never changes after it is written. | Immutability (I1) |
 | I11 | Ingest checks shape and authorship. Only the fold decides meaning. A semantically invalid record, or one whose body `type` is unknown, is stored and ignored, never dropped. | Server and client share `record.ts` validation |
-| I12 | The server sends a group's records only to a socket authenticated as a device bound to a member of that group. | Server integration tests |
-| I13 | The server accepts a record only if its replica belongs to the same member as the authenticated device, and `author` is that member. | Server integration tests |
+| I12 | The server sends a group's records only to a socket authenticated as a device bound to a member of that group. | `relay.ts`; relay integration tests; wrangler-dev check (ADR-0018) |
+| I13 | The server accepts a record only if its replica belongs to the same member as the authenticated device, and `author` is that member. | `relay.ts`; relay integration tests; wrangler-dev check (ADR-0018) |
 | I14 | `packages/chit` has zero runtime dependencies and no DOM or Node types. | `tsconfig`, CI check on `package.json` |
 | I15 | A local write is durable before the UI shows it. | Storage contract test |
 | I16 | An incremental fold, if ever added, equals the full fold. | Property test, added with the optimisation |
@@ -380,7 +382,7 @@ interface Runtime {
 |---|---|---|---|
 | StorageAdapter | IndexedDB via `idb` | `MemoryStorage` | SQLite or MMKV |
 | TransportAdapter | `WebSocket` | loopback, or `ws` | `WebSocket` |
-| Signer | WebCrypto, non-extractable key | generated in memory | Keychain / Keystore |
+| Signer | WebCrypto, non-extractable key in IndexedDB (`IdbSigner`) | generated in memory | Keychain / Keystore |
 | Runtime | browser globals | fake clock, seeded random | RN globals |
 
 `Runtime` exists so tests control time and randomness, and because Hermes does not
@@ -408,7 +410,9 @@ provide `crypto.getRandomValues` without a polyfill.
 - **Hibernating WebSockets**, so idle groups cost nothing. Each socket's attachment holds a
   lower bound of what its client holds; the session resumes from it (ADR-0017).
 - **Auth** is an in-band challenge-response on the socket (browsers cannot set WebSocket
-  headers). Unauthenticated sockets receive nothing and are closed after a short timeout.
+  headers). Unauthenticated sockets receive nothing and are closed after 10 seconds. The
+  `devices` table is the authority on bindings; the first device on an empty group binds
+  by trust on first use (ADR-0018).
 - **Reconnect storms**: clients use full-jitter exponential backoff; the server sends
   catch-up in bounded chunks and coalesces broadcasts (ADR-0013).
 - **Presence** is in memory only, with heartbeat and TTL reaping.

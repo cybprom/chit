@@ -1,7 +1,6 @@
 // One Durable Object per group (ADR-0008). Hibernatable sockets: the platform keeps them
 // open while this object is evicted, and the constructor runs again on the next event.
 import { DurableObject } from 'cloudflare:workers'
-import { AUTH_IS_DEV_STUB } from './auth.ts'
 import { GroupRelay } from './relay.ts'
 import type { Sql } from './sql.ts'
 
@@ -9,10 +8,10 @@ export type Env = { readonly GROUPS: DurableObjectNamespace<GroupObject> }
 
 export class GroupObject extends DurableObject<Env> {
   #relay: GroupRelay
+  #timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    if (AUTH_IS_DEV_STUB) console.warn('GroupObject: auth is a dev stub; any socket may read and write this group')
     this.#relay = this.#start()
   }
 
@@ -28,12 +27,12 @@ export class GroupObject extends DurableObject<Env> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 })
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
-    this.#guard(() => this.#relay.accept(server))
+    await this.#guard(() => this.#relay.accept(server))
     return new Response(null, { status: 101, webSocket: client })
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    this.#guard(() => this.#relay.message(ws, message))
+    await this.#guard(() => this.#relay.message(ws, message))
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
@@ -45,12 +44,28 @@ export class GroupObject extends DurableObject<Env> {
   }
 
   // After a failed write the relay's set is ahead of SQLite. Reset the object: sockets
-  // drop, clients reconnect, and a new instance rebuilds from what was stored.
-  #guard(fn: () => void): void {
+  // drop, clients reconnect, and a new instance rebuilds from storage.
+  async #guard(fn: () => void | Promise<void>): Promise<void> {
     try {
-      fn()
+      await fn()
+      this.#sweep()
     } catch (error) {
       this.ctx.abort(error instanceof Error ? error.message : 'relay failed')
     }
+  }
+
+  // Closes sockets that never authenticated, then waits for the next one due. A timer, not
+  // an alarm, so no storage write; every event sweeps too, in case eviction lost it (ADR-0018).
+  #sweep(): void {
+    const next = this.#relay.expire()
+    if (next === undefined || this.#timer !== undefined) return
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined
+      try {
+        this.#sweep()
+      } catch (error) {
+        this.ctx.abort(error instanceof Error ? error.message : 'relay failed')
+      }
+    }, next)
   }
 }

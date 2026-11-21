@@ -25,6 +25,8 @@ export interface TransportAdapter {
   ): { send(text: string): void; close(): void }
 }
 
+// P-256. `publicKey`: the 65-byte uncompressed point. `sign`: ECDSA with SHA-256, as the
+// 64-byte r ‖ s that WebCrypto returns; a DER signer converts (ADR-0018).
 export interface Signer {
   publicKey(): Promise<Uint8Array>
   sign(bytes: Uint8Array): Promise<Uint8Array>

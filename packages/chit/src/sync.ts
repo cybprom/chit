@@ -16,8 +16,9 @@ export type Role = 'client' | 'server'
 
 export type Phase = 'handshake' | 'catching-up' | 'live' | 'closed'
 
-// 'protocol' and 'mismatch' end syncing until something changes; the others are retried.
-export type CloseReason = 'protocol' | 'malformed' | 'mismatch' | 'declined' | 'stalled'
+// 'protocol', 'mismatch' and 'unauthorized' end syncing until something changes; the
+// others are retried. Only the server says 'unauthorized' (ADR-0018).
+export type CloseReason = 'protocol' | 'malformed' | 'mismatch' | 'declined' | 'stalled' | 'unauthorized'
 
 // What storing a received chunk came to. 'declined': some record's past was missing.
 export type Received = 'ok' | 'declined' | 'mismatch' | 'malformed'

@@ -1,6 +1,7 @@
 // Runs sync sessions for a Replica over a transport: performs the session's effects,
 // keeps time through Runtime, reconnects with full-jitter backoff (ADR-0013).
-import type { Runtime, TransportAdapter } from './adapters.ts'
+import type { Runtime, Signer, TransportAdapter } from './adapters.ts'
+import { answerChallenge, deviceIdOf, parseChallenge } from './auth.ts'
 import { seqOf } from './clock.ts'
 import type { Metrics } from './metrics.ts'
 import { type Replica, type SyncPort, syncPort } from './replica.ts'
@@ -59,15 +60,17 @@ export type SyncDriverOptions = {
   readonly transport: TransportAdapter
   readonly runtime: Runtime
   readonly url: string
+  // Answers the server's challenge (ADR-0018). Its key's device id must be the replica's.
+  readonly signer?: Signer
   readonly metrics?: Metrics
   readonly chunk?: number
   readonly stallMs?: number
   readonly backoff?: Backoff
 }
 
-type Connection = { link?: { send(text: string): void; close(): void }; session?: Session; opened: number; live: boolean }
+type Connection = { link?: { send(text: string): void; close(): void }; session?: Session; opened: number; live: boolean; first: boolean }
 
-const FATAL: readonly CloseReason[] = ['protocol', 'mismatch']
+const FATAL: readonly CloseReason[] = ['protocol', 'mismatch', 'unauthorized']
 
 export class SyncDriver {
   readonly #port: SyncPort
@@ -139,7 +142,7 @@ export class SyncDriver {
     this.#retry = undefined
     if (!this.#running) return
     const { transport, url, runtime } = this.#options
-    const connection: Connection = { opened: runtime.now(), live: false }
+    const connection: Connection = { opened: runtime.now(), live: false, first: true }
     this.#connection = connection
     const current = () => this.#connection === connection
     connection.link = transport.connect(url, {
@@ -151,7 +154,11 @@ export class SyncDriver {
       message: (text) => {
         if (!current() || connection.session === undefined) return
         this.#options.metrics?.syncBytes?.('in', text.length)
-        this.#run(connection, connection.session.frame(text), true)
+        // A server that authenticates challenges first; one that does not starts with ready.
+        const challenge = connection.first ? parseChallenge(text) : undefined
+        connection.first = false
+        if (challenge !== undefined) this.#answer(connection, challenge.nonce)
+        else this.#run(connection, connection.session.frame(text), true)
       },
       // A server that refuses the protocol or finds a mismatch says so in the close reason.
       close: (reason) => {
@@ -205,6 +212,32 @@ export class SyncDriver {
       }
       const { session } = connection
       if (session !== undefined) this.#run(connection, session.received(result))
+    })
+  }
+
+  #answer(connection: Connection, nonce: string): void {
+    const { signer } = this.#options
+    if (signer === undefined) {
+      this.#drop('unauthorized')
+      return
+    }
+    this.#watchdog.update(true, true)
+    this.#chain = this.#chain.then(async () => {
+      let text: string
+      try {
+        // The server would refuse every record this replica wrote.
+        if (deviceIdOf(await signer.publicKey()) !== this.#port.replica) {
+          if (this.#connection === connection) this.#drop('unauthorized')
+          return
+        }
+        text = await answerChallenge(signer, nonce, this.#port.member)
+      } catch {
+        if (this.#connection === connection) this.#drop(undefined)
+        return
+      }
+      if (this.#connection !== connection) return
+      connection.link?.send(text)
+      this.#options.metrics?.syncBytes?.('out', text.length)
     })
   }
 

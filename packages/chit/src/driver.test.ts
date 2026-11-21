@@ -1,5 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import type { Signer } from './adapters.ts'
+import { authMessage, deviceIdOf, toBase64Url } from './auth.ts'
 import { backoffDelay, SyncDriver, type SyncDriverOptions } from './driver.ts'
 import { type Faults as HubFaults, ManualRuntime, MemoryHub, MemoryStorage } from './memory.ts'
 import type { Record } from './record.ts'
@@ -213,6 +215,113 @@ describe('a server that misbehaves', () => {
     expect(s.connects()).toBe(6)
     expect(hellos.every((p) => p === PROTOCOL)).toBe(true)
     expect(driver.status().state).toBe('offline')
+  })
+})
+
+describe('a server that challenges (ADR-0018)', () => {
+  const KEY = new Uint8Array(65).fill(4)
+  const signer = (key = KEY) => {
+    const signed: Uint8Array[] = []
+    const s: Signer = {
+      publicKey: async () => key,
+      sign: async (bytes) => {
+        signed.push(bytes)
+        return new Uint8Array(64).fill(1)
+      },
+    }
+    return { signer: s, signed }
+  }
+  const device = async (replica = deviceIdOf(KEY)) => {
+    const runtime = new ManualRuntime(1)
+    const storage = new MemoryStorage()
+    return { runtime, replica: await Replica.createGroup({ storage, runtime, replica }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' }) }
+  }
+  // Challenges on open; sends ready once it hears an auth, and records every frame.
+  const challenging = (onAuth: (auth: { [k: string]: unknown }, send: (text: string) => void, close: (reason: string) => void) => void = (_, send) => send(JSON.stringify({ t: 'ready', vector: {} }))) => {
+    let connects = 0
+    const heard: { [k: string]: unknown }[] = []
+    const transport = {
+      connect: (_url: string, on: { open(): void; message(text: string): void; close(reason: string): void }) => {
+        connects += 1
+        let alive = true
+        const send = (text: string) => later(() => alive && on.message(text))
+        const close = (reason: string) => later(() => alive && on.close(reason))
+        later(() => {
+          on.open()
+          on.message(JSON.stringify({ t: 'challenge', nonce: 'AAAA' }))
+        })
+        return {
+          send: (text: string) => {
+            const frame = JSON.parse(text)
+            heard.push(frame)
+            if (frame.t === 'auth') onAuth(frame, send, close)
+          },
+          close: () => (alive = false),
+        }
+      },
+    }
+    return { transport, heard, connects: () => connects }
+  }
+  const flush = async (driver: SyncDriver) => {
+    for (let i = 0; i < 20; i++) await driver.idle()
+  }
+
+  it('answers with its key and a signature over the nonce and its member, then says hello', async () => {
+    const { runtime, replica } = await device()
+    const { signer: s, signed } = signer()
+    const c = challenging()
+    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: s })
+    driver.start()
+    await flush(driver)
+    expect(c.heard.map((f) => f.t)).toEqual(['auth', 'hello', 'records'])
+    expect(c.heard[0]).toEqual({ t: 'auth', publicKey: toBase64Url(KEY), member: replica.member, signature: toBase64Url(new Uint8Array(64).fill(1)) })
+    expect(signed).toEqual([authMessage('AAAA', replica.member)])
+  })
+
+  it('stops with unauthorized, sending nothing, when challenged with no signer', async () => {
+    const { runtime, replica } = await device()
+    const c = challenging()
+    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x' })
+    driver.start()
+    await flush(driver)
+    expect(driver.status()).toMatchObject({ state: 'stopped', reason: 'unauthorized' })
+    expect(c.heard).toEqual([])
+    runtime.advance(120_000)
+    expect(c.connects()).toBe(1)
+  })
+
+  it('stops with unauthorized, signing nothing, when its key is not the replica it writes as', async () => {
+    const { runtime, replica } = await device('not-the-device-id')
+    const { signer: s, signed } = signer()
+    const c = challenging()
+    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: s })
+    driver.start()
+    await flush(driver)
+    expect(driver.status()).toMatchObject({ state: 'stopped', reason: 'unauthorized' })
+    expect(c.heard).toEqual([])
+    expect(signed).toEqual([])
+  })
+
+  it('stops when the server refuses the device', async () => {
+    const { runtime, replica } = await device()
+    const c = challenging((_, _send, close) => close('unauthorized'))
+    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: signer().signer })
+    driver.start()
+    await flush(driver)
+    expect(driver.status()).toMatchObject({ state: 'stopped', reason: 'unauthorized' })
+    runtime.advance(120_000)
+    await flush(driver)
+    expect(c.connects()).toBe(1)
+  })
+
+  it('treats a second challenge as a broken server and retries', async () => {
+    const { runtime, replica } = await device()
+    const c = challenging((_, send) => send(JSON.stringify({ t: 'challenge', nonce: 'BBBB' })))
+    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: signer().signer })
+    driver.start()
+    await flush(driver)
+    expect(driver.status().state).toBe('offline')
+    expect(c.heard.map((f) => f.t)).toEqual(['auth'])
   })
 })
 

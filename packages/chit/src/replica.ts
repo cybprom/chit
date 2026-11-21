@@ -92,6 +92,7 @@ const reproduces = (input: ExpenseInput, current: Money, currency: string): bool
 // takes or returns a version vector.
 export interface SyncPort extends Source {
   readonly replica: ReplicaId
+  readonly member: MemberId
   // The highest own seq the server has acknowledged, as last stored.
   readonly acked: number
   saveAcked(seq: number): Promise<void>
@@ -130,6 +131,7 @@ export class Replica {
     const r = this
     return {
       replica: r.#options.replica,
+      member: r.member,
       get acked() {
         return r.#acked
       },
