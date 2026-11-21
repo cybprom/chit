@@ -3,6 +3,9 @@ import { ACTION, actionElements, actionPixels, link } from './seed.ts'
 
 const ME = 'Aleks R.'
 const footer = '[data-sync-footer]'
+const INK = 'rgb(232, 227, 214)'
+const INK_DISABLED = 'rgb(140, 163, 156)'
+const LINE_STRONG = 'rgb(42, 86, 82)'
 
 // Screen 22, answered.
 async function named(page: Page, name = ME) {
@@ -45,7 +48,7 @@ test.describe('first run asks one question (screen 22)', () => {
     await expect(page.locator('h1')).toHaveText('TALLY')
     await expect(page.locator('input')).toHaveCount(1)
     await expect(page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?')).toBeFocused()
-    await expect(page.getByRole('button')).toHaveText(['START'])
+    await expect(page.getByRole('button')).toHaveText(['TYPE A NAME'])
     // Nothing to submit yet: no --action anywhere (DESIGN §10.36).
     expect(await actionPixels(page)).toBe(0)
 
@@ -87,7 +90,7 @@ test.describe('create group with the network off (screen 19, assertion 19)', () 
     await page.getByRole('button', { name: 'MAKE A GROUP' }).click()
     await expect(page).toHaveURL(/\/new$/)
     await expect(page.locator(footer)).toHaveText('SAVED ON THIS PHONE · NOTHING WAITING')
-    await expect(page.getByRole('button', { name: 'CREATE' })).not.toHaveCSS('background-color', ACTION)
+    await expect(page.getByRole('button', { name: 'NAME THE GROUP' })).toHaveAttribute('aria-disabled', 'true')
 
     await page.getByLabel('Group name').fill('Ski house, Jan')
     await page.getByLabel('Add someone').fill('Nkem A.')
@@ -250,5 +253,96 @@ test.describe('everyone square (screen 21, right; DESIGN §10.40)', () => {
     await expect(page.locator('main section').first()).toContainText('0.00')
     await expect(page.getByRole('button')).toHaveText(['ADD AN EXPENSE'])
     expect(await actionPixels(page)).toBe(0)
+  })
+})
+
+// Owner decisions of 2026-11-21: DESIGN §3 FOCUS (fields), §10.9, §10.30, §10.41, §10.43.
+test.describe('fields, inactive commands and the way back', () => {
+  test('an empty field shows its placeholder in --ink-disabled at the field size', async ({ page }) => {
+    await page.goto('/')
+    const field = page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?')
+    await expect(field).toHaveValue('')
+    await expect(field).toHaveAttribute('placeholder', 'Your name')
+    const placeholder = await field.evaluate((el) => {
+      const p = getComputedStyle(el, '::placeholder')
+      return { color: p.color, size: p.fontSize, field: getComputedStyle(el).fontSize }
+    })
+    expect(placeholder).toEqual({ color: INK_DISABLED, size: '44px', field: '44px' })
+    await named(page)
+    await page.getByRole('button', { name: 'MAKE A GROUP' }).click()
+    await expect(page.getByLabel('Group name')).toHaveAttribute('placeholder', 'Name the group')
+    await expect(page.getByLabel('Group name')).toBeFocused()
+  })
+
+  test('a focused field draws no outline; its line beneath turns 2px --ink (assertion 12)', async ({ page }) => {
+    await page.goto('/')
+    const field = page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?')
+    await expect(field).toBeFocused()
+    const line = (el: Element) => {
+      const under = el.nextElementSibling
+      if (under === null) throw new Error('no line')
+      const s = getComputedStyle(under)
+      return { outline: getComputedStyle(el).outlineStyle, width: s.borderBottomWidth, color: s.borderBottomColor, wide: under.getBoundingClientRect().width >= el.getBoundingClientRect().width }
+    }
+    expect(await field.evaluate(line)).toEqual({ outline: 'none', width: '2px', color: INK, wide: true })
+    await field.blur()
+    expect(await field.evaluate(line)).toMatchObject({ width: '1px' })
+    await expect(field).toHaveCSS('caret-color', INK)
+  })
+
+  test('the inactive command says what is missing and differs from the enabled one in border and text', async ({ page }) => {
+    await page.goto('/')
+    const inactive = page.getByRole('button', { name: 'TYPE A NAME' })
+    await expect(inactive).toHaveAttribute('aria-disabled', 'true')
+    await expect(inactive).toHaveCSS('color', INK_DISABLED)
+    await expect(inactive).toHaveCSS('border-top-color', LINE_STRONG)
+    await expect(inactive).toHaveCSS('border-top-width', '1px')
+    await page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?').fill(ME)
+    const enabled = page.getByRole('button', { name: 'START' })
+    await expect(enabled).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(enabled).not.toHaveCSS('color', INK_DISABLED)
+    await expect(enabled).not.toHaveCSS('border-top-color', LINE_STRONG)
+    // An enabled outlined command is ink, never the inactive grey.
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'MAKE A GROUP' }).click()
+    await page.getByRole('button', { name: 'CLOSE' }).click()
+    await group(page, 'Porto', ['Inés R.'], [{ amountMinor: 2000, paidBy: ME }])
+    await home(page)
+    await expect(page.getByRole('button', { name: 'NEW GROUP' })).toHaveCSS('color', INK)
+  })
+
+  test('← ALL GROUPS returns from a group to the list, with a 44px hit area (DESIGN §10.43)', async ({ page }) => {
+    await named(page)
+    await group(page, 'Porto', ['Inés R.'], [{ amountMinor: 2000, paidBy: ME }])
+    const back = page.getByRole('link', { name: 'ALL GROUPS' })
+    expect((await back.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await expect(back.locator('svg')).toHaveCount(1)
+    await back.click()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.locator('h1')).toHaveText('TALLY')
+    await expect(page.getByRole('link', { name: /Porto/ })).toBeVisible()
+  })
+
+  test('an added name stays editable; clearing it removes the row (DESIGN §10.41)', async ({ page }) => {
+    await named(page)
+    await page.getByRole('button', { name: 'MAKE A GROUP' }).click()
+    await page.getByLabel('Group name').fill('Ski house, Jan')
+    for (const name of ['Nkem A.', 'Theo B.']) {
+      await page.getByLabel('Add someone').fill(name)
+      await page.keyboard.press('Enter')
+    }
+    const names = page.getByLabel('Name', { exact: true })
+    await expect(names).toHaveCount(2)
+    await names.nth(0).fill('')
+    // Still there while the field has focus; gone once it is left empty.
+    await expect(names).toHaveCount(2)
+    await page.keyboard.press('Tab')
+    await expect(names).toHaveCount(1)
+    await expect(page.getByText('NOT INVITED YET')).toHaveCount(1)
+    await names.nth(0).fill('Sam W.')
+    await page.getByLabel('Add someone').fill('Priya N.')
+    await page.getByRole('button', { name: 'CREATE SKI HOUSE, JAN' }).click()
+    await expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    expect(new Set(await page.locator('header li').allTextContents())).toEqual(new Set(['SW', 'PN', 'YO']))
   })
 })

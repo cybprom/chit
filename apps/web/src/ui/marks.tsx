@@ -17,3 +17,19 @@ export function Plus() {
     </svg>
   )
 }
+
+// The arrow, pointing back or forward; square-ended like the plus.
+export function Arrow({ back = false }: { back?: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 12 12" width="0.9em" height="0.9em" className="shrink-0">
+      <path
+        d={back ? 'M11 6H1.5M5.5 2L1.5 6l4 4' : 'M1 6h9.5M6.5 2l4 4-4 4'}
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
+        fill="none"
+      />
+    </svg>
+  )
+}

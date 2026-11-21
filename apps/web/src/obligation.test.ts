@@ -130,11 +130,11 @@ describe('groupsObligation: yellow and clay at group level (DESIGN §10.32–34)
   })
 })
 
-describe('commands that need input first carry no signal until there is input (DESIGN §10.36)', () => {
+describe('commands that need input first are inactive and say what is missing (DESIGN §10.36)', () => {
   it('START and CREATE', () => {
-    expect(startCommand('  ')).toBeNull()
-    expect(startCommand('Aleks R.')?.words).toBe('START')
-    expect(createCommand('')).toBeNull()
-    expect(createCommand(' Ski house, Jan ')?.words).toBe('CREATE SKI HOUSE, JAN')
+    expect(startCommand('  ')).toEqual({ words: 'TYPE A NAME', inactive: true })
+    expect(startCommand('Aleks R.')).toEqual({ words: 'START', signal: expect.objectContaining({ colour: 'action' }) })
+    expect(createCommand('')).toEqual({ words: 'NAME THE GROUP', inactive: true })
+    expect(createCommand(' Ski house, Jan ')).toEqual({ words: 'CREATE SKI HOUSE, JAN', signal: expect.objectContaining({ colour: 'action' }) })
   })
 })

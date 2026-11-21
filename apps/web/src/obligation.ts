@@ -55,11 +55,14 @@ export function balanceObligation(view: View, me: MemberId): BalanceObligation |
   return { signal: ACTION, words: `SETTLE ${debts.length} DEBTS ${total}`, region: 'summary', debts, totalMinor }
 }
 
-// A command that needs input first carries no signal until there is input (DESIGN §10.36).
-export const startCommand = (name: string): Command | null => (name.trim() === '' ? null : { words: 'START', signal: ACTION })
+// A command that needs input first is inactive and says what is missing (DESIGN §10.9, §10.36).
+export type Pending = { readonly words: string; readonly inactive: true }
 
-export const createCommand = (name: string): Command | null =>
-  name.trim() === '' ? null : { words: `CREATE ${name.trim().toUpperCase()}`, signal: ACTION }
+export const startCommand = (name: string): Command | Pending =>
+  name.trim() === '' ? { words: 'TYPE A NAME', inactive: true } : { words: 'START', signal: ACTION }
+
+export const createCommand = (name: string): Command | Pending =>
+  name.trim() === '' ? { words: 'NAME THE GROUP', inactive: true } : { words: `CREATE ${name.trim().toUpperCase()}`, signal: ACTION }
 
 // With no groups, making one is the only thing to do (screen 21, left).
 export const firstGroupCommand = (): Command => ({ words: 'MAKE A GROUP', signal: ACTION })

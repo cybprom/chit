@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CommandButton } from '../ui/CommandBar.tsx'
+import { PRESS } from '../ui/press.ts'
+import { TextField } from '../ui/TextField.tsx'
 
 // Every token in DESIGN.md §1–§3, drawn with the utilities app code will use.
 // Values are read back from the computed style, so a missing token prints nothing.
@@ -36,6 +39,7 @@ const onFills = [
 const types = [
   ['hero', 'type-hero', '128.40'],
   ['entry', 'type-entry', '82.20'],
+  ['field', 'type-field', 'Aleks R.'],
   ['count', 'type-count', '9'],
   ['amount', 'type-amount', '36.20'],
   ['amount-sm', 'type-amount-sm', '14.17'],
@@ -235,9 +239,10 @@ export default function Specimen() {
           <Name key={name} token={name} value={token(name)} />
         ))}
         <div className="flex flex-col gap-4" data-focus-specimen>
-          <button type="button" className="focus-ring h-command border border-line-strong type-button">
+          <button type="button" className={`focus-ring h-command border border-line-strong type-button ${PRESS}`}>
             BACK TO GROUP
           </button>
+          <CommandButton inactive>TYPE A NAME</CommandButton>
           <button
             type="button"
             className="focus-ring focus-on-action h-command bg-action text-on-action type-button"
@@ -257,7 +262,7 @@ export default function Specimen() {
           </div>
           <button
             type="button"
-            className="focus-ring-in flex h-command items-center justify-between border-t border-line type-row"
+            className={`focus-ring-in flex h-command items-center justify-between border-t border-line type-row ${PRESS}`}
           >
             <span>THEO B.</span>
             <span className="type-amount">18.00</span>
@@ -269,15 +274,22 @@ export default function Specimen() {
               </button>
             ))}
           </div>
-          <label className="flex flex-col gap-2">
-            <span className="type-label text-ink-meta">YOUR NAME</span>
-            <input
-              className="focus-ring-in h-tap border border-line-strong bg-field px-3 type-body text-ink"
-              defaultValue="Inés"
-            />
-          </label>
+          <SpecimenField />
         </div>
       </Section>
     </main>
+  )
+}
+
+// A text field shows focus as its hairline at 2px --focus, never a ring (DESIGN §3).
+function SpecimenField() {
+  const [name, setName] = useState('')
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor="specimen-name" className="type-label text-ink-meta">
+        YOUR NAME
+      </label>
+      <TextField id="specimen-name" placeholder="Your name" value={name} onChange={setName} />
+    </div>
   )
 }

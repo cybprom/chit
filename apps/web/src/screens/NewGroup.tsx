@@ -11,19 +11,21 @@ import { Plus } from '../ui/marks.tsx'
 import { Screen } from '../ui/Screen.tsx'
 import { Section } from '../ui/Section.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
-import { TextField } from '../ui/TextField.tsx'
+import { RowField, TextField } from '../ui/TextField.tsx'
 
 // Fixed until the picker sheet exists (DESIGN §10.42).
 const CURRENCY = 'EUR'
 // The group does not exist yet, so nothing can be waiting: state 01 (DESIGN §10.39).
 const FOOTER = footerWords({ state: 'offline', held: 0 }, undefined, 0)
 
-const ROW = 'flex min-h-tap items-center justify-between gap-3 border-t border-line px-6 first:border-t-0'
+// Two people may share a name, so a row's identity is a key given when it is added.
+type Person = { readonly key: number; readonly name: string }
 
 export default function NewGroup({ me }: { me: string }) {
   const [name, setName] = useState('')
-  const [people, setPeople] = useState<readonly string[]>([])
+  const [people, setPeople] = useState<readonly Person[]>([])
   const [draft, setDraft] = useState('')
+  const nextKey = useRef(0)
   const creating = useRef(false)
   const command = createCommand(name)
 
@@ -31,16 +33,20 @@ export default function NewGroup({ me }: { me: string }) {
     event.preventDefault()
     const person = draft.trim()
     if (person === '') return
-    setPeople([...people, person])
+    setPeople([...people, { key: nextKey.current++, name: person }])
     setDraft('')
   }
 
+  const rename = (key: number, to: string) => setPeople(people.map((p) => (p.key === key ? { key, name: to } : p)))
+  // A name cleared and left empty removes its row (DESIGN §10.41).
+  const settle = (key: number) => setPeople(people.filter((p) => p.key !== key || p.name.trim() !== ''))
+
   const create = async () => {
-    if (command === null || creating.current) return
+    if ('inactive' in command || creating.current) return
     creating.current = true
     try {
       // A name typed but not yet added is meant to be in the group.
-      const everyone = draft.trim() === '' ? people : [...people, draft.trim()]
+      const everyone = [...people.map((p) => p.name), draft].map((n) => n.trim()).filter((n) => n !== '')
       const ledger = await createGroup({ name: name.trim(), currency: CURRENCY, member: me })
       for (const person of everyone) await ledger.replica.addMember(person)
       navigate(groupPath(ledger.replica.group), { replace: true })
@@ -57,8 +63,8 @@ export default function NewGroup({ me }: { me: string }) {
           <SyncFooter words={FOOTER} />
           <CommandBar
             action={
-              <CommandButton signal={command?.signal} onClick={create}>
-                {command?.words ?? 'CREATE'}
+              <CommandButton {...('inactive' in command ? { inactive: true } : { signal: command.signal })} onClick={create}>
+                {command.words}
               </CommandButton>
             }
           />
@@ -66,7 +72,7 @@ export default function NewGroup({ me }: { me: string }) {
       }
     >
       <div className="border-t-2 border-line px-6 pt-5 pb-6">
-        <TextField label="Group name" value={name} onChange={setName} autoFocus />
+        <TextField label="Group name" placeholder="Name the group" value={name} onChange={setName} autoFocus />
       </div>
       <Section label="EVERYTHING IN">
         <p className="flex gap-2 px-6 pt-1 pb-5 type-row text-ink">
@@ -76,36 +82,38 @@ export default function NewGroup({ me }: { me: string }) {
       </Section>
       <Section label="WHO’S IN">
         <ul>
-          <li className={ROW}>
+          <li className="flex min-h-tap items-center justify-between gap-3 border-b border-line px-6">
             <span className="type-body text-ink">You</span>
             <span className="min-w-0 truncate type-list text-ink-quiet">{me}</span>
           </li>
-          {people.map((person, i) => (
-            // Two people may share a name; position is their identity until the group exists.
-            // biome-ignore lint/suspicious/noArrayIndexKey: names repeat and the list only grows
-            <li key={i} className={ROW}>
-              <span className="min-w-0 truncate type-body text-ink">{person}</span>
-              <span className="shrink-0 type-meta text-ink-meta">NOT INVITED YET</span>
-            </li>
+          {people.map((person) => (
+            <RowField
+              key={person.key}
+              label="Name"
+              placeholder="Name"
+              value={person.name}
+              onChange={(to) => rename(person.key, to)}
+              onBlur={() => settle(person.key)}
+              aside={<span className="shrink-0 pr-6 type-meta text-ink-meta">NOT INVITED YET</span>}
+            />
           ))}
-          <li className="border-t border-line first:border-t-0">
-            <form onSubmit={add} className="flex items-center gap-3 pl-6">
-              <input
-                aria-label="Add someone"
-                placeholder="Add someone"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="min-h-tap min-w-0 flex-1 bg-field type-body text-ink placeholder:text-ink-quiet focus-ring-in"
-              />
-              <button type="submit" aria-label="Add" className="flex size-tap shrink-0 items-center justify-center text-ink-quiet focus-ring-in">
-                <Plus />
-              </button>
-            </form>
-          </li>
         </ul>
-        <p className="border-t border-line px-6 pt-5 pb-6 type-sentence text-ink">
+        <form onSubmit={add}>
+          <ul>
+            <RowField
+              label="Add someone"
+              placeholder="Add someone"
+              value={draft}
+              onChange={setDraft}
+              aside={
+                <button type="submit" aria-label="Add" className="flex size-tap shrink-0 items-center justify-center text-ink-quiet focus-ring-in">
+                  <Plus />
+                </button>
+              }
+            />
+          </ul>
+        </form>
+        <p className="px-6 pt-5 pb-6 type-sentence text-ink">
           Add people by name now and invite them whenever. Their balances work from the moment you add an expense — an invite just connects a name to a phone.
         </p>
       </Section>

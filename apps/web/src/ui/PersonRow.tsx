@@ -1,5 +1,6 @@
 import type { Signal } from '../obligation.ts'
 import { Link } from './Link.tsx'
+import { PRESS } from './press.ts'
 import { Rail } from './Rail.tsx'
 import { signalText } from './signal.ts'
 
@@ -36,7 +37,7 @@ export function PersonRow({ name, meta, amount, signal, zero = false, href }: Pe
       {href === undefined ? (
         content
       ) : (
-        <Link href={href} className={`${ROW} focus-ring-in`}>
+        <Link href={href} className={`${ROW} focus-ring-in ${PRESS}`}>
           {content}
         </Link>
       )}

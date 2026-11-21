@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Plus } from './marks.tsx'
+import { Link } from './Link.tsx'
+import { Arrow, Plus } from './marks.tsx'
 
 export type HeaderChip = { readonly key: string } & ({ readonly text: string; readonly me: boolean } | { readonly more: number })
 
@@ -46,12 +47,23 @@ export function HeaderAction({ onClick, children }: { onClick: () => void; child
   )
 }
 
+// Back to the list, in the label's place (DESIGN §10.43). The 44px target rises into the
+// header's top padding and leaves about 12px (§3, inside a row) above the title.
+export function HeaderBack({ href, children }: { href: string; children: string }) {
+  return (
+    <Link href={href} className="focus-ring -mt-3 inline-flex min-h-tap items-center gap-2 self-start type-label text-ink-meta">
+      <Arrow back />
+      {children}
+    </Link>
+  )
+}
+
 // The wordmark is a title with no label (DESIGN §10.31).
-export function Header({ label, title, aside }: { label?: string; title?: string; aside?: ReactNode }) {
+export function Header({ label, title, aside }: { label?: ReactNode; title?: string; aside?: ReactNode }) {
   return (
     <header className={`flex justify-between gap-3 px-6 pt-6 pb-5 ${title === undefined ? 'items-center' : 'items-end'}`}>
       <div className="flex min-w-0 flex-col">
-        {label !== undefined && <span className="type-label text-ink-meta">{label}</span>}
+        {typeof label === 'string' ? <span className="type-label text-ink-meta">{label}</span> : label}
         {/* DESIGN §10.17: truncate a name with an ellipsis before anything wraps. */}
         {title !== undefined && <h1 className="truncate type-title uppercase">{title}</h1>}
       </div>

@@ -16,7 +16,7 @@ export default function FirstRun({ onName }: { onName: (name: string) => Promise
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (command === null || saving) return
+    if ('inactive' in command || saving) return
     setSaving(true)
     onName(name.trim()).catch(() => setSaving(false))
   }
@@ -29,8 +29,8 @@ export default function FirstRun({ onName }: { onName: (name: string) => Promise
           <p className="type-sentence-sm text-ink-meta">No email, no password, no account. Your phone is your identity here, and it stays on your phone.</p>
           <CommandBar
             action={
-              <CommandButton type="submit" form={FORM} signal={command?.signal}>
-                START
+              <CommandButton type="submit" form={FORM} {...('inactive' in command ? { inactive: true } : { signal: command.signal })}>
+                {command.words}
               </CommandButton>
             }
           />
@@ -41,7 +41,7 @@ export default function FirstRun({ onName }: { onName: (name: string) => Promise
         <label htmlFor={FIELD} className="type-label text-ink-meta">
           WHAT SHOULD PEOPLE CALL YOU?
         </label>
-        <TextField id={FIELD} value={name} onChange={setName} autoComplete="nickname" autoFocus />
+        <TextField id={FIELD} placeholder="Your name" value={name} onChange={setName} autoComplete="nickname" autoFocus />
         <p className="pt-3 type-sentence text-ink">This is the name your friends will see next to amounts. You can change it whenever.</p>
       </form>
     </Screen>

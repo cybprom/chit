@@ -8,7 +8,7 @@ export type Violation = { file: string; line: number; rule: string; text: string
 const HEX_ALLOWED = 'styles/theme.css'
 const BANNED_WORDS = new Set(['primary', 'muted', 'error', 'success', 'warning'])
 const SIZES =
-  'xs|sm|base|lg|xl|[2-9]xl|hero|entry|count|amount-sm|amount|title|figure|row-caps|row|body|list|button-sm|button|sentence-sm|sentence|meta|label|status'
+  'xs|sm|base|lg|xl|[2-9]xl|hero|entry|field|count|amount-sm|amount|title|figure|row-caps|row|body|list|button-sm|button|sentence-sm|sentence|meta|label|status'
 const SANCTIONED_VARIABLE = /^duration-\(--duration-(?:flip|sheet|sync)\)$/
 
 const classRules: [string, RegExp][] = [

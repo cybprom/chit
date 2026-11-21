@@ -98,6 +98,10 @@ Tailwind v4 theme, verbatim:
   --text-entry--line-height: 1;
   --text-entry--letter-spacing: -0.045em;
   --text-entry--font-weight: 700;
+  --text-field:       44px;     /* a name or title being typed (2026-11-21) */
+  --text-field--line-height: 1.1;
+  --text-field--letter-spacing: -0.03em;
+  --text-field--font-weight: 700;
   --text-count:       62px;
   --text-count--line-height: 0.9;
   --text-count--letter-spacing: -0.045em;
@@ -210,6 +214,7 @@ There is no red, no green, no error, success or warning colour (assertion 14).
 TOKEN         SIZE  WGT  LH    TRACKING   FACE     USED FOR
 hero          76    700  0.9   -0.045em   Archivo  balance total
 entry         64    700  1.0   -0.045em   Archivo  amount being typed
+field         44    700  1.1   -0.03em    Archivo  name or title being typed
 count         62    700  0.9   -0.045em   Archivo  payment count, 9-up
 amount        34    700  1.0   -0.03em    Archivo  person-row numerals
 amount-sm     24    600  1.1   -0.02em    Archivo  split rows, ledger
@@ -229,6 +234,9 @@ status        12    400  1.5   +0.10em    Mono     sync footer, chips
 FLOOR         12px. Nothing smaller ships.
 CAPS          tracking is not optional: +0.01em at row,
               +0.20em at label. Caps below 12px never.
+FIELD         narrows on the width axis only when the text
+              would overflow, down to wdth 85; past that
+              the field scrolls. (2026-11-21)
 NUMERALS      font-variant-numeric: tabular-nums on :root,
               inherited everywhere, including buttons.
 
@@ -287,6 +295,7 @@ MOTION
     sheet and keypad entry, y-axis    200 standard
     amount crossfade on change        120 opacity only
     chip toggle fill                  120
+    hover and press fill              120  standard
 
   MUST NOT ANIMATE
     --action or --attend appearing — instant, always
@@ -309,6 +318,11 @@ FOCUS
                 in the same colour. (2026-11-21)
   never         yellow, dashed, removed, or a left rail
   co-exists     a focused railed row shows both
+  text fields   no ring. The 1px hairline under the field
+                becomes 2px --focus across the field's full
+                width, on any focus, pointer or keyboard.
+                caret-color --ink. Buttons, chips, rows and
+                keys keep the ring. (2026-11-21)
 ```
 
 Focus versus rail, so nobody has to work out which is which:
@@ -428,7 +442,9 @@ Each is checkable. Cite the number in code review and in commit messages.
     the control. Never yellow, never a left rail,
     never removed, always visible on every
     interactive type: buttons, chips, rows, keypad
-    keys, fields.
+    keys. A text field shows focus as its hairline
+    turned 2px --focus, never an outline
+    (2026-11-21).
 13  radius: 0 and box-shadow: none, globally.
 14  No red, no green, no --error, --success or
     --warning. Offline is not an error state.
@@ -458,7 +474,7 @@ How each is checked:
 | 09 | Automated: computed `font-variant-numeric` on every element containing a digit. |
 | 10 | `scripts/check-design` bans raw size utilities; type utilities bind the face (ADR-0012). |
 | 11 | `text-nontext` and `text-attend` do not exist as utilities (ADR-0012). |
-| 12 | Playwright: tab through every interactive type; outline present, never `--action`. |
+| 12 | Playwright: tab through every interactive type; outline present, never `--action`. Fields: no outline, a 2px `--focus` line beneath. |
 | 13 | `scripts/check-design` bans `rounded-*` and `shadow-*`; theme namespaces are emptied. |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
 | 15–16 | Copy review. Core types make it hard: the fold never sees a wall-clock (ARCHITECTURE §Invariants). |
@@ -707,6 +723,13 @@ For each: what is missing, and the principle that should guide the choice.
 9. **Pressed, hover, disabled.** Only focus is specified. 20 shows one disabled-looking
    button. Principle: state changes are fill or border swaps between existing tokens at
    `--duration-flip`. No scale, ripple, opacity dimming or new colours.
+
+   **Decided 2026-11-21.** Outlined buttons and tappable rows fill `--field-raised` on
+   hover (only where the device can hover) and on press, at `--duration-flip`,
+   `--ease-standard`. The yellow command on press is `--ink` with `--on-ink` text. An
+   inactive button has a `--line-strong` border and `--ink-disabled` text, is
+   `aria-disabled`, and its words say what is missing (`TYPE A NAME`, `NAME THE GROUP`),
+   as on screens 02 and 20. It never looks like an enabled outlined button.
 10. **Real failures.** Assertion 14 removes error styling but things still fail: an
     expired invite, a full disk, a malformed link. Principle: say it as one mono sentence
     in the place the result would have appeared. Use clay only if something can be lost.
@@ -781,6 +804,7 @@ For each: what is missing, and the principle that should guide the choice.
 22. **Text-field focus.** Browsers show focus rings on text inputs for pointer users too.
     Whether the first-run name field shows the ring on tap is not stated. Principle:
     assertion 12 says never removed; leave browser behaviour alone.
+    **Superseded 2026-11-21** by §3 FOCUS, text fields: the hairline turns 2px `--focus`.
 23. **Marks.** The design uses exactly five marks: arrow (`→ ←`), caret (`▾`), plus
     (`+`), status square (`■`) and the interpunct (`·`). **Decided 2026-11-16:** the
     arrow, caret, plus and square are drawn as inline SVG, not typed as characters.
@@ -814,11 +838,14 @@ For each: what is missing, and the principle that should guide the choice.
 
 **Decided 2026-11-21.** Screens 04, 19, 21 and 22 needed these. Later screens copy them.
 
-30. **Text field.** A field where a person types a name or a title is Archivo `entry`, in
-    `--ink`, on `--field`, with a 1px `--line` hairline beneath. Text that runs long
-    narrows on the width axis (§10.17) before it scrolls. The browser's focus behaviour is
-    left alone (§10.22); the ring is the §3 field ring. A field inside a row (Add someone
-    on 19) is that row's own type, not `entry`.
+30. **Text field.** A field where a person types a name or a title is Archivo `field`
+    (§2; `entry` stays for amounts), in `--ink`, on `--field`, with a 1px `--line`
+    hairline beneath. Text narrows on the width axis only when it would overflow, down to
+    wdth 85, then scrolls. Focus is the hairline at 2px `--focus` (§3); caret `--ink`. An
+    empty field shows a placeholder in `--ink-disabled` at the field's size (`Your name`,
+    `Name the group`). A field is focused when its screen opens. A field inside a row
+    (Add someone, an added name on 19) is that row's own type, with the same focus line
+    and placeholder colour.
 31. **Header.**
     - The wordmark (04, 21, 22) is the header title `TALLY` with no label.
     - A person's own name on the right of a header, and on the right of the You row on 19,
@@ -845,9 +872,9 @@ For each: what is missing, and the principle that should guide the choice.
     figure, not tappable. The rows below it stay tappable.
 35. **Settled groups** drop to one line: the group name in Archivo `list`, `--ink-quiet`,
     and `SETTLED` in mono `meta` on the right, as on screens 08 and 09. Never `CLOSED`.
-36. **A command that needs input first** (`START` on 22, `CREATE` on 19) is drawn without
-    the signal and does nothing until there is something to submit. It turns `--action`,
-    instantly, on the first character.
+36. **A command that needs input first** is inactive (§10.9) and says what is missing:
+    `TYPE A NAME` on 22, `NAME THE GROUP` on 19. On the first character it becomes the
+    command (`START`, `CREATE SKI HOUSE, JAN`) in `--action`, instantly.
 37. **Tappable rows.** A group row is one link covering the whole row, with the row focus
     ring (§3, offset -2px). No pressed state beyond §10.9.
 38. **Prose on a screen** is mono `sentence` in `--ink`. A closing note above the command
@@ -860,6 +887,11 @@ For each: what is missing, and the principle that should guide the choice.
     stays at 0.00, the sentence "Everyone's square" replaces the person rows, and the
     command is `ADD AN EXPENSE`, outlined.
 41. **Adding people on 19.** `Add someone` is a field in place with the plus mark beside
-    it. A name added before the group is created cannot be removed on this screen.
+    it. Every added name stays editable in place until the group is created; a name
+    cleared and left empty removes its row. A name typed but not added is included on
+    CREATE.
 42. **Currency on 19**, until the sheet pattern exists: `EVERYTHING IN` and a fixed
     `€ EUR` with no caret. The picker comes with the sheet (§10.6).
+43. **Back from a group.** The label above the group title is `← ALL GROUPS`: mono `label`,
+    `--ink-meta`, the arrow drawn as the §10.23 mark, a link to the group list with a 44px
+    hit area. It replaces `GROUP` on the group screen.

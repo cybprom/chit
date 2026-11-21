@@ -38,6 +38,10 @@
   --text-entry--line-height: 1;
   --text-entry--letter-spacing: -0.045em;
   --text-entry--font-weight: 700;
+  --text-field:       44px;
+  --text-field--line-height: 1.1;
+  --text-field--letter-spacing: -0.03em;
+  --text-field--font-weight: 700;
   --text-count:       62px;
   --text-count--line-height: 0.9;
   --text-count--letter-spacing: -0.045em;
@@ -187,6 +191,13 @@
   font-weight: var(--text-entry--font-weight);
   line-height: var(--text-entry--line-height);
   letter-spacing: var(--text-entry--letter-spacing);
+}
+@utility type-field {
+  font-family: var(--font-sans);
+  font-size: var(--text-field);
+  font-weight: var(--text-field--font-weight);
+  line-height: var(--text-field--line-height);
+  letter-spacing: var(--text-field--letter-spacing);
 }
 @utility type-count {
   font-family: var(--font-sans);

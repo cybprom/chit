@@ -14,7 +14,7 @@ async function build(candidates: string[]): Promise<string> {
 const empty = await build([])
 const produces = async (candidate: string) => (await build([candidate])) !== empty
 
-const types = ['hero', 'entry', 'count', 'amount', 'amount-sm', 'title', 'figure', 'row', 'row-caps', 'body', 'list', 'button', 'button-sm', 'sentence', 'sentence-sm', 'meta', 'label', 'status']
+const types = ['hero', 'entry', 'field', 'count', 'amount', 'amount-sm', 'title', 'figure', 'row', 'row-caps', 'body', 'list', 'button', 'button-sm', 'sentence', 'sentence-sm', 'meta', 'label', 'status']
 
 describe('theme', () => {
   it.each([

@@ -68,8 +68,8 @@ test('the specimen prints a value for every token', async ({ page }) => {
   await page.goto('/specimen')
   const tokens = page.locator('[data-token]')
   await expect(tokens.first()).toBeVisible()
-  // 13 fills, 6 inks, 2 on-colours, 18 type, 13 spacing, 3 size, 5 motion, 5 focus.
-  await expect(tokens).toHaveCount(65)
+  // 13 fills, 6 inks, 2 on-colours, 19 type, 13 spacing, 3 size, 5 motion, 5 focus.
+  await expect(tokens).toHaveCount(66)
   for (const text of await tokens.allTextContents()) {
     expect(text.trim().split(' ').length, text).toBeGreaterThan(1)
   }
@@ -119,7 +119,7 @@ test('keyboard focus is a 2px --focus outline on every control (assertion 12)', 
   await expect(page.locator('[data-focus-specimen]')).toBeVisible()
   const controls = page.locator('button, input')
   const count = await controls.count()
-  expect(count).toBe(11)
+  expect(count).toBe(12)
   const seen: string[] = []
   for (let i = 0; i < count; i++) {
     await page.keyboard.press('Tab')
@@ -146,6 +146,11 @@ test('keyboard focus is a 2px --focus outline on every control (assertion 12)', 
       }
     })
     seen.push(ring.text)
+    // A text field shows focus as its line, not a ring (DESIGN §3); checked below.
+    if (ring.text === 'INPUT') {
+      expect(ring.style).toBe('none')
+      continue
+    }
     expect(ring.style, ring.text).toBe('solid')
     expect(ring.width, ring.text).toBe('2px')
     expect(ring.color, ring.text).not.toBe(ACTION)
@@ -153,7 +158,9 @@ test('keyboard focus is a 2px --focus outline on every control (assertion 12)', 
     expect(ring.offset, ring.text).toBe(ring.inset ? '-2px' : '2px')
     expect(ring.color, `${ring.text}: ring drawn on its own colour`).not.toBe(ring.behind)
   }
-  expect(seen).toEqual(['MO', 'BACK TO GROUP', 'PAY THEO 18.00', 'MO', 'IR', 'TB', 'THEO B.18.00', '1', '2', '3', 'INPUT'])
+  expect(seen).toEqual(['MO', 'BACK TO GROUP', 'TYPE A NAME', 'PAY THEO 18.00', 'MO', 'IR', 'TB', 'THEO B.18.00', '1', '2', '3', 'INPUT'])
+  const line = await page.locator('#specimen-name + span').evaluate((el) => [getComputedStyle(el).borderBottomWidth, getComputedStyle(el).borderBottomColor])
+  expect(line).toEqual(['2px', FOCUS])
 })
 
 test('pointer focus on a button draws no ring', async ({ page }) => {

@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
 import type { ActionSignal } from '../obligation.ts'
+import { PRESS } from './press.ts'
 import { signalFill } from './signal.ts'
 
 type CommandButtonProps = {
   signal?: ActionSignal | undefined
+  // Waiting for input: says what is missing and does nothing (DESIGN §10.9).
+  inactive?: boolean
   onClick?: () => void
   type?: 'button' | 'submit'
   form?: string
@@ -12,13 +15,15 @@ type CommandButtonProps = {
 
 // A command is yellow only when handed the screen's Signal, and then its words must be
 // the content region's (assertion 04). Unsignalled it is outlined (failure mode 1).
-export function CommandButton({ signal, onClick, type = 'button', form, children }: CommandButtonProps) {
+export function CommandButton({ signal, inactive = false, onClick, type = 'button', form, children }: CommandButtonProps) {
+  const look = inactive ? 'border border-line-strong text-ink-disabled' : signal ? signalFill(signal) : `border border-line-strong text-ink ${PRESS}`
   return (
     <button
       type={type}
       form={form}
-      onClick={onClick}
-      className={`focus-ring h-command min-w-0 px-4 type-button uppercase ${signal ? signalFill(signal) : 'border border-line-strong text-ink'}`}
+      aria-disabled={inactive || undefined}
+      onClick={inactive ? undefined : onClick}
+      className={`focus-ring h-command min-w-0 px-4 type-button uppercase ${look}`}
     >
       {children}
     </button>

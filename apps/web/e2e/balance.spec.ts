@@ -76,7 +76,7 @@ test.describe('balance screen, the rest of its assertions', () => {
 
   test('keyboard focus is a 2px --focus outline on every control, never --action (12)', async ({ page }) => {
     const seen: string[] = []
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       await page.keyboard.press('Tab')
       const ring = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement
@@ -90,7 +90,7 @@ test.describe('balance screen, the rest of its assertions', () => {
       expect(ring.color, ring.text).toBe(ring.onAction ? FOCUS_ON_ACTION : FOCUS)
       expect(ring.offset, ring.text).toBe(ring.onAction ? '-2px' : '2px')
     }
-    expect(seen).toEqual(['PAY THEO 18.00', 'ADD'])
+    expect(seen).toEqual(['ALL GROUPS', 'PAY THEO 18.00', 'ADD'])
   })
 
   test('radius 0 and no shadow anywhere (13)', async ({ page }) => {

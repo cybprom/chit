@@ -6,7 +6,7 @@ import { useLedger, useNow, useSync, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
 import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
 import { footerWords } from '../ui/footer-state.ts'
-import { Header, HeaderChips } from '../ui/Header.tsx'
+import { Header, HeaderBack, HeaderChips } from '../ui/Header.tsx'
 import { HeroBand } from '../ui/HeroBand.tsx'
 import { ListRow } from '../ui/ListRow.tsx'
 import { PersonRow } from '../ui/PersonRow.tsx'
@@ -30,7 +30,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
 
   return (
     <Screen
-      header={<Header label="GROUP" title={screen.title} aside={<HeaderChips chips={screen.chips} />} />}
+      header={<Header label={<HeaderBack href="/">ALL GROUPS</HeaderBack>} title={screen.title} aside={<HeaderChips chips={screen.chips} />} />}
       bottom={
         <>
           <SyncFooter words={footerWords(sync.status, sync.movedAt, now)} />
