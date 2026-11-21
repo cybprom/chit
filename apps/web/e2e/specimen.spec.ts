@@ -12,9 +12,12 @@ async function settleFonts(page: Page) {
   })
 }
 
-// Width of each digit run per type token; uniform figures give one width per token.
-async function digitWidths(page: Page) {
-  return page.evaluate((types) => {
+type Font = { familyName: string; isCustomFont: boolean }
+
+// Width of each digit run per type token, and the fonts the platform actually drew
+// each token's digits with (DevTools protocol), which a family name alone cannot tell.
+async function measureDigits(page: Page) {
+  const widths = await page.evaluate((types) => {
     const out: Record<string, number[]> = {}
     for (const t of types) {
       out[t] = [...'0123456789'].map((d) => {
@@ -27,16 +30,32 @@ async function digitWidths(page: Page) {
         span.remove()
         return width
       })
+      const probe = document.createElement('span')
+      probe.className = `type-${t}`
+      probe.dataset.digitProbe = t
+      probe.textContent = '0123456789'
+      document.body.append(probe)
     }
     return out
   }, TYPES)
+
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('DOM.enable')
+  await cdp.send('CSS.enable')
+  const { root } = await cdp.send('DOM.getDocument')
+  const fonts: Record<string, Font[]> = {}
+  for (const t of TYPES) {
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-digit-probe="${t}"]` })
+    fonts[t] = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts
+  }
+  return { widths, fonts }
 }
 
-function expectUniform(widths: Record<string, number[]>) {
-  for (const [t, list] of Object.entries(widths)) {
-    const spread = Math.max(...list) - Math.min(...list)
-    expect(spread, `type-${t}: ${list.join(', ')}`).toBeLessThan(0.01)
-  }
+function expectUniform({ widths, fonts }: Awaited<ReturnType<typeof measureDigits>>) {
+  const failures = Object.entries(widths)
+    .filter(([, list]) => Math.max(...list) - Math.min(...list) >= 0.01)
+    .map(([t, list]) => `type-${t} drawn in ${(fonts[t] ?? []).map((f) => f.familyName).join(' + ')}: ${list.join(', ')}`)
+  expect(failures).toEqual([])
 }
 
 test('outside /specimen nothing renders but --field', async ({ page }) => {
@@ -59,14 +78,24 @@ test('the specimen prints a value for every token', async ({ page }) => {
 test('digits are uniform in the real faces (assertion 09)', async ({ page }) => {
   await page.goto('/specimen')
   expect(await settleFonts(page)).toEqual(['Archivo loaded', 'Spline Sans Mono loaded'])
-  expectUniform(await digitWidths(page))
+  const measured = await measureDigits(page)
+  const local = Object.values(measured.fonts).flat().filter((f) => !f.isCustomFont)
+  expect(local, 'digits drawn in an installed font, not the shipped woff2').toEqual([])
+  expectUniform(measured)
 })
 
 test('digits stay uniform with webfonts blocked (DESIGN failure mode 2)', async ({ page }) => {
   await page.route('**/*.woff2', (route) => route.abort())
   await page.goto('/specimen')
   expect(await settleFonts(page)).toEqual(['Archivo error', 'Spline Sans Mono error'])
-  expectUniform(await digitWidths(page))
+  const measured = await measureDigits(page)
+  // A machine with Archivo or Spline Sans Mono installed draws them anyway; the fallback
+  // cannot be observed there, so say so rather than pass.
+  const installed = [...new Set(Object.values(measured.fonts).flat().map((f) => f.familyName))].filter((name) =>
+    /^(Archivo|Spline Sans Mono)/.test(name),
+  )
+  test.skip(installed.length > 0, `installed locally, fallback not observable: ${installed.join(', ')}`)
+  expectUniform(measured)
 })
 
 test('every element holding a digit is tabular-nums (assertion 09)', async ({ page }) => {
