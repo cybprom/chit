@@ -166,6 +166,7 @@ Tailwind v4 theme, verbatim:
   /* named sizes; in the spacing namespace because Tailwind sizes w-/h- from it */
   --spacing-status-square: 8px;
   --spacing-audit-bar:     4px;   /* height; --nontext fill */
+  --spacing-header-chip:  26px;   /* height; status, not a tap target */
 
   --radius-none: 0px;
 
@@ -271,6 +272,10 @@ SIZES
                 horizontal padding --spacing-4 (16)
   status square 8px   --spacing-status-square
   audit bar     4px high, --spacing-audit-bar, --nontext fill
+  header chip   26px high, --spacing-header-chip,
+                horizontal padding --spacing-2 (8),
+                type-status. Status, not a tap target,
+                so the 44px minimum does not apply
 
 MOTION
   --duration-flip   120ms  --ease-standard
@@ -766,6 +771,13 @@ For each: what is missing, and the principle that should guide the choice.
     - Chip: min height `--spacing-tap`, horizontal padding `--spacing-4`. Status square:
       `--spacing-status-square`, 8px. Audit bar: `--spacing-audit-bar`, 4px high,
       `--nontext` fill (§1, §3 SIZES).
+
+    **Decided 2026-11-21.** Header chips (the initials beside a group title) are status,
+    not tap targets, so assertion 20's 44px minimum does not apply to them: 26px tall
+    (`--spacing-header-chip`), horizontal padding `--spacing-2`, `type-status`. Chips a
+    person taps, such as the split picker on 01, keep the 44px minimum. Overflow: every
+    other member if there are three or fewer; otherwise the first three in member order
+    and `+N`; `YO` always last.
 22. **Text-field focus.** Browsers show focus rings on text inputs for pointer users too.
     Whether the first-run name field shows the ring on tap is not stated. Principle:
     assertion 12 says never removed; leave browser behaviour alone.

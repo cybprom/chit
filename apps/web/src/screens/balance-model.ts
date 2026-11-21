@@ -28,7 +28,7 @@ export type BalanceScreen = {
 }
 
 const RECENT = 3
-// Others shown as initials before the rest become a count (DESIGN §10.17; screen 17).
+// DESIGN §10.21: up to three others in member order, else three and +N; me last.
 const CHIPS = 3
 
 const counted = (view: View): CountedExpenseView[] => view.expenses.filter((e) => e.status === 'live' && e.uncounted === undefined)
@@ -78,9 +78,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
         : [{ id: e.id, description: e.words.description, payer: e.money.paidBy === me ? 'you' : nameOf(e.money.paidBy), amount: amount(e.money.amountMinor, digits) }],
     )
 
-  const others = view.members
-    .filter((m) => m.id !== me)
-    .sort((a, b) => compareText(a.name, b.name) || compareText(a.id, b.id))
+  const others = view.members.filter((m) => m.id !== me)
   const shown: Chip[] = others.slice(0, CHIPS).map((m) => ({ key: m.id, text: initials(m.name), me: false }))
   const chips: Chip[] = [...shown, ...(others.length > CHIPS ? [{ key: 'more', more: others.length - CHIPS }] : []), { key: me, text: 'YO', me: true }]
 

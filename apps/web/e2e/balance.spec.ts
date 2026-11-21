@@ -177,3 +177,25 @@ test('two profiles: an expense added offline on one arrives on the other after r
   await aleks.close()
   await theo.close()
 })
+
+test.describe('header chips: status, not tap targets (DESIGN §10.21)', () => {
+  const NAMES = ['Theo B.', 'Priya N.', 'Inés R.', 'Maya O.', 'Jonas K.', 'Nkem A.', 'Sam W.', 'Aline D.']
+
+  for (const [members, more] of [
+    [4, 0],
+    [5, 1],
+    [9, 5],
+  ] as const) {
+    test(`${members} members: ${more === 0 ? 'every other member' : `three and +${more}`}, YO last, 26px tall`, async ({ page }) => {
+      await seed(page, { name: 'Chips', you: 'Aleks R.', others: NAMES.slice(0, members - 1), spends: [] })
+      const order = await page.evaluate(async () => (await window.tally?.members())?.filter((m) => m.name !== 'Aleks R.').map((m) => m.name) ?? [])
+      const initials = order.map((name) => name.split(' ').map((w) => w[0]).join('').toUpperCase())
+      const expected = more === 0 ? [...initials, 'YO'] : [...initials.slice(0, 3), `${more}`, 'YO']
+      const chips = page.getByRole('list', { name: 'People' }).locator('li')
+      await expect(chips).toHaveText(expected)
+      if (more > 0) await expect(chips.nth(3).locator('svg')).toHaveCount(1)
+      for (const box of await chips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(box).toBe(26)
+      await expect(page.locator('h1')).toHaveText('Chips')
+    })
+  }
+})

@@ -20,6 +20,9 @@ describe('footerWords: the sync footer’s states (screen 15)', () => {
     expect(footerWords({ state: 'live', held: 0 }, 0, 2 * MIN + 5)).toBe('EVERYONE’S UP TO DATE · 2 MIN AGO')
     expect(footerWords({ state: 'live', held: 0 }, 0, 59 * MIN)).toBe('EVERYONE’S UP TO DATE · 59 MIN AGO')
     expect(footerWords({ state: 'live', held: 0 }, 0, 130 * MIN)).toBe('EVERYONE’S UP TO DATE · 2 HR AGO')
+    expect(footerWords({ state: 'live', held: 0 }, 0, 24 * 60 * MIN - 1)).toBe('EVERYONE’S UP TO DATE · 23 HR AGO')
+    expect(footerWords({ state: 'live', held: 0 }, 0, 24 * 60 * MIN)).toBe('EVERYONE’S UP TO DATE · 1 DAY AGO')
+    expect(footerWords({ state: 'live', held: 0 }, 0, 3 * 24 * 60 * MIN + 5)).toBe('EVERYONE’S UP TO DATE · 3 DAYS AGO')
   })
 
   it('never prints a clock time (assertion 15)', () => {

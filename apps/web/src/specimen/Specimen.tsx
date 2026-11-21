@@ -208,6 +208,10 @@ export default function Specimen() {
           <span className="h-audit-bar w-command bar-nontext" />
           <Name token="--spacing-audit-bar" value={token('--spacing-audit-bar')} />
         </div>
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-header-chip items-center border border-line-strong px-2 type-status text-ink-meta">MO</span>
+          <Name token="--spacing-header-chip" value={token('--spacing-header-chip')} />
+        </div>
       </Section>
 
       <Section title="MOTION">

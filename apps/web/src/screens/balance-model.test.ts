@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { initials } from '../format.ts'
 import { balanceObligation } from '../obligation.ts'
 import { testGroup } from '../testing/group.ts'
 import { balanceScreen } from './balance-model.ts'
@@ -98,16 +99,24 @@ describe('balanceScreen', () => {
     expect(s.command?.words).toBe('SETTLE 4 DEBTS 20.00')
   })
 
-  it('shows up to three other people’s initials, then a count, then me', async () => {
+  // DESIGN §10.21: member order is the View's, which is member id order.
+  const othersInOrder = (g: Awaited<ReturnType<typeof testGroup>>) =>
+    g.replica.getSnapshot().members.filter((m) => m.id !== g.me).map((m) => initials(m.name))
+  const texts = (g: Awaited<ReturnType<typeof testGroup>>) => screenOf(g).chips.map((c) => ('more' in c ? `+${c.more}` : c.text))
+
+  it('shows every other member when there are three or fewer, then me', async () => {
     const g = await lisbon()
     expect(screenOf(g).chips.map(({ key: _, ...chip }) => chip)).toEqual([
-      { text: 'IR', me: false },
-      { text: 'MO', me: false },
-      { text: 'TB', me: false },
+      ...othersInOrder(g).map((text) => ({ text, me: false })),
       { text: 'YO', me: true },
     ])
+  })
+
+  it('shows the first three in member order and a count above three, me always last', async () => {
+    const g = await lisbon()
     await g.member('Nkem A.')
-    await g.member('Sam W.')
-    expect(screenOf(g).chips.map((c) => ('more' in c ? `+${c.more}` : c.text))).toEqual(['IR', 'MO', 'NA', '+2', 'YO'])
+    expect(texts(g)).toEqual([...othersInOrder(g).slice(0, 3), '+1', 'YO'])
+    for (const name of ['Sam W.', 'Aline D.', 'Jonas K.', 'Priya N.']) await g.member(name)
+    expect(texts(g)).toEqual([...othersInOrder(g).slice(0, 3), '+5', 'YO'])
   })
 })

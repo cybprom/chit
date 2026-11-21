@@ -106,6 +106,7 @@
   /* named sizes; in the spacing namespace because Tailwind sizes w-/h- from it */
   --spacing-status-square: 8px;
   --spacing-audit-bar:     4px;   /* height; --nontext fill */
+  --spacing-header-chip:  26px;   /* height; status, not a tap target (DESIGN §10.21) */
 
   --radius-none: 0px;
 
