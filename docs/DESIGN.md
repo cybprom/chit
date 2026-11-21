@@ -809,3 +809,57 @@ For each: what is missing, and the principle that should guide the choice.
     looks in lists and on 05 is not drawn. Not decided. Principle, until ruled: §10.10,
     one mono sentence where its effect on the balance would have appeared, saying it is
     not counted and why; no signal colour unless someone can act on it.
+
+### Shell, group list, create group, first run
+
+**Decided 2026-11-21.** Screens 04, 19, 21 and 22 needed these. Later screens copy them.
+
+30. **Text field.** A field where a person types a name or a title is Archivo `entry`, in
+    `--ink`, on `--field`, with a 1px `--line` hairline beneath. Text that runs long
+    narrows on the width axis (§10.17) before it scrolls. The browser's focus behaviour is
+    left alone (§10.22); the ring is the §3 field ring. A field inside a row (Add someone
+    on 19) is that row's own type, not `entry`.
+31. **Header.**
+    - The wordmark (04, 21, 22) is the header title `TALLY` with no label.
+    - A person's own name on the right of a header, and on the right of the You row on 19,
+      is Archivo `list` in `--ink-quiet`. It is a name (§6), so not mono, and
+      `--ink-meta` is for mono metadata only.
+    - A header action such as `CLOSE` (19) is mono `meta` on the right, at least 44px tall.
+    - A group header always carries the chips (§10.21), including on screen 21, which draws
+      `9 PEOPLE` instead.
+32. **Which groups need me (04).** Yellow at group level answers "does this group need me":
+    - I owe someone in the group: the row is yellow. Meta `YOU OWE NKEM · 9 PEOPLE`, or
+      `YOU OWE 2 PEOPLE · 9 PEOPLE` when I owe more than one person. The figure is what I
+      owe in total there.
+    - The group holds a contested expense: the clay rail, name and meta in
+      `--attend-text`, the figure in `--ink`. Meta `ONE EXPENSE NEEDS A DECISION`, or
+      `N EXPENSES NEED A DECISION`.
+    - Both at once: clay only. One signal per row.
+    - A group with nothing added yet is not yellow on the list (it is on its own screen,
+      21). It sits under `TICKING ALONG`.
+33. **The `NEEDS YOU · N` label** counts every row under it, yellow and clay. It is
+    `--action` only while a yellow row or the summary row sits under it; otherwise
+    `--ink-meta`. It does not count toward the three-row cap.
+34. **The cap at group level.** At four or more groups where I owe, those rows revert to
+    `--ink` and one summary row above them carries the signal: `4 GROUPS NEED YOU`, no
+    figure, not tappable. The rows below it stay tappable.
+35. **Settled groups** drop to one line: the group name in Archivo `list`, `--ink-quiet`,
+    and `SETTLED` in mono `meta` on the right, as on screens 08 and 09. Never `CLOSED`.
+36. **A command that needs input first** (`START` on 22, `CREATE` on 19) is drawn without
+    the signal and does nothing until there is something to submit. It turns `--action`,
+    instantly, on the first character.
+37. **Tappable rows.** A group row is one link covering the whole row, with the row focus
+    ring (§3, offset -2px). No pressed state beyond §10.9.
+38. **Prose on a screen** is mono `sentence` in `--ink`. A closing note above the command
+    bar (22) is `sentence-sm` in `--ink-meta`.
+39. **Footer outside a group.** On the group list the footer speaks for every group:
+    anything held anywhere is state 02, up to date only when every group is live, and the
+    age is that of the group that moved most recently. Create group always shows state 01:
+    the group does not exist until it is created, so nothing can be waiting.
+40. **Settled group screen (21, right).** When nobody in the group owes anybody, the hero
+    stays at 0.00, the sentence "Everyone's square" replaces the person rows, and the
+    command is `ADD AN EXPENSE`, outlined.
+41. **Adding people on 19.** `Add someone` is a field in place with the plus mark beside
+    it. A name added before the group is created cannot be removed on this screen.
+42. **Currency on 19**, until the sheet pattern exists: `EVERYTHING IN` and a fixed
+    `€ EUR` with no caret. The picker comes with the sheet (§10.6).

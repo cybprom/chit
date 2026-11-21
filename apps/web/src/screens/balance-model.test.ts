@@ -120,3 +120,37 @@ describe('balanceScreen', () => {
     expect(texts(g)).toEqual([...othersInOrder(g).slice(0, 3), '+5', 'YO'])
   })
 })
+
+describe('balanceScreen: empty states (screen 21)', () => {
+  it('nothing added yet: adding the first one is the yellow command, alone', async () => {
+    const g = await testGroup(ME)
+    await g.member('Theo B.')
+    const s = screenOf(g)
+    expect(s.state).toBe('empty')
+    expect(s.command?.words).toBe('ADD THE FIRST ONE')
+    expect(s.add).toBeNull()
+    expect(s.rows).toEqual([])
+  })
+
+  it('everyone square: no signal, and the command is ADD AN EXPENSE, outlined (DESIGN §10.40)', async () => {
+    const g = await testGroup(ME)
+    await g.member('Theo B.')
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    const s = screenOf(g)
+    expect(s.state).toBe('square')
+    expect(s.command).toBeNull()
+    expect(s.add).toBe('ADD AN EXPENSE')
+    expect(s.hero.amount).toBe('0.00')
+  })
+
+  it('I am square but others are not: an ordinary screen, not "everyone’s square"', async () => {
+    const g = await testGroup(ME)
+    await g.member('Theo B.')
+    await g.member('Maya O.')
+    await g.spend('Theo B.', 1000, ['Theo B.', 'Maya O.'])
+    const s = screenOf(g)
+    expect(s.state).toBe('open')
+    expect(s.add).toBe('ADD')
+  })
+})

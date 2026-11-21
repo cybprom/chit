@@ -158,15 +158,15 @@ test('two profiles: an expense added offline on one arrives on the other after r
   await ready(t)
   expect(await t.evaluate(({ group, token }) => window.tally?.join(group, token), invite)).toBe('joined')
   await expect(t.locator('h1')).toHaveText('Lisbon, March')
-  await expect(t.locator('main section').first()).toContainText('0.00')
+  await expect(t.getByText('Nobody’s spent anything yet.')).toBeVisible()
 
   await network.cut()
   await expect(a.locator(footer)).toHaveText('SAVED ON THIS PHONE · NOTHING WAITING')
   await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
   await expect(a.locator(footer)).toHaveText('1 HELD OFFLINE · THEY’LL SEND THEMSELVES')
   await expect(a.locator('main section').first()).toContainText('18.00')
-  // Theo has not heard: still square.
-  await expect(t.locator('main section').first()).toContainText('0.00')
+  // Theo has not heard: still nothing added (screen 21).
+  await expect(t.getByText('Nobody’s spent anything yet.')).toBeVisible()
 
   network.restore()
   await expect(a.locator(footer)).toHaveText('EVERYONE’S UP TO DATE', { timeout: 45_000 })

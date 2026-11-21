@@ -6,13 +6,16 @@ import { useLedger, useNow, useSync, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
 import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
 import { footerWords } from '../ui/footer-state.ts'
-import { Header } from '../ui/Header.tsx'
+import { Header, HeaderChips } from '../ui/Header.tsx'
 import { HeroBand } from '../ui/HeroBand.tsx'
 import { ListRow } from '../ui/ListRow.tsx'
 import { PersonRow } from '../ui/PersonRow.tsx'
 import { Screen } from '../ui/Screen.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
 import { balanceScreen } from './balance-model.ts'
+
+const EMPTY = 'Nobody’s spent anything yet. Add what you paid for and Tally works out who owes what — you don’t have to tell it anything else.'
+const SQUARE = 'Everyone’s square — nothing owed in either direction. The group stays here in case someone buys the next round.'
 
 // Often enough that a minute boundary shows within a quarter of a minute.
 const AGE_TICK_MS = 15_000
@@ -27,19 +30,24 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
 
   return (
     <Screen
-      header={<Header label="GROUP" title={screen.title} chips={screen.chips} />}
+      header={<Header label="GROUP" title={screen.title} aside={<HeaderChips chips={screen.chips} />} />}
       bottom={
         <>
           <SyncFooter words={footerWords(sync.status, sync.movedAt, now)} />
           {/* Payments and adding an expense are not built yet: both commands do nothing. */}
           <CommandBar
             action={command && <CommandButton signal={command.signal}>{command.words}</CommandButton>}
-            rest={<CommandButton>ADD</CommandButton>}
+            rest={screen.add && <CommandButton>{screen.add}</CommandButton>}
           />
         </>
       }
     >
-      <HeroBand {...screen.hero} />
+      {screen.state === 'empty' ? (
+        <p className="px-6 pt-6 type-sentence text-ink">{EMPTY}</p>
+      ) : (
+        <HeroBand {...screen.hero} />
+      )}
+      {screen.state === 'square' && <p className="px-6 pt-6 pb-6 type-sentence text-ink">{SQUARE}</p>}
       <ul>
         {screen.summary && <PersonRow {...screen.summary} />}
         {screen.rows.map((row) => (

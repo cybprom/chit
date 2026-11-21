@@ -26,10 +26,31 @@ const device = (): Promise<ReplicaOptions> => {
 const transport = () => new WebSocketTransport()
 const urlOf = (group: GroupId) => `${SYNC_BASE}${group}`
 
+// What the shell needs before any group: the first-run name and the groups this device is
+// in. Undefined until storage is open (DESIGN §10.8).
+export type DeviceSnapshot = { readonly name: string | undefined; readonly groups: readonly Ledger[] }
+
+// The first-run answer lives on the device, beside its key, not in any group's ledger.
+const NAME_KEY = 'device:name'
+
+let snapshot: DeviceSnapshot | undefined
+let loading: Promise<void> | undefined
+const listeners = new Set<() => void>()
+
+const publish = (next: DeviceSnapshot) => {
+  snapshot = next
+  for (const listener of [...listeners]) listener()
+}
+
+// Every group this device holds an identity in, once its replica is open.
+const known = new Set<Ledger>()
+
 const started = (replica: Replica): Ledger => {
   const driver = new SyncDriver(replica, { transport: transport(), runtime, url: urlOf(replica.group) })
   const ledger = { replica, sync: new SyncStore(replica, driver, runtime) }
   driver.start()
+  known.add(ledger)
+  if (snapshot !== undefined) publish({ ...snapshot, groups: [...known] })
   return ledger
 }
 
@@ -56,4 +77,31 @@ export async function joinGroup(group: GroupId, token: string): Promise<JoinResu
   const ledger = started(result.replica)
   ledgers.set(group, Promise.resolve(ledger))
   return ledger
+}
+
+async function load(): Promise<void> {
+  const { storage } = await device()
+  const [name, ids] = await Promise.all([storage.getMeta(NAME_KEY), storage.groups()])
+  // A group with records but no identity here (a join still waiting) is not this device's.
+  await Promise.allSettled(ids.map(openLedger))
+  publish({ name, groups: [...known] })
+}
+
+export const deviceStore = {
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener)
+    // A storage that will not open leaves the shell on --field (DESIGN §10.8).
+    loading ??= load().catch(() => undefined)
+    return () => {
+      listeners.delete(listener)
+    }
+  },
+  getSnapshot: (): DeviceSnapshot | undefined => snapshot,
+}
+
+export async function setDeviceName(name: string): Promise<void> {
+  const { storage } = await device()
+  await storage.setMeta(NAME_KEY, name)
+  await loading
+  if (snapshot !== undefined) publish({ ...snapshot, name })
 }

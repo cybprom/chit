@@ -1,6 +1,7 @@
 // Console access to the ledger until the screens that write exist. Seeds data for the
 // balance screen and the two-profile demo. Present only in dev, or with VITE_DEV_HOOK=1.
 import type { GroupId, MemberId } from 'chit-ledger'
+import { groupPath, navigate, routeOf } from '../route.ts'
 import { createGroup, joinGroup, type Ledger, openLedger } from './device.ts'
 
 type SpendInput = {
@@ -11,7 +12,10 @@ type SpendInput = {
   readonly date?: string
 }
 
-const groupInPath = (): GroupId | undefined => /^\/g\/([^/]+)$/.exec(location.pathname)?.[1]
+const groupInPath = (): GroupId | undefined => {
+  const route = routeOf(location.pathname)
+  return route.screen === 'group' ? route.group : undefined
+}
 
 async function current(): Promise<Ledger> {
   const group = groupInPath()
@@ -27,10 +31,7 @@ function memberOf(ledger: Ledger, who: string): MemberId {
   return found.id
 }
 
-const go = (group: GroupId) => {
-  history.pushState(null, '', `/g/${group}`)
-  dispatchEvent(new PopStateEvent('popstate'))
-}
+const go = (group: GroupId) => navigate(groupPath(group))
 
 export const devHook = {
   async create(name: string, currency: string, you: string): Promise<GroupId> {

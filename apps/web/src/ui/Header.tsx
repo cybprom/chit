@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Plus } from './marks.tsx'
 
 export type HeaderChip = { readonly key: string } & ({ readonly text: string; readonly me: boolean } | { readonly more: number })
@@ -21,19 +22,40 @@ function Chip({ chip }: { chip: HeaderChip }) {
   )
 }
 
-export function Header({ label, title, chips }: { label: string; title: string; chips: readonly HeaderChip[] }) {
+export function HeaderChips({ chips }: { chips: readonly HeaderChip[] }) {
   return (
-    <header className="flex items-end justify-between gap-3 px-6 pt-6 pb-5">
+    <ul className="flex shrink-0 gap-1" aria-label="People">
+      {chips.map((chip) => (
+        <Chip key={chip.key} chip={chip} />
+      ))}
+    </ul>
+  )
+}
+
+// A person's own name: Archivo, ink-quiet (DESIGN §10.31).
+export function HeaderName({ name }: { name: string }) {
+  return <span className="min-w-0 truncate type-list text-ink-quiet">{name}</span>
+}
+
+// A header action such as CLOSE: mono meta, a full tap target (DESIGN §10.31).
+export function HeaderAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="focus-ring min-h-tap shrink-0 type-meta text-ink-meta uppercase">
+      {children}
+    </button>
+  )
+}
+
+// The wordmark is a title with no label (DESIGN §10.31).
+export function Header({ label, title, aside }: { label?: string; title?: string; aside?: ReactNode }) {
+  return (
+    <header className={`flex justify-between gap-3 px-6 pt-6 pb-5 ${title === undefined ? 'items-center' : 'items-end'}`}>
       <div className="flex min-w-0 flex-col">
-        <span className="type-label text-ink-meta">{label}</span>
+        {label !== undefined && <span className="type-label text-ink-meta">{label}</span>}
         {/* DESIGN §10.17: truncate a name with an ellipsis before anything wraps. */}
-        <h1 className="truncate type-title uppercase">{title}</h1>
+        {title !== undefined && <h1 className="truncate type-title uppercase">{title}</h1>}
       </div>
-      <ul className="flex shrink-0 gap-1" aria-label="People">
-        {chips.map((chip) => (
-          <Chip key={chip.key} chip={chip} />
-        ))}
-      </ul>
+      {aside}
     </header>
   )
 }

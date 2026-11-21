@@ -1,7 +1,7 @@
 // What screen 03 shows, as data. Signal colour comes only from the obligation passed in.
 import { compareText, type CountedExpenseView, type MemberId, type View } from 'chit-ledger'
 import { amount, currencyOf, initials } from '../format.ts'
-import { type BalanceObligation, byAmount, type Signal } from '../obligation.ts'
+import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup, type Signal } from '../obligation.ts'
 
 export type PersonRowModel = {
   readonly member: MemberId
@@ -15,7 +15,9 @@ export type SummaryRowModel = { readonly name: string; readonly meta: string; re
 export type RecentRowModel = { readonly id: string; readonly description: string; readonly payer: string; readonly amount: string }
 export type Chip = { readonly key: string } & ({ readonly text: string; readonly me: boolean } | { readonly more: number })
 export type Hero = { readonly label: string; readonly glyph: string; readonly amount: string }
-export type Command = { readonly words: string; readonly signal: Signal }
+export type Command = { readonly words: string; readonly signal: ActionSignal }
+// Nothing added yet (21, middle), or nobody owes anybody (21, right; DESIGN §10.40).
+export type BalanceState = 'empty' | 'square' | 'open'
 
 export type BalanceScreen = {
   readonly title: string
@@ -25,6 +27,9 @@ export type BalanceScreen = {
   readonly rows: readonly PersonRowModel[]
   readonly recent: readonly RecentRowModel[]
   readonly command: Command | null
+  readonly state: BalanceState
+  // The outlined command beside the next action; none when adding is the next action.
+  readonly add: string | null
 }
 
 const RECENT = 3
@@ -82,6 +87,8 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
   const shown: Chip[] = others.slice(0, CHIPS).map((m) => ({ key: m.id, text: initials(m.name), me: false }))
   const chips: Chip[] = [...shown, ...(others.length > CHIPS ? [{ key: 'more', more: others.length - CHIPS }] : []), { key: me, text: 'YO', me: true }]
 
+  const state: BalanceState = isEmptyGroup(view) ? 'empty' : view.balances.pairwise.length === 0 ? 'square' : 'open'
+
   return {
     title: view.group?.name ?? '',
     chips,
@@ -93,5 +100,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
     rows: [...owe, ...owed],
     recent,
     command: obligation === null ? null : { words: obligation.words, signal: obligation.signal },
+    state,
+    add: state === 'empty' ? null : state === 'square' ? 'ADD AN EXPENSE' : 'ADD',
   }
 }

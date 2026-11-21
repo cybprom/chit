@@ -22,3 +22,14 @@ export function footerWords(status: Pick<SyncStatus, 'state' | 'held'>, movedAt:
   if (status.state === 'live') return `EVERYONE’S UP TO DATE${ago(movedAt, now)}`
   return 'SAVED ON THIS PHONE · NOTHING WAITING'
 }
+
+type GroupSync = { readonly status: Pick<SyncStatus, 'state' | 'held'>; readonly movedAt: number | undefined }
+
+// The group list's footer (DESIGN §10.39): held anywhere is 02; up to date only when every
+// group is live, aged by the group that moved most recently.
+export function groupsFooterWords(groups: readonly GroupSync[], now: number): string {
+  const held = groups.reduce((sum, g) => sum + g.status.held, 0)
+  const live = groups.length > 0 && groups.every((g) => g.status.state === 'live')
+  const moved = groups.flatMap((g) => (g.movedAt === undefined ? [] : [g.movedAt]))
+  return footerWords({ state: live ? 'live' : 'offline', held }, moved.length === 0 ? undefined : Math.max(...moved), now)
+}

@@ -1,6 +1,6 @@
-import type { GroupId, View } from 'chit-ledger'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { type Ledger, openLedger } from './device.ts'
+import type { GroupId, MemberId, View } from 'chit-ledger'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type DeviceSnapshot, deviceStore, type Ledger, openLedger } from './device.ts'
 import type { SyncSnapshot } from './sync-store.ts'
 
 // Undefined until storage is open, or when this device is not in the group (DESIGN §10.8).
@@ -38,4 +38,36 @@ export function useNow(everyMs: number): number {
     return () => clearInterval(timer)
   }, [everyMs])
   return now
+}
+
+// Undefined until storage is open (DESIGN §10.8).
+export function useDevice(): DeviceSnapshot | undefined {
+  return useSyncExternalStore(deviceStore.subscribe, deviceStore.getSnapshot)
+}
+
+export type LiveGroup = { readonly group: GroupId; readonly view: View; readonly me: MemberId; readonly sync: SyncSnapshot }
+
+const sameItems = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
+
+// Every group's View and sync at once. The array is rebuilt only when one of them changes,
+// so useSyncExternalStore sees a stable snapshot (ADR-0015).
+export function useGroups(ledgers: readonly Ledger[]): readonly LiveGroup[] {
+  const cache = useRef<{ parts: readonly unknown[]; groups: readonly LiveGroup[] }>(undefined)
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const offs = ledgers.flatMap((l) => [l.replica.subscribe(listener), l.sync.subscribe(listener)])
+      return () => {
+        for (const off of offs) off()
+      }
+    },
+    [ledgers],
+  )
+  const snapshot = useCallback(() => {
+    const parts = ledgers.flatMap((l) => [l.replica.getSnapshot(), l.sync.getSnapshot()])
+    if (cache.current !== undefined && sameItems(cache.current.parts, parts)) return cache.current.groups
+    const groups = ledgers.map((l) => ({ group: l.replica.group, view: l.replica.getSnapshot(), me: l.replica.member, sync: l.sync.getSnapshot() }))
+    cache.current = { parts, groups }
+    return groups
+  }, [ledgers])
+  return useSyncExternalStore(subscribe, snapshot)
 }

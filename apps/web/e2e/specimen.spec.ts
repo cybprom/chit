@@ -58,8 +58,8 @@ function expectUniform({ widths, fonts }: Awaited<ReturnType<typeof measureDigit
   expect(failures).toEqual([])
 }
 
-test('outside /specimen nothing renders but --field', async ({ page }) => {
-  await page.goto('/')
+test('outside any route nothing renders but --field', async ({ page }) => {
+  await page.goto('/nowhere')
   await expect(page.locator('#root')).toBeEmpty()
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(15, 42, 40)')
 })
