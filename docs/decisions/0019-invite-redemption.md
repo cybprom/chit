@@ -1,6 +1,6 @@
 # 0019 — A signed `redeem` in place of `auth`; the server learns invites from records
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-21
 
 ## Context
@@ -74,9 +74,24 @@ it learned while the object hibernates.
   `Replica.join` turns them into results; the sync driver never redeems.
 - `bind` is private to the relay. Its callers are trust on first use and redemption.
 - `Replica.createInvite(memberId)` writes the record and returns the token.
-  `Replica.join(options, { group, token })` redeems over one socket, stores the
-  member as its identity, writes its own `device.bind`, and returns the Replica. No
-  answer within 15 seconds, or any other close, is `offline`.
+  `Replica.join(options, { group, token })` redeems over one socket. On `joined` it
+  stores the member as its identity, writes its own `device.bind`, and returns the
+  Replica. Otherwise it returns one of two kinds of result:
+
+  | What the socket did | Result |
+  |---|---|
+  | Closed with `not-known` | `waiting`, reason `not-known` |
+  | No answer within 15 seconds, or a close the sync driver would retry (`stalled`, `declined`, a dropped connection) | `waiting`, reason `offline` |
+  | Closed with `expired` | `refused`, reason `expired` |
+  | Closed with `unauthorized` | `refused`, reason `unauthorized` |
+  | Closed with `malformed`, or any other close the driver treats as final, or sent a frame other than `challenge` then `joined` | `refused`, reason `malformed` |
+
+  `waiting` means try again later, and is the only such result. It carries `since`:
+  when this device first tried the token, by its own clock, kept in storage meta. That
+  is display data for the limit ADR-0007 states ("still unknown long after the date in
+  its hint"); when to say "ask for a new link" is the UI's call, and the core sets no
+  deadline. `refused` is final. Both close lists are one definition shared with the
+  driver.
 
 B loses on a state with no other use. C loses on a second surface. E loses on two
 sources for one fact. G is a product call the join screen's wording (screen 20) has not

@@ -20,6 +20,9 @@ export type Phase = 'handshake' | 'catching-up' | 'live' | 'closed'
 // others are retried. Only the server says 'unauthorized' (ADR-0018).
 export type CloseReason = 'protocol' | 'malformed' | 'mismatch' | 'declined' | 'stalled' | 'unauthorized'
 
+// Closes a client does not retry: the same attempt cannot succeed.
+export const FINAL: readonly CloseReason[] = ['protocol', 'mismatch', 'unauthorized']
+
 // What storing a received chunk came to. 'declined': some record's past was missing.
 export type Received = 'ok' | 'declined' | 'mismatch' | 'malformed'
 

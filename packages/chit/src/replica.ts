@@ -1,6 +1,6 @@
 // The public API. A write is durable before anyone is told about it (ARCHITECTURE §6, I15).
 import type { GroupId, Runtime, Signer, StorageAdapter, TransportAdapter } from './adapters.ts'
-import { answerInvite, deviceIdOf, groupIdOf, isToken, parseChallenge, parseJoined, type RedeemRefusal, TOKEN_BYTES, tokenHashOf, toBase64Url } from './auth.ts'
+import { answerInvite, deviceIdOf, groupIdOf, isToken, parseChallenge, parseJoined, TOKEN_BYTES, tokenHashOf, toBase64Url } from './auth.ts'
 import { type ReplicaId, seqOf, type VersionVector } from './clock.ts'
 import {
   draftAdd,
@@ -18,7 +18,7 @@ import type { Metrics } from './metrics.ts'
 import { type Part, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 import { type Body, type FoldRecord, forFold, isName, isRecord, type MemberId, type Record, sameContent } from './record.ts'
 import { RecordSet } from './set.ts'
-import type { Received, Source } from './sync.ts'
+import { FINAL, type Received, type Source } from './sync.ts'
 
 export type SplitInput =
   | { readonly kind: 'equal'; readonly members: readonly MemberId[] }
@@ -45,10 +45,14 @@ export type ReplicaOptions = {
 
 export type JoinOptions = ReplicaOptions & { readonly transport: TransportAdapter; readonly url: string }
 
-// 'not-known': the server has not learned the invite yet; wait, as with no signal
-// (ADR-0007). 'offline': no answer, or a close that says nothing about the invite.
-export type JoinRefusal = RedeemRefusal | 'unauthorized' | 'offline'
-export type JoinResult = { readonly status: 'joined'; readonly replica: Replica } | { readonly status: JoinRefusal }
+// Waiting: try again later. 'not-known' means the server has not learned the invite
+// yet (ADR-0007); 'offline', no answer or a close the driver would retry. `since`: when
+// this device first tried the token. When to give up is the UI's call. Refused: final.
+export type JoinWaiting = { readonly status: 'waiting'; readonly reason: 'offline' | 'not-known'; readonly since: number }
+export type JoinRefused = { readonly status: 'refused'; readonly reason: 'expired' | 'unauthorized' | 'malformed' }
+export type JoinResult = { readonly status: 'joined'; readonly replica: Replica } | JoinWaiting | JoinRefused
+type JoinReason = JoinWaiting['reason'] | JoinRefused['reason']
+type Redeemed = { readonly member: MemberId } | { readonly reason: JoinReason }
 
 // The same wait as the sync driver's stall (ADR-0013); provisional until measured.
 export const JOIN_TIMEOUT_MS = 15_000
@@ -75,6 +79,9 @@ export const genesisKey = (group: GroupId): string => `genesis:${group}`
 
 // So "held offline" is right straight after a reload (ADR-0009).
 export const ackedKey = (group: GroupId): string => `acked:${group}`
+
+// When this device first tried an invite token, by its own clock; display only.
+export const joinKey = (token: string): string => `join:${tokenHashOf(token)}`
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
 
@@ -121,38 +128,45 @@ export interface SyncPort extends Source {
 
 const ports = new WeakMap<Replica, SyncPort>()
 
+// A close the driver would retry is 'offline'; any other final close is the server
+// breaking the protocol (ADR-0019).
+const closeResult = (reason: string): JoinReason => {
+  if (reason === 'not-known' || reason === 'expired' || reason === 'unauthorized' || reason === 'malformed') return reason
+  return FINAL.some((final) => final === reason) ? 'malformed' : 'offline'
+}
+
 // One socket: answer the challenge with the invite, read `joined`, close (ADR-0019).
-const redeem = ({ transport, runtime, url, signer }: JoinOptions, token: string): Promise<{ readonly member: MemberId } | { readonly status: JoinRefusal }> =>
+const redeem = ({ transport, runtime, url, signer }: JoinOptions, token: string): Promise<Redeemed> =>
   new Promise((resolve) => {
     let done = false
     let challenged = false
     let link: { send(text: string): void; close(): void } | undefined
-    const finish = (result: { readonly member: MemberId } | { readonly status: JoinRefusal }): void => {
+    const finish = (result: Redeemed): void => {
       if (done) return
       done = true
       runtime.clearTimer(timer)
       link?.close()
       resolve(result)
     }
-    const timer = runtime.setTimer(JOIN_TIMEOUT_MS, () => finish({ status: 'offline' }))
+    const timer = runtime.setTimer(JOIN_TIMEOUT_MS, () => finish({ reason: 'offline' }))
     link = transport.connect(url, {
       open: () => undefined,
       message: (text) => {
         if (challenged) {
           const joined = parseJoined(text)
-          return finish(joined === undefined ? { status: 'offline' } : { member: joined.member })
+          return finish(joined === undefined ? { reason: 'malformed' } : { member: joined.member })
         }
         challenged = true
         const challenge = parseChallenge(text)
-        if (challenge === undefined) return finish({ status: 'offline' })
+        if (challenge === undefined) return finish({ reason: 'malformed' })
         answerInvite(signer, challenge.nonce, token).then(
           (frame) => {
             if (!done) link?.send(frame)
           },
-          () => finish({ status: 'offline' }),
+          () => finish({ reason: 'offline' }),
         )
       },
-      close: (reason) => finish({ status: reason === 'not-known' || reason === 'expired' || reason === 'unauthorized' ? reason : 'offline' }),
+      close: (reason) => finish({ reason: closeResult(reason) }),
     })
     if (done) link.close()
   })
@@ -233,8 +247,14 @@ export class Replica {
   // writes its own device.bind (ADR-0007, ADR-0019).
   static async join(options: JoinOptions, invite: { readonly group: GroupId; readonly token: string }): Promise<JoinResult> {
     if (!isToken(invite.token)) throw new ReplicaError('invite')
+    const tried = await options.storage.getMeta(joinKey(invite.token))
+    const since = tried === undefined ? Math.floor(options.runtime.now()) : Number(tried)
+    if (tried === undefined) await options.storage.setMeta(joinKey(invite.token), String(since))
     const redeemed = await redeem(options, invite.token)
-    if ('status' in redeemed) return redeemed
+    if ('reason' in redeemed) {
+      const { reason } = redeemed
+      return reason === 'offline' || reason === 'not-known' ? { status: 'waiting', reason, since } : { status: 'refused', reason }
+    }
     await options.storage.setMeta(identityKey(invite.group), redeemed.member)
     const replica = await Replica.open(options, invite.group)
     const key = await options.signer.publicKey()

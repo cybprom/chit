@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { GroupId, StorageAdapter, TransportAdapter } from './adapters.ts'
 import { ExpenseError } from './fold/expenses.ts'
 import type { View } from './fold/index.ts'
@@ -7,7 +7,7 @@ import { ManualRuntime, MemorySigner, MemoryStorage } from './memory.ts'
 import type { Metrics } from './metrics.ts'
 import { MoneyError } from './money.ts'
 import { isRecord, type Record } from './record.ts'
-import { type ExpenseInput, genesisKey, identityKey, JOIN_TIMEOUT_MS, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
+import { type ExpenseInput, genesisKey, identityKey, JOIN_TIMEOUT_MS, type JoinResult, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
 import { RecordSet } from './set.ts'
 import { parseFrame } from './sync.ts'
 
@@ -618,7 +618,7 @@ const settle = async () => {
 }
 
 // A server that answers one socket as `answer` says. Records what it was sent.
-const server = (answer: (redeem: string, nonce: string) => { joined: string } | { close: string } | 'silent') => {
+const server = (answer: (redeem: string, nonce: string) => { joined: string } | { close: string } | { frame: string } | 'silent') => {
   const seen = { urls: [] as string[], sent: [] as string[], closed: 0 }
   const transport: TransportAdapter = {
     connect: (url, on) => {
@@ -633,7 +633,8 @@ const server = (answer: (redeem: string, nonce: string) => { joined: string } | 
           seen.sent.push(text)
           const reply = answer(text, nonce)
           if (reply === 'silent') return
-          if ('joined' in reply) {
+          if ('frame' in reply) on.message(reply.frame)
+          else if ('joined' in reply) {
             on.message(JSON.stringify({ t: 'joined', member: reply.joined }))
             on.message(JSON.stringify({ t: 'ready', vector: {} }))
           } else on.close(reply.close)
@@ -671,22 +672,52 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     expect((await Replica.open(o, GROUP)).member).toBe('m2')
   })
 
+  // Waiting: try again later, as with no signal. Refused: final (ADR-0019).
   it.each([
-    ['not-known', 'not-known'],
-    ['expired', 'expired'],
-    ['unauthorized', 'unauthorized'],
-    ['malformed', 'offline'],
-    ['', 'offline'],
-  ])('answers %j with %s, storing nothing', async (reason, status) => {
+    ['not-known', { status: 'waiting', reason: 'not-known', since: 0 }],
+    ['stalled', { status: 'waiting', reason: 'offline', since: 0 }],
+    ['declined', { status: 'waiting', reason: 'offline', since: 0 }],
+    ['', { status: 'waiting', reason: 'offline', since: 0 }],
+    ['expired', { status: 'refused', reason: 'expired' }],
+    ['unauthorized', { status: 'refused', reason: 'unauthorized' }],
+    ['malformed', { status: 'refused', reason: 'malformed' }],
+    ['protocol', { status: 'refused', reason: 'malformed' }],
+    ['mismatch', { status: 'refused', reason: 'malformed' }],
+  ])('answers a close with %j as %o, storing no identity or record', async (reason, expected) => {
     const { transport, seen } = server(() => ({ close: reason }))
     const o = joinOptions(transport)
-    expect(await Replica.join(o, { group: GROUP, token: TOKEN })).toEqual({ status })
+    expect(await Replica.join(o, { group: GROUP, token: TOKEN })).toEqual(expected)
     expect(await o.storage.getMeta(identityKey(GROUP))).toBeUndefined()
     expect(await stored(o.storage, GROUP)).toEqual([])
     expect(seen.closed).toBe(1)
   })
 
-  it('is offline when nothing answers in time, and closes the socket', async () => {
+  it('is refused as malformed when the server answers with something other than joined', async () => {
+    const { transport } = server(() => ({ frame: JSON.stringify({ t: 'ready', vector: {} }) }))
+    expect(await Replica.join(joinOptions(transport), { group: GROUP, token: TOKEN })).toEqual({ status: 'refused', reason: 'malformed' })
+  })
+
+  it('keeps when this device first tried the token, across later tries', async () => {
+    const runtime = new ManualRuntime(1)
+    const storage = new MemoryStorage()
+    const { transport } = server(() => ({ close: 'not-known' }))
+    runtime.advance(1_000.5)
+    expect(await Replica.join(joinOptions(transport, { runtime, storage }), { group: GROUP, token: TOKEN })).toEqual({ status: 'waiting', reason: 'not-known', since: 1_000 })
+    runtime.advance(5_000)
+    expect(await Replica.join(joinOptions(transport, { runtime, storage }), { group: GROUP, token: TOKEN })).toMatchObject({ since: 1_000 })
+    const other = toBase64Url(new Uint8Array(16).fill(6))
+    expect(await Replica.join(joinOptions(transport, { runtime, storage }), { group: GROUP, token: other })).toMatchObject({ since: 6_000 })
+  })
+
+  it('types offline and not-known as the only waiting results, and carries no deadline', () => {
+    type Waiting = Extract<JoinResult, { status: 'waiting' }>
+    expectTypeOf<Waiting['reason']>().toEqualTypeOf<'offline' | 'not-known'>()
+    expectTypeOf<keyof Waiting>().toEqualTypeOf<'status' | 'reason' | 'since'>()
+    expectTypeOf<Extract<JoinResult, { status: 'refused' }>['reason']>().toEqualTypeOf<'expired' | 'unauthorized' | 'malformed'>()
+    expectTypeOf<JoinResult['status']>().toEqualTypeOf<'joined' | 'waiting' | 'refused'>()
+  })
+
+  it('is waiting offline when nothing answers in time, and closes the socket', async () => {
     const runtime = new ManualRuntime(1)
     const { transport, seen } = server(() => 'silent')
     const pending = Replica.join(joinOptions(transport, { runtime }), { group: GROUP, token: TOKEN })
@@ -699,7 +730,7 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     await settle()
     expect(settled).toBe(false)
     runtime.advance(1)
-    expect(await pending).toEqual({ status: 'offline' })
+    expect(await pending).toEqual({ status: 'waiting', reason: 'offline', since: 0 })
     expect(seen.closed).toBe(1)
   })
 

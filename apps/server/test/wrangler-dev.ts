@@ -291,7 +291,7 @@ async function main(): Promise<void> {
     return { storage, result: await Replica.join({ storage, runtime, signer: await signer(), transport, url: BASE + group }, { group, token }) }
   }
   const unknown = await join(toBase64Url(getRandomValues(new Uint8Array(16))))
-  assert.deepEqual(unknown.result, { status: 'not-known' })
+  assert.deepEqual({ ...unknown.result, since: 0 }, { status: 'waiting', reason: 'not-known', since: 0 })
   step('a token the server has not learned answers not-known')
 
   const ben = await a.replica.addMember('Ben')

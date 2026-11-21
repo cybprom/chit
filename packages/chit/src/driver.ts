@@ -5,7 +5,7 @@ import { answerChallenge, parseChallenge } from './auth.ts'
 import { seqOf } from './clock.ts'
 import type { Metrics } from './metrics.ts'
 import { type Replica, type SyncPort, syncPort } from './replica.ts'
-import { type CloseReason, type Output, type Received, Session } from './sync.ts'
+import { type CloseReason, FINAL, type Output, type Received, Session } from './sync.ts'
 
 // Provisional until measured (ADR-0013).
 export const BACKOFF = { base: 500, cap: 30_000 } as const
@@ -67,8 +67,6 @@ export type SyncDriverOptions = {
 }
 
 type Connection = { link?: { send(text: string): void; close(): void }; session?: Session; opened: number; live: boolean; first: boolean }
-
-const FATAL: readonly CloseReason[] = ['protocol', 'mismatch', 'unauthorized']
 
 export class SyncDriver {
   readonly #port: SyncPort
@@ -160,7 +158,7 @@ export class SyncDriver {
       },
       // A server that refuses the protocol or finds a mismatch says so in the close reason.
       close: (reason) => {
-        if (current()) this.#drop(FATAL.find((fatal) => fatal === reason))
+        if (current()) this.#drop(FINAL.find((final) => final === reason))
       },
     })
     this.#changed()
@@ -240,7 +238,7 @@ export class SyncDriver {
   // Ends the connection. A fatal reason stops syncing; anything else retries after backoff.
   #drop(reason: CloseReason | undefined): void {
     this.#close()
-    if (reason !== undefined && FATAL.includes(reason)) {
+    if (reason !== undefined && FINAL.includes(reason)) {
       this.#stopped = reason
       this.#running = false
       this.#unsubscribe?.()
