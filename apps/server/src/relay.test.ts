@@ -1,7 +1,26 @@
-import { answerChallenge, deviceIdOf, type Frame, fromBase64Url, groupIdOf, type Output, PROTOCOL, parseChallenge, type Record, RecordSet, type Received, type Signer, Session, seqOf, toBase64Url } from 'chit-ledger'
+import {
+  answerChallenge,
+  answerInvite,
+  deviceIdOf,
+  type Frame,
+  fromBase64Url,
+  groupIdOf,
+  type Output,
+  PROTOCOL,
+  parseChallenge,
+  parseJoined,
+  type Record,
+  RecordSet,
+  type Received,
+  type Signer,
+  Session,
+  seqOf,
+  tokenHashOf,
+  toBase64Url,
+} from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
 import { nodeSql } from './node-sql.ts'
-import { ATTACHMENT_BUDGET, AUTH_TIMEOUT_MS, CLOSE_CODE, GroupRelay, trimVector } from './relay.ts'
+import { ATTACHMENT_BUDGET, AUTH_TIMEOUT_MS, CLOSE_CODE, GroupRelay, INVITE_TTL_MS, trimVector } from './relay.ts'
 import type { Socket, Sql } from './sql.ts'
 
 // A device: a real non-extractable P-256 key, as the web Signer holds one.
@@ -46,6 +65,8 @@ class Server {
   readonly sockets = new Set<FakeSocket>()
   readonly queue: (() => void)[] = []
   clock = 1_000_000
+  // A connected device that writes the invites later devices redeem.
+  inviter: Client | undefined
   relay: GroupRelay
 
   constructor(sql: Sql = nodeSql(), creator?: Creator) {
@@ -77,6 +98,7 @@ class Server {
   restart(): void {
     for (const socket of this.sockets) socket.closed ??= { code: 1006, reason: '' }
     this.sockets.clear()
+    this.inviter = undefined
     this.relay = this.#start()
   }
 
@@ -151,9 +173,32 @@ const authenticate = async (server: Server, socket: FakeSocket, as: Device, memb
   await server.relay.message(socket, await answerChallenge(as.signer, nonceOf(socket), member, genesis ?? undefined))
 }
 
-// A device running the core's client session over a fake socket. The group's creator
-// registers by trust on first use; later ones are bound directly, as only invite
-// redemption will do once it exists.
+// As Replica.createInvite makes one.
+const newToken = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(16)))
+
+const inviteFor = (member: string, token: string): Record['body'] => ({ type: 'invite.create', memberId: member, tokenHash: tokenHashOf(token) })
+
+const redeem = async (server: Server, socket: FakeSocket, as: Device, token: string): Promise<void> => {
+  await server.relay.message(socket, await answerInvite(as.signer, nonceOf(socket), token))
+}
+
+// The server's inviter writes an invite for `member` and syncs it; the token.
+const invite = (server: Server, member: string): string => {
+  if (server.inviter === undefined) throw new Error('no device connected to invite through')
+  const token = newToken()
+  server.inviter.write(inviteFor(member, token))
+  server.flush()
+  return token
+}
+
+// The creator registers by trust on first use, a bound device authenticates, and any
+// other redeems an invite written by the server's inviter.
+const admit = async (server: Server, socket: FakeSocket, as: Device, member: string): Promise<void> => {
+  if (server.devices().length === 0 || server.devices().some((d) => d.id === as.id)) return authenticate(server, socket, as, member)
+  return redeem(server, socket, as, invite(server, member))
+}
+
+// A device running the core's client session over a fake socket.
 class Client {
   readonly set = new RecordSet()
   readonly session: Session
@@ -175,14 +220,16 @@ class Client {
     const empty = server.devices().length === 0
     const as = options.as ?? (empty && server.creator !== undefined ? server.creator.device : await device())
     const member = options.member ?? 'm1'
-    if (!empty && !server.devices().some((d) => d.id === as.id)) server.relay.bind(as.id, as.key, member)
     const client = new Client(server, as, member, options.chunk ?? 3)
     const { socket } = client
     server.sockets.add(socket)
     server.relay.accept(socket, server.group)
-    socket.onSend = (text) => server.queue.push(() => client.#run(client.session.frame(text)))
+    socket.onSend = (text) => {
+      if (parseJoined(text) === undefined) server.queue.push(() => client.#run(client.session.frame(text)))
+    }
     socket.onClose = (reason) => server.queue.push(() => client.closes.push(reason))
-    await authenticate(server, socket, as, member)
+    await admit(server, socket, as, member)
+    server.inviter ??= client
     return client
   }
 
@@ -212,12 +259,11 @@ const raw = async (server: Server, vector: { [replica: string]: number } = {}, o
   const empty = server.devices().length === 0
   const as = options.as ?? (empty && server.creator !== undefined ? server.creator.device : await device())
   const member = options.member ?? 'm1'
-  if (!empty && !server.devices().some((d) => d.id === as.id)) server.relay.bind(as.id, as.key, member)
   const socket = open(server)
-  await authenticate(server, socket, as, member)
+  await admit(server, socket, as, member)
   const say = (frame: Frame | string) => server.relay.message(socket, typeof frame === 'string' ? frame : JSON.stringify(frame))
   await say({ t: 'hello', protocol: PROTOCOL, vector })
-  const frames = () => socket.frames().filter((f) => (f.t as string) !== 'challenge')
+  const frames = () => socket.frames().filter((f) => !['challenge', 'joined'].includes(f.t as string))
   return { socket, say, frames, device: as, member }
 }
 
@@ -236,7 +282,8 @@ describe('two devices through the relay', () => {
     for (let i = 0; i < 5; i++) b.write()
     server.flush()
     expect(a.set.vector()).toEqual(b.set.vector())
-    expect(a.set.vector()).toEqual({ [a.name]: 4, [b.name]: 5 })
+    // a also wrote the invite b redeemed.
+    expect(a.set.vector()).toEqual({ [a.name]: 5, [b.name]: 5 })
     expect(vectorOf(server)).toEqual(a.set.vector())
     expect(a.session.phase).toBe('live')
     expect(b.session.phase).toBe('live')
@@ -273,10 +320,10 @@ describe('storage', () => {
       server.flush()
     }
     server.restart()
-    const late = await Client.join(server)
+    const late = await Client.join(server, { as: creatorOf(server) })
     server.flush()
     expect(late.set.vector()).toEqual(a.set.vector())
-    expect(late.set.size).toBe(8)
+    expect(late.set.size).toBe(9)
   })
 
   it('sends a delta in (lamport, replica, seq) order, lamport derived at ingest and kept in the index', async () => {
@@ -295,7 +342,7 @@ describe('storage', () => {
     expected.merge(a.set)
     expect(server.rows().map((r) => r.lamport)).toEqual(server.rows().map((r) => expected.lamportOf(r)))
     server.restart()
-    const late = await Client.join(server, { chunk: 100 })
+    const late = await Client.join(server, { chunk: 100, as: creatorOf(server) })
     server.flush()
     expect(late.received).toEqual(expected.delta({}))
     const lamports = late.received.map((r) => expected.lamportOf(r.dot) ?? 0)
@@ -332,7 +379,7 @@ describe('a failed write', () => {
     fail = false
     expect(() => server.relay.message(a.socket, '{}')).toThrow(/storage failed/)
     server.restart()
-    const late = await Client.join(server)
+    const late = await Client.join(server, { as: creatorOf(server) })
     server.flush()
     expect(late.set.vector()).toEqual({ [a.name]: 1 })
   })
@@ -414,9 +461,10 @@ describe('ingest refuses (I17, ADR-0009)', () => {
   ])('closes with malformed on %s, storing nothing', async (_, text) => {
     const { server } = await held()
     const r = await raw(server)
+    const before = server.rows().length
     r.say(text)
     refused(r, 'malformed')
-    expect(server.rows()).toHaveLength(1)
+    expect(server.rows()).toHaveLength(before)
   })
 
   it('closes with malformed on a binary frame', async () => {
@@ -429,28 +477,31 @@ describe('ingest refuses (I17, ADR-0009)', () => {
   it('closes with declined on a seq gap, storing nothing', async () => {
     const { server } = await held()
     const r = await raw(server)
+    const before = server.rows().length
     r.say({ t: 'records', records: [{ dot: { replica: r.device.id, seq: 2 }, deps: { [r.device.id]: 1 }, author: r.member, wall: 0, body: { type: 't' } }] })
     refused(r, 'declined')
-    expect(server.rows()).toHaveLength(1)
+    expect(server.rows()).toHaveLength(before)
   })
 
   it('closes with declined on a record whose deps it does not hold, storing nothing', async () => {
     const { server } = await held()
     const r = await raw(server)
+    const before = server.rows().length
     r.say({ t: 'records', records: [{ dot: { replica: r.device.id, seq: 1 }, deps: { y: 1 }, author: r.member, wall: 0, body: { type: 't' } }] })
     refused(r, 'declined')
-    expect(server.rows()).toHaveLength(1)
+    expect(server.rows()).toHaveLength(before)
   })
 
   it('keeps the records of a chunk that came before the one it declined', async () => {
     const { server, a } = await held()
-    const r = await raw(server, { [a.name]: 1 })
+    const r = await raw(server)
     const z = r.device.id
-    const ok: Record = { dot: { replica: z, seq: 1 }, deps: { [a.name]: 1 }, author: r.member, wall: 0, body: { type: 't' } }
+    const ok: Record = { dot: { replica: z, seq: 1 }, deps: a.set.vector(), author: r.member, wall: 0, body: { type: 't' } }
     const gap: Record = { dot: { replica: z, seq: 3 }, deps: { [z]: 2 }, author: r.member, wall: 0, body: { type: 't' } }
     r.say({ t: 'records', records: [ok, gap] })
     refused(r, 'declined')
-    expect(server.rows().map((row) => `${row.replica}:${row.seq}`)).toEqual([`${a.name}:1`, `${z}:1`])
+    // a's record, then the invite r redeemed, then the record before the gap.
+    expect(server.rows().map((row) => `${row.replica}:${row.seq}`)).toEqual([`${a.name}:1`, `${a.name}:2`, `${z}:1`])
   })
 
   it('closes with mismatch on a held dot with different content, keeping its own', async () => {
@@ -462,7 +513,7 @@ describe('ingest refuses (I17, ADR-0009)', () => {
     r.say({ t: 'records', records: [{ ...mine, body: { type: 'forged' } }] })
     refused(r, 'mismatch')
     server.restart()
-    const late = await Client.join(server)
+    const late = await Client.join(server, { as: creatorOf(server) })
     server.flush()
     expect(late.set.records()).toEqual([mine])
   })
@@ -517,6 +568,7 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       ['records', JSON.stringify({ t: 'records', records: [] })],
       ['text that is not JSON', '{'],
       ['an auth with a field missing', JSON.stringify({ t: 'auth', publicKey: 'AAAA', member: 'm1' })],
+      ['a redeem with a field missing', JSON.stringify({ t: 'redeem', publicKey: 'AAAA', token: 'AAAA' })],
     ])('is closed with malformed for %s before auth, and sent nothing more', async (_, text) => {
       const { server } = await busy()
       const socket = open(server)
@@ -757,7 +809,9 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       const a = await Client.join(server, { member: 'm1' })
       const b = await Client.join(server, { member: 'm2' })
       const a2 = await device()
-      server.relay.bind(a2.id, a2.key, 'm1')
+      const socket = open(server)
+      await redeem(server, socket, a2, invite(server, 'm1'))
+      server.relay.closed(socket)
       a.write()
       b.write()
       server.flush()
@@ -805,7 +859,8 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       expect(x.server.rows()).toEqual(before)
       const late = await Client.join(x.server, { member: 'm2' })
       x.server.flush()
-      expect(late.set.size).toBe(before.length)
+      // Plus only the invite late redeemed.
+      expect(late.set.size).toBe(before.length + 1)
     })
 
     it("skips, rather than refuses, another member's record it already holds", async () => {
@@ -837,16 +892,179 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
     })
   })
 
-  describe('bind', () => {
-    it('refuses to move a bound device to another member', async () => {
+  describe('invite redemption (ADR-0007, ADR-0019)', () => {
+    const redeemed = (socket: FakeSocket) => expect(kinds(socket)).toEqual(['challenge', 'joined', 'ready'])
+
+    it("binds a device to the invite's member, says which, then starts its session", async () => {
       const { server, a } = await busy()
-      expect(() => server.relay.bind(a.device.id, a.device.key, 'someone-else')).toThrow(/bound/)
-      expect(() => server.relay.bind(a.device.id, a.device.key, a.member)).not.toThrow()
+      const token = newToken()
+      a.write(inviteFor('m2', token))
+      server.flush()
+      const b = await device()
+      const socket = open(server)
+      await redeem(server, socket, b, token)
+      redeemed(socket)
+      expect(socket.frames()[1]).toEqual({ t: 'joined', member: 'm2' })
+      expect(server.devices()).toContainEqual({ id: b.id, member: 'm2' })
     })
 
-    it('refuses a key whose device id is not the one given', async () => {
+    it('then admits that device by plain auth, and accepts its records as that member', async () => {
+      const { server } = await busy()
+      const b = await Client.join(server, { member: 'm2' })
+      const record = b.write()
+      server.flush()
+      expect(b.closes).toEqual([])
+      expect(server.inviter?.set.get(record.dot)).toEqual(record)
+      server.restart()
+      const again = open(server)
+      await authenticate(server, again, b.device, 'm2')
+      expect(kinds(again)).toEqual(['challenge', 'ready'])
+    })
+
+    it('answers not-known for a token it has not learned, binding nothing and sending nothing', async () => {
+      const { server } = await busy()
+      const socket = open(server)
+      await redeem(server, socket, await device(), newToken())
+      refused(socket, 'not-known')
+      expect(kinds(socket)).toEqual(['challenge'])
+      expect(server.devices()).toHaveLength(1)
+    })
+
+    it('answers not-known on a group nobody has registered', async () => {
+      const server = await Server.create()
+      const socket = open(server)
+      await redeem(server, socket, await device(), newToken())
+      refused(socket, 'not-known')
+      expect(server.devices()).toEqual([])
+    })
+
+    it('answers not-known for an invite written but not yet synced, and binds once it has', async () => {
       const { server, a } = await busy()
-      expect(() => server.relay.bind('f'.repeat(32), a.device.key, 'm1')).toThrow(/device id/)
+      const token = newToken()
+      a.write(inviteFor('m2', token))
+      const b = await device()
+      const early = open(server)
+      await redeem(server, early, b, token)
+      refused(early, 'not-known')
+      server.flush()
+      const later = open(server)
+      await redeem(server, later, b, token)
+      redeemed(later)
+    })
+
+    it('refuses with expired once the TTL has passed since it learned the invite', async () => {
+      const { server } = await busy()
+      const first = invite(server, 'm2')
+      const second = invite(server, 'm3')
+      server.clock += INVITE_TTL_MS - 1
+      const inTime = open(server)
+      await redeem(server, inTime, await device(), first)
+      redeemed(inTime)
+      server.clock += 1
+      const late = open(server)
+      const c = await device()
+      await redeem(server, late, c, second)
+      refused(late, 'expired')
+      expect(kinds(late)).toEqual(['challenge'])
+      expect(server.devices().map((d) => d.id)).not.toContain(c.id)
+    })
+
+    it("counts from when it learned the invite, not the record's wall clock, across a restart", async () => {
+      const { server } = await busy()
+      // The record says wall 0; the server learns it ten TTLs later.
+      server.clock = 10 * INVITE_TTL_MS
+      const first = invite(server, 'm2')
+      const second = invite(server, 'm3')
+      server.restart()
+      server.clock += INVITE_TTL_MS - 1
+      const inTime = open(server)
+      await redeem(server, inTime, await device(), first)
+      redeemed(inTime)
+      server.clock += 1
+      const late = open(server)
+      await redeem(server, late, await device(), second)
+      refused(late, 'expired')
+    })
+
+    it('keeps when it first learned a hash, if another record repeats it later', async () => {
+      const { server, a } = await busy()
+      const token = invite(server, 'm2')
+      server.clock += INVITE_TTL_MS
+      a.write(inviteFor('m2', token))
+      server.flush()
+      const socket = open(server)
+      await redeem(server, socket, await device(), token)
+      refused(socket, 'expired')
+    })
+
+    it('stores a malformed invite.create but learns nothing from it (I11)', async () => {
+      const { server, a } = await busy()
+      const token = newToken()
+      const hash = tokenHashOf(token)
+      for (const body of [
+        { type: 'invite.create', memberId: 'm2', tokenHash: hash.toUpperCase() },
+        { type: 'invite.create', memberId: 'm2', tokenHash: hash.slice(2) },
+        { type: 'invite.create', memberId: 'm 2', tokenHash: hash },
+        { type: 'invite.create', tokenHash: hash },
+      ])
+        a.write(body)
+      server.flush()
+      expect(server.rows()).toHaveLength(8)
+      const socket = open(server)
+      await redeem(server, socket, await device(), token)
+      refused(socket, 'not-known')
+    })
+
+    it('refuses a signature over another nonce or token, by another key, or made for auth', async () => {
+      const { server } = await busy()
+      const token = invite(server, 'm2')
+      const b = await device()
+      const mallory = await device()
+      const forgeries: ((socket: FakeSocket) => Promise<string>)[] = [
+        () => answerInvite(b.signer, toBase64Url(new Uint8Array(16).fill(9)), token),
+        async (s) => JSON.stringify({ ...JSON.parse(await answerInvite(b.signer, nonceOf(s), newToken())), token }),
+        async (s) => JSON.stringify({ ...JSON.parse(await answerInvite(mallory.signer, nonceOf(s), token)), publicKey: b.key }),
+        async (s) => {
+          const auth = JSON.parse(await answerChallenge(b.signer, nonceOf(s), token))
+          return JSON.stringify({ t: 'redeem', publicKey: auth.publicKey, token, signature: auth.signature })
+        },
+      ]
+      for (const forge of forgeries) {
+        const socket = open(server)
+        await server.relay.message(socket, await forge(socket))
+        refused(socket, 'unauthorized')
+        expect(kinds(socket)).toEqual(['challenge'])
+      }
+      expect(server.devices()).toHaveLength(1)
+    })
+
+    it('refuses a device bound to another member, and leaves its binding as it was', async () => {
+      const { server, a } = await busy()
+      const token = invite(server, 'm2')
+      const socket = open(server)
+      await redeem(server, socket, a.device, token)
+      refused(socket, 'unauthorized')
+      expect(server.devices()).toEqual([{ id: a.device.id, member: a.member }])
+    })
+
+    it("admits a device already bound to the invite's member", async () => {
+      const { server, a } = await busy()
+      const socket = open(server)
+      await redeem(server, socket, a.device, invite(server, a.member))
+      redeemed(socket)
+      expect(server.devices()).toHaveLength(1)
+    })
+
+    it('redeems across a sleep mid-challenge, and the binding survives a restart', async () => {
+      const { server } = await busy()
+      const token = invite(server, 'm2')
+      const b = await device()
+      const socket = open(server)
+      server.hibernate()
+      await redeem(server, socket, b, token)
+      redeemed(socket)
+      server.restart()
+      expect(server.devices()).toContainEqual({ id: b.id, member: 'm2' })
     })
   })
 })

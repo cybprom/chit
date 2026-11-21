@@ -2,7 +2,8 @@
 // SQLite. Ingest is the client's: shape, gap, deps held, one dot one record (I11, I17),
 // plus authorship (I13). A socket gets nothing but a challenge until its device signs
 // it (I12, ADR-0018). Hibernation keeps sockets and drops this object; each session is
-// rebuilt from what its socket's attachment says (ADR-0017).
+// rebuilt from what its socket's attachment says (ADR-0017). A second device binds by
+// redeeming an invite the server learned from a record (ADR-0019).
 import {
   type Auth,
   type CloseReason,
@@ -10,16 +11,21 @@ import {
   deviceIdOf,
   fromBase64Url,
   groupIdOf,
+  inviteOf,
   type Output,
   parseAuth,
+  parseRedeem,
   type Record,
   RecordSet,
   type Received,
+  type Redeem,
+  type RedeemRefusal,
   Session,
+  tokenHashOf,
   toBase64Url,
   type VersionVector,
 } from 'chit-ledger'
-import { verifyAuth } from './auth.ts'
+import { verifyAuth, verifyRedeem } from './auth.ts'
 import type { Socket, Sql } from './sql.ts'
 
 // Application close code; the reason is the session's CloseReason, which the client's
@@ -31,6 +37,9 @@ export const ATTACHMENT_BUDGET = 8192
 
 // How long a socket may stay unauthenticated (ARCHITECTURE §10).
 export const AUTH_TIMEOUT_MS = 10_000
+
+// By the server's clock, from when it first learned the invite (ADR-0007, ADR-0019).
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 // `group`: from the URL the socket opened, which is what routed it to this object.
 type Pending = { readonly nonce: string; readonly since: number; readonly group: string }
@@ -51,6 +60,8 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS records (id INTEGER PRIMARY KEY, replica TEXT NOT NULL, seq INTEGER NOT NULL, lamport INTEGER NOT NULL, json TEXT NOT NULL, UNIQUE (replica, seq))',
   // The server's authority on who a device is. device.bind records are not read (ADR-0018).
   'CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, member TEXT NOT NULL, key TEXT NOT NULL)',
+  // since: the server's clock when the record that carried the hash was first stored.
+  'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, member TEXT NOT NULL, since INTEGER NOT NULL)',
 ]
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
@@ -136,10 +147,13 @@ export class GroupRelay {
     }
     const pending = this.#pending.get(socket)
     if (pending === undefined) return
-    const auth = typeof data === 'string' ? parseAuth(data) : undefined
-    if (auth === undefined || this.#verifying.has(socket)) return this.#close(socket, 'malformed')
+    const text = typeof data === 'string' ? data : ''
+    const auth = parseAuth(text)
+    const redeem = auth === undefined ? parseRedeem(text) : undefined
+    if ((auth === undefined && redeem === undefined) || this.#verifying.has(socket)) return this.#close(socket, 'malformed')
     this.#verifying.add(socket)
-    return this.#authenticate(socket, pending, auth)
+    if (auth !== undefined) return this.#authenticate(socket, pending, auth)
+    if (redeem !== undefined) return this.#redeem(socket, pending, redeem)
   }
 
   closed(socket: Socket): void {
@@ -149,18 +163,6 @@ export class GroupRelay {
     this.#verifying.delete(socket)
   }
 
-  // Binds a device to a member. Trust on first use calls it; so will invite redemption.
-  bind(device: string, key: string, member: string): void {
-    const raw = fromBase64Url(key)
-    if (raw === undefined || deviceIdOf(raw) !== device) throw new Error(`bind: ${device} is not the device id of its key`)
-    const bound = this.#devices.get(device)
-    if (bound !== undefined) {
-      if (bound.member !== member) throw new Error(`bind: ${device} is bound to another member`)
-      return
-    }
-    this.#sql.exec('INSERT INTO devices (id, member, key) VALUES (?, ?, ?)', device, member, key)
-    this.#devices.set(device, { member, key })
-  }
 
   // Closes every socket still unauthenticated after the timeout. Returns how long until the
   // next one is due, if any is waiting.
@@ -186,10 +188,39 @@ export class GroupRelay {
     const bound = this.#devices.get(device)
     // Trust on first use: only a group nobody has written to, and only by the key its id
     // commits to (ADR-0018).
-    if (bound === undefined && this.#devices.size === 0 && this.#set.size === 0 && isGenesis(key, auth.genesis?.salt, group)) this.bind(device, auth.publicKey, auth.member)
+    if (bound === undefined && this.#devices.size === 0 && this.#set.size === 0 && isGenesis(key, auth.genesis?.salt, group)) this.#bind(device, auth.publicKey, auth.member)
     else if (bound?.member !== auth.member) return this.#close(socket, 'unauthorized')
+    this.#admit(socket, { device, member: auth.member })
+  }
+
+  // Unknown means wait; only expired is a failure (ADR-0007). A device already bound may
+  // redeem only for its own member.
+  async #redeem(socket: Socket, { nonce }: Pending, redeem: Redeem): Promise<void> {
+    const key = await verifyRedeem(redeem, nonce)
+    this.#verifying.delete(socket)
+    if (this.#gone.has(socket)) return
+    this.#check()
+    if (key === undefined) return this.#close(socket, 'unauthorized')
+    const [invite] = this.#sql.exec('SELECT member, since FROM invites WHERE hash = ?', tokenHashOf(redeem.token))
+    if (invite === undefined) return this.#close(socket, 'not-known')
+    if (this.#now() - Number(invite.since) >= INVITE_TTL_MS) return this.#close(socket, 'expired')
+    const member = String(invite.member)
+    const device = deviceIdOf(key)
+    const bound = this.#devices.get(device)
+    if (bound === undefined) this.#bind(device, redeem.publicKey, member)
+    else if (bound.member !== member) return this.#close(socket, 'unauthorized')
+    socket.send(JSON.stringify({ t: 'joined', member }))
+    this.#admit(socket, { device, member })
+  }
+
+  #bind(device: string, key: string, member: string): void {
+    this.#sql.exec('INSERT INTO devices (id, member, key) VALUES (?, ?, ?)', device, member, key)
+    this.#devices.set(device, { member, key })
+  }
+
+  #admit(socket: Socket, auth: Bound): void {
     this.#pending.delete(socket)
-    const entry: Entry = { session: new Session('server', this.#set, this.#options()), auth: { device, member: auth.member } }
+    const entry: Entry = { session: new Session('server', this.#set, this.#options()), auth }
     this.#all().set(socket, entry)
     this.#run(socket, entry, entry.session.open())
   }
@@ -271,6 +302,8 @@ export class GroupRelay {
           if (this.#set.ingest(record) !== 'added') throw new Error('records: preview and ingest disagree')
           const lamport = this.#set.lamportOf(record.dot) ?? 0
           this.#sql.exec('INSERT INTO records (replica, seq, lamport, json) VALUES (?, ?, ?, ?)', record.dot.replica, record.dot.seq, lamport, JSON.stringify(record))
+          const invite = inviteOf(record.body)
+          if (invite !== undefined) this.#sql.exec('INSERT OR IGNORE INTO invites (hash, member, since) VALUES (?, ?, ?)', invite.tokenHash, invite.member, this.#now())
         }
       })
     } catch (error) {
@@ -280,7 +313,7 @@ export class GroupRelay {
     return results.some((r) => r === 'gap' || r === 'missing-deps') ? 'declined' : 'ok'
   }
 
-  #close(socket: Socket, reason: CloseReason): void {
+  #close(socket: Socket, reason: CloseReason | RedeemRefusal): void {
     if (this.#gone.has(socket)) return
     this.closed(socket)
     socket.close(CLOSE_CODE, reason)

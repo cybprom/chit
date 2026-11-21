@@ -1,6 +1,22 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { answerChallenge, authMessage, deviceIdOf, fromBase64Url, groupIdOf, parseAuth, parseChallenge, sha256, toBase64Url } from './auth.ts'
+import {
+  answerChallenge,
+  answerInvite,
+  authMessage,
+  deviceIdOf,
+  fromBase64Url,
+  groupIdOf,
+  inviteOf,
+  parseAuth,
+  parseChallenge,
+  parseJoined,
+  parseRedeem,
+  redeemMessage,
+  sha256,
+  tokenHashOf,
+  toBase64Url,
+} from './auth.ts'
 import type { Signer } from './adapters.ts'
 
 const ascii = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0))
@@ -114,5 +130,75 @@ describe('frames', () => {
     expect(signed).toEqual([authMessage('AAAA', 'm1')])
     const salt = toBase64Url(new Uint8Array(16).fill(7))
     expect(parseAuth(await answerChallenge(signer, 'AAAA', 'm1', salt))).toEqual({ t: 'auth', publicKey: key, member: 'm1', signature, genesis: { salt } })
+  })
+})
+
+describe('invites (ADR-0019)', () => {
+  const key = toBase64Url(new Uint8Array(65).fill(4))
+  const signature = toBase64Url(new Uint8Array(64).fill(1))
+  const token = toBase64Url(new Uint8Array(16).fill(5))
+
+  it('hashes a token as the SHA-256 of its ASCII, in hex', () => {
+    expect(tokenHashOf(token)).toBe(hex(sha256(ascii(token))))
+    expect(tokenHashOf(token)).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('parses a redeem and a joined, exactly', () => {
+    const redeem = { t: 'redeem', publicKey: key, token, signature }
+    expect(parseRedeem(JSON.stringify(redeem))).toEqual(redeem)
+    expect(parseJoined(JSON.stringify({ t: 'joined', member: 'm2' }))).toEqual({ t: 'joined', member: 'm2' })
+  })
+
+  it.each([
+    ['not JSON', '{'],
+    ['an auth', JSON.stringify({ t: 'auth', publicKey: key, member: 'm1', signature })],
+    ['an extra field', JSON.stringify({ t: 'redeem', publicKey: key, token, signature, member: 'm1' })],
+    ['a field missing', JSON.stringify({ t: 'redeem', publicKey: key, token })],
+    ['a short token', JSON.stringify({ t: 'redeem', publicKey: key, token: toBase64Url(new Uint8Array(8)), signature })],
+    ['a token that is not base64url', JSON.stringify({ t: 'redeem', publicKey: key, token: 'a+b/a+b/a+b/a+b/a+b/aa', signature })],
+    ['a short key', JSON.stringify({ t: 'redeem', publicKey: toBase64Url(new Uint8Array(33)), token, signature })],
+  ])('refuses a redeem that is %s', (_, text) => {
+    expect(parseRedeem(text)).toBeUndefined()
+  })
+
+  it.each([
+    ['an extra field', JSON.stringify({ t: 'joined', member: 'm2', x: 1 })],
+    ['a member with a space', JSON.stringify({ t: 'joined', member: 'm 2' })],
+    ['another frame', JSON.stringify({ t: 'ready', vector: {} })],
+  ])('refuses a joined with %s', (_, text) => {
+    expect(parseJoined(text)).toBeUndefined()
+  })
+
+  it('signs the nonce and the token, separated from an auth signature', () => {
+    expect(redeemMessage('AAAA', token)).toEqual(ascii(`chit-redeem-1\nAAAA\n${token}`))
+    expect(redeemMessage('AAAA', 'm1')).not.toEqual(authMessage('AAAA', 'm1'))
+  })
+
+  it('answers a challenge with an invite: the signer key and its signature over the message', async () => {
+    const signed: Uint8Array[] = []
+    const signer: Signer = {
+      publicKey: async () => new Uint8Array(65).fill(4),
+      sign: async (bytes) => {
+        signed.push(bytes)
+        return new Uint8Array(64).fill(1)
+      },
+    }
+    expect(parseRedeem(await answerInvite(signer, 'AAAA', token))).toEqual({ t: 'redeem', publicKey: key, token, signature })
+    expect(signed).toEqual([redeemMessage('AAAA', token)])
+  })
+
+  it('reads an invite.create the server can learn, and nothing else', () => {
+    const tokenHash = tokenHashOf(token)
+    expect(inviteOf({ type: 'invite.create', memberId: 'm2', tokenHash })).toEqual({ member: 'm2', tokenHash })
+    expect(inviteOf({ type: 'invite.create', memberId: 'm2', tokenHash, hint: { group: 'Lisbon' } })).toEqual({ member: 'm2', tokenHash })
+    for (const body of [
+      { type: 'device.bind', memberId: 'm2', tokenHash },
+      { type: 'invite.create', memberId: 'm2', tokenHash: tokenHash.toUpperCase() },
+      { type: 'invite.create', memberId: 'm2', tokenHash: tokenHash.slice(1) },
+      { type: 'invite.create', memberId: 'm 2', tokenHash },
+      { type: 'invite.create', memberId: 7, tokenHash },
+      { type: 'invite.create', memberId: 'm2' },
+    ])
+      expect(inviteOf(body)).toBeUndefined()
   })
 })

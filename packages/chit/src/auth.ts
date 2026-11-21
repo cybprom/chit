@@ -2,7 +2,7 @@
 // the device id. Pure, so the server and every client derive the same id from a key.
 import type { Signer } from './adapters.ts'
 import type { ReplicaId } from './clock.ts'
-import { hasExactly, isObject } from './record.ts'
+import { type Body, hasExactly, isObject, type MemberId } from './record.ts'
 
 export type Challenge = { readonly t: 'challenge'; readonly nonce: string }
 // `genesis`: sent by the device that created the group, whose id commits to its key.
@@ -14,10 +14,17 @@ export type Auth = {
   readonly genesis?: { readonly salt: string }
 }
 
+// Answers the challenge in place of `auth`, from a device no group has bound yet (ADR-0019).
+export type Redeem = { readonly t: 'redeem'; readonly publicKey: string; readonly token: string; readonly signature: string }
+export type Joined = { readonly t: 'joined'; readonly member: MemberId }
+// Close reasons of a redeem only. 'not-known' means wait, not fail (ADR-0007).
+export type RedeemRefusal = 'not-known' | 'expired'
+
 // Uncompressed P-256 point; ECDSA signature as r ‖ s (IEEE P1363).
 export const PUBLIC_KEY_BYTES = 65
 export const SIGNATURE_BYTES = 64
 export const SALT_BYTES = 16
+export const TOKEN_BYTES = 16
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
@@ -86,7 +93,42 @@ export const parseAuth = (text: string): Auth | undefined => {
   return { t: 'auth', publicKey, member, signature, genesis: { salt: genesis.salt } }
 }
 
-export const authMessage = (nonce: string, member: string): Uint8Array => Uint8Array.from(`chit-auth-1\n${nonce}\n${member}`, (c) => c.charCodeAt(0))
+export const parseRedeem = (text: string): Redeem | undefined => {
+  const x = parse(text)
+  if (x === undefined || x.t !== 'redeem' || !hasExactly(x, ['t', 'publicKey', 'token', 'signature'])) return undefined
+  const { publicKey, token, signature } = x
+  if (!isBase64Url(publicKey, PUBLIC_KEY_BYTES) || !isToken(token) || !isBase64Url(signature, SIGNATURE_BYTES)) return undefined
+  return { t: 'redeem', publicKey, token, signature }
+}
+
+export const parseJoined = (text: string): Joined | undefined => {
+  const x = parse(text)
+  return x !== undefined && x.t === 'joined' && hasExactly(x, ['t', 'member']) && isMember(x.member) ? { t: 'joined', member: x.member } : undefined
+}
+
+export const isToken = (x: unknown): x is string => isBase64Url(x, TOKEN_BYTES)
+
+const ascii = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0))
+
+export const tokenHashOf = (token: string): string => hex(sha256(ascii(token)))
+
+// What the server learns from an `invite.create`. Anything else is the fold's (I11).
+export const inviteOf = (body: Body): { readonly member: MemberId; readonly tokenHash: string } | undefined => {
+  const { type, memberId, tokenHash } = body
+  if (type !== 'invite.create' || !isMember(memberId) || typeof tokenHash !== 'string' || !/^[0-9a-f]{64}$/.test(tokenHash)) return undefined
+  return { member: memberId, tokenHash }
+}
+
+export const redeemMessage = (nonce: string, token: string): Uint8Array => ascii(`chit-redeem-1\n${nonce}\n${token}`)
+
+export const answerInvite = async (signer: Signer, nonce: string, token: string): Promise<string> => {
+  const publicKey = await signer.publicKey()
+  const signature = await signer.sign(redeemMessage(nonce, token))
+  const frame: Redeem = { t: 'redeem', publicKey: toBase64Url(publicKey), token, signature: toBase64Url(signature) }
+  return JSON.stringify(frame)
+}
+
+export const authMessage = (nonce: string, member: string): Uint8Array => ascii(`chit-auth-1\n${nonce}\n${member}`)
 
 export const answerChallenge = async (signer: Signer, nonce: string, member: string, genesis?: string): Promise<string> => {
   const publicKey = await signer.publicKey()
@@ -95,7 +137,8 @@ export const answerChallenge = async (signer: Signer, nonce: string, member: str
   return JSON.stringify(frame)
 }
 
-const hex16 = (bytes: Uint8Array): string => [...bytes.subarray(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
+const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+const hex16 = (bytes: Uint8Array): string => hex(bytes.subarray(0, 16))
 
 export const deviceIdOf = (publicKey: Uint8Array): ReplicaId => hex16(sha256(publicKey))
 

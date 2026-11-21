@@ -21,19 +21,27 @@ export { forFold, isRecord, sameContent } from './record.ts'
 export type { IngestResult } from './set.ts'
 export { RecordSet } from './set.ts'
 export type { GroupId, Runtime, Signer, StorageAdapter, TransportAdapter } from './adapters.ts'
-export type { Auth, Challenge } from './auth.ts'
+export type { Auth, Challenge, Joined, Redeem, RedeemRefusal } from './auth.ts'
 export {
   answerChallenge,
+  answerInvite,
   authMessage,
   deviceIdOf,
   fromBase64Url,
   groupIdOf,
+  inviteOf,
+  isToken,
   PUBLIC_KEY_BYTES,
   parseAuth,
   parseChallenge,
+  parseJoined,
+  parseRedeem,
+  redeemMessage,
   SALT_BYTES,
   SIGNATURE_BYTES,
   sha256,
+  TOKEN_BYTES,
+  tokenHashOf,
   toBase64Url,
 } from './auth.ts'
 export type { Balance, Balances, Debt, Uncounted } from './fold/balances.ts'
@@ -42,8 +50,8 @@ export type { GroupView, MemberView } from './fold/members.ts'
 export type { Faults, HubStats } from './memory.ts'
 export { ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'
 export type { Direction, Metrics } from './metrics.ts'
-export type { ExpenseInput, ReplicaErrorReason, ReplicaOptions, SplitInput } from './replica.ts'
-export { Replica, ReplicaError } from './replica.ts'
+export type { ExpenseInput, JoinOptions, JoinRefusal, JoinResult, ReplicaErrorReason, ReplicaOptions, SplitInput } from './replica.ts'
+export { JOIN_TIMEOUT_MS, Replica, ReplicaError } from './replica.ts'
 export type { CloseReason, Frame, Output, Phase, Received, Role, Source } from './sync.ts'
 export { CHUNK, PROTOCOL, parseFrame, Session } from './sync.ts'
 export type { Backoff, SyncDriverOptions, SyncState, SyncStatus } from './driver.ts'

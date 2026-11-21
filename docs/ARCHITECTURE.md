@@ -303,6 +303,8 @@ client                                   server (GroupObject)
   │ ── auth { publicKey, member, sig } ───► │  verify; deviceId from key;
   │                                         │  bound, or creator's genesis
   │                                         │  on an empty group
+  │ ─ or redeem { publicKey, token, sig } ► │  invite known and unexpired:
+  │ ◄─ joined { member } ────────────────── │  bind (ADR-0019)
   │ ◄─ ready { vector: serverVector } ───── │
   │ ── hello { protocol: 1, vector } ─────► │  refused if the protocol is too old
   │ ◄─ records [...] (chunks, causal order) │  what client lacks
@@ -413,7 +415,9 @@ provide `crypto.getRandomValues` without a polyfill.
 - **Auth** is an in-band challenge-response on the socket (browsers cannot set WebSocket
   headers). Unauthenticated sockets receive nothing and are closed after 10 seconds. The
   `devices` table is the authority on bindings; on an empty group only the key the group
-  id commits to binds, by trust on first use (ADR-0018).
+  id commits to binds, by trust on first use (ADR-0018). Any other device binds by
+  redeeming an invite whose hash the server learned from an `invite.create` record;
+  tokens expire 7 days after the server learns them, by its own clock (ADR-0019).
 - **Reconnect storms**: clients use full-jitter exponential backoff; the server sends
   catch-up in bounded chunks and coalesces broadcasts (ADR-0013).
 - **Presence** is in memory only, with heartbeat and TTL reaping.

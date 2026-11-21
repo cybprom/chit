@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { GroupId, StorageAdapter } from './adapters.ts'
+import type { GroupId, StorageAdapter, TransportAdapter } from './adapters.ts'
 import { ExpenseError } from './fold/expenses.ts'
 import type { View } from './fold/index.ts'
-import { deviceIdOf, fromBase64Url, groupIdOf, toBase64Url } from './auth.ts'
+import { deviceIdOf, fromBase64Url, groupIdOf, parseRedeem, tokenHashOf, toBase64Url } from './auth.ts'
 import { ManualRuntime, MemorySigner, MemoryStorage } from './memory.ts'
 import type { Metrics } from './metrics.ts'
 import { MoneyError } from './money.ts'
 import { isRecord, type Record } from './record.ts'
-import { type ExpenseInput, genesisKey, identityKey, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
+import { type ExpenseInput, genesisKey, identityKey, JOIN_TIMEOUT_MS, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
 import { RecordSet } from './set.ts'
 import { parseFrame } from './sync.ts'
 
@@ -594,14 +594,131 @@ describe('receiving records through the sync port', () => {
   })
 })
 
+describe('inviting (ADR-0007, ADR-0019)', () => {
+  it('writes the token hash for the member and returns the token', async () => {
+    const { o, r, sam } = await setup()
+    const token = await r.createInvite(sam)
+    expect(fromBase64Url(token)).toHaveLength(16)
+    const last = (await stored(o.storage, r.group)).at(-1)
+    expect(last?.body).toEqual({ type: 'invite.create', memberId: sam, tokenHash: tokenHashOf(token) })
+    expect(last?.author).toBe(r.member)
+    expect(await r.createInvite(sam)).not.toBe(token)
+  })
+
+  it('refuses a member the group does not have, writing nothing', async () => {
+    const { o, r } = await setup()
+    const before = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.createInvite('nobody'))).toBe('unknown-member')
+    expect(await stored(o.storage, r.group)).toHaveLength(before)
+  })
+})
+
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+}
+
+// A server that answers one socket as `answer` says. Records what it was sent.
+const server = (answer: (redeem: string, nonce: string) => { joined: string } | { close: string } | 'silent') => {
+  const seen = { urls: [] as string[], sent: [] as string[], closed: 0 }
+  const transport: TransportAdapter = {
+    connect: (url, on) => {
+      seen.urls.push(url)
+      const nonce = toBase64Url(new Uint8Array(16).fill(1))
+      Promise.resolve().then(() => {
+        on.open()
+        on.message(JSON.stringify({ t: 'challenge', nonce }))
+      })
+      return {
+        send: (text) => {
+          seen.sent.push(text)
+          const reply = answer(text, nonce)
+          if (reply === 'silent') return
+          if ('joined' in reply) {
+            on.message(JSON.stringify({ t: 'joined', member: reply.joined }))
+            on.message(JSON.stringify({ t: 'ready', vector: {} }))
+          } else on.close(reply.close)
+        },
+        close: () => {
+          seen.closed += 1
+        },
+      }
+    },
+  }
+  return { transport, seen }
+}
+
+describe('joining (ADR-0007, ADR-0019)', () => {
+  const GROUP = 'a'.repeat(32)
+  const TOKEN = toBase64Url(new Uint8Array(16).fill(5))
+  const joinOptions = (transport: TransportAdapter, over: Partial<ReplicaOptions> = {}) => ({ ...options({ signer: new MemorySigner('nkem'), ...over }), transport, url: `wss://x/g/${GROUP}` })
+
+  it("redeems the token, takes the invite's member as its own, and writes its device.bind", async () => {
+    const { transport, seen } = server(() => ({ joined: 'm2' }))
+    const o = joinOptions(transport)
+    const result = await Replica.join(o, { group: GROUP, token: TOKEN })
+    if (result.status !== 'joined') throw new Error(result.status)
+    const key = MemorySigner.keyOf('nkem')
+    expect(seen.urls).toEqual([o.url])
+    expect(parseRedeem(seen.sent[0] ?? '')).toMatchObject({ t: 'redeem', publicKey: toBase64Url(key), token: TOKEN })
+    expect(seen.closed).toBe(1)
+    expect(result.replica.member).toBe('m2')
+    expect(result.replica.group).toBe(GROUP)
+    expect(await o.storage.getMeta(identityKey(GROUP))).toBe('m2')
+    const records = await stored(o.storage, GROUP)
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ dot: { replica: deviceIdOf(key), seq: 1 }, author: 'm2', body: { type: 'device.bind', memberId: 'm2', devicePublicKey: toBase64Url(key) } })
+    expect(syncPort(result.replica).genesis).toBeUndefined()
+    expect((await Replica.open(o, GROUP)).member).toBe('m2')
+  })
+
+  it.each([
+    ['not-known', 'not-known'],
+    ['expired', 'expired'],
+    ['unauthorized', 'unauthorized'],
+    ['malformed', 'offline'],
+    ['', 'offline'],
+  ])('answers %j with %s, storing nothing', async (reason, status) => {
+    const { transport, seen } = server(() => ({ close: reason }))
+    const o = joinOptions(transport)
+    expect(await Replica.join(o, { group: GROUP, token: TOKEN })).toEqual({ status })
+    expect(await o.storage.getMeta(identityKey(GROUP))).toBeUndefined()
+    expect(await stored(o.storage, GROUP)).toEqual([])
+    expect(seen.closed).toBe(1)
+  })
+
+  it('is offline when nothing answers in time, and closes the socket', async () => {
+    const runtime = new ManualRuntime(1)
+    const { transport, seen } = server(() => 'silent')
+    const pending = Replica.join(joinOptions(transport, { runtime }), { group: GROUP, token: TOKEN })
+    await settle()
+    runtime.advance(JOIN_TIMEOUT_MS - 1)
+    let settled = false
+    void pending.then(() => {
+      settled = true
+    })
+    await settle()
+    expect(settled).toBe(false)
+    runtime.advance(1)
+    expect(await pending).toEqual({ status: 'offline' })
+    expect(seen.closed).toBe(1)
+  })
+
+  it('refuses a token that is not one, without connecting', async () => {
+    const { transport, seen } = server(() => ({ joined: 'm2' }))
+    expect(await reasonOf(() => Replica.join(joinOptions(transport), { group: GROUP, token: 'short' }))).toBe('invite')
+    expect(seen.urls).toEqual([])
+  })
+})
+
 describe('the public surface', () => {
   it('offers exactly the intent methods, none taking or returning a version vector', async () => {
     const methods = Object.getOwnPropertyNames(Replica.prototype).filter((name) => name !== 'constructor').sort()
     expect(methods).toEqual(
-      ['addExpense', 'addMember', 'editExpense', 'getSnapshot', 'removeExpense', 'resolveExpense', 'restoreExpense', 'subscribe'].sort(),
+      ['addExpense', 'addMember', 'createInvite', 'editExpense', 'getSnapshot', 'removeExpense', 'resolveExpense', 'restoreExpense', 'subscribe'].sort(),
     )
     expect(Object.getOwnPropertyNames(Replica).filter((n) => typeof (Replica as unknown as { [k: string]: unknown })[n] === 'function').sort()).toEqual([
       'createGroup',
+      'join',
       'open',
     ])
     const { r, input } = await setup()

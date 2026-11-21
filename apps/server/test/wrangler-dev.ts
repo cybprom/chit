@@ -1,7 +1,7 @@
 // End to end under `wrangler dev`: a Node device running Replica + SyncDriver over the
 // WebSocket transport, against the real Worker and Durable Object with local SQLite, and
-// hand-driven sockets for everything a correct device would never send. One registered
-// device per group until a second can bind through an invite.
+// hand-driven sockets for everything a correct device would never send. A second device
+// joins by redeeming a real invite (ADR-0019).
 // Run: pnpm --filter chit-server test:dev
 import assert from 'node:assert/strict'
 import { type ChildProcess, spawn } from 'node:child_process'
@@ -23,6 +23,7 @@ import {
   type Signer,
   SyncDriver,
   type TransportAdapter,
+  toBase64Url,
 } from 'chit-ledger'
 import { WebSocketTransport } from 'chit-ledger-ws'
 // Where a creator keeps its group's salt; read here to play a device that copied it.
@@ -285,7 +286,32 @@ async function main(): Promise<void> {
   assert.deepEqual(after, received)
   step('nothing refused was stored')
 
-  for (const x of [a, bDevice, aInB, cDevice]) x.driver.stop()
+  const join = async (token: string) => {
+    const storage = new MemoryStorage()
+    return { storage, result: await Replica.join({ storage, runtime, signer: await signer(), transport, url: BASE + group }, { group, token }) }
+  }
+  const unknown = await join(toBase64Url(getRandomValues(new Uint8Array(16))))
+  assert.deepEqual(unknown.result, { status: 'not-known' })
+  step('a token the server has not learned answers not-known')
+
+  const ben = await a.replica.addMember('Ben')
+  const token = await a.replica.createInvite(ben)
+  await until('a to upload the invite', synced(a))
+  const { storage: dStorage, result } = await join(token)
+  if (result.status !== 'joined') throw new Error(`join: ${result.status}`)
+  assert.equal(result.replica.member, ben)
+  const d = connect('d', dStorage, result.replica)
+  await until('d to catch up', synced(d))
+  for (let i = 0; i < 5; i++) {
+    await a.replica.addExpense(expense(a, 5000 + i))
+    await d.replica.addExpense(expense(d, 6000 + i))
+  }
+  const total = async () => (await records(a)).length === (await records(d)).length
+  await until('a and d to converge', async () => synced(a)() && synced(d)() && (await total()))
+  assert.deepEqual(d.replica.getSnapshot(), a.replica.getSnapshot())
+  step(`a second device joins by redeeming an invite; both write and converge (${(await records(d)).length} records)`)
+
+  for (const x of [a, bDevice, aInB, cDevice, d]) x.driver.stop()
 }
 
 main()

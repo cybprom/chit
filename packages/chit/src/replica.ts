@@ -1,6 +1,6 @@
 // The public API. A write is durable before anyone is told about it (ARCHITECTURE §6, I15).
-import type { GroupId, Runtime, Signer, StorageAdapter } from './adapters.ts'
-import { deviceIdOf, groupIdOf, toBase64Url } from './auth.ts'
+import type { GroupId, Runtime, Signer, StorageAdapter, TransportAdapter } from './adapters.ts'
+import { answerInvite, deviceIdOf, groupIdOf, isToken, parseChallenge, parseJoined, type RedeemRefusal, TOKEN_BYTES, tokenHashOf, toBase64Url } from './auth.ts'
 import { type ReplicaId, seqOf, type VersionVector } from './clock.ts'
 import {
   draftAdd,
@@ -43,8 +43,19 @@ export type ReplicaOptions = {
   readonly metrics?: Metrics
 }
 
+export type JoinOptions = ReplicaOptions & { readonly transport: TransportAdapter; readonly url: string }
+
+// 'not-known': the server has not learned the invite yet; wait, as with no signal
+// (ADR-0007). 'offline': no answer, or a close that says nothing about the invite.
+export type JoinRefusal = RedeemRefusal | 'unauthorized' | 'offline'
+export type JoinResult = { readonly status: 'joined'; readonly replica: Replica } | { readonly status: JoinRefusal }
+
+// The same wait as the sync driver's stall (ADR-0013); provisional until measured.
+export const JOIN_TIMEOUT_MS = 15_000
+
 // 'malformed': a record this device built would be refused by its peers (I18).
-export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed'
+// 'invite': a token that is not one.
+export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed' | 'invite'
 
 export class ReplicaError extends Error {
   readonly reason: ReplicaErrorReason
@@ -109,6 +120,42 @@ export interface SyncPort extends Source {
 }
 
 const ports = new WeakMap<Replica, SyncPort>()
+
+// One socket: answer the challenge with the invite, read `joined`, close (ADR-0019).
+const redeem = ({ transport, runtime, url, signer }: JoinOptions, token: string): Promise<{ readonly member: MemberId } | { readonly status: JoinRefusal }> =>
+  new Promise((resolve) => {
+    let done = false
+    let challenged = false
+    let link: { send(text: string): void; close(): void } | undefined
+    const finish = (result: { readonly member: MemberId } | { readonly status: JoinRefusal }): void => {
+      if (done) return
+      done = true
+      runtime.clearTimer(timer)
+      link?.close()
+      resolve(result)
+    }
+    const timer = runtime.setTimer(JOIN_TIMEOUT_MS, () => finish({ status: 'offline' }))
+    link = transport.connect(url, {
+      open: () => undefined,
+      message: (text) => {
+        if (challenged) {
+          const joined = parseJoined(text)
+          return finish(joined === undefined ? { status: 'offline' } : { member: joined.member })
+        }
+        challenged = true
+        const challenge = parseChallenge(text)
+        if (challenge === undefined) return finish({ status: 'offline' })
+        answerInvite(signer, challenge.nonce, token).then(
+          (frame) => {
+            if (!done) link?.send(frame)
+          },
+          () => finish({ status: 'offline' }),
+        )
+      },
+      close: (reason) => finish({ status: reason === 'not-known' || reason === 'expired' || reason === 'unauthorized' ? reason : 'offline' }),
+    })
+    if (done) link.close()
+  })
 
 export const syncPort = (replica: Replica): SyncPort => {
   const port = ports.get(replica)
@@ -182,6 +229,19 @@ export class Replica {
     return replica
   }
 
+  // Needs signal, once. On 'joined' the device takes the invite's member as its own and
+  // writes its own device.bind (ADR-0007, ADR-0019).
+  static async join(options: JoinOptions, invite: { readonly group: GroupId; readonly token: string }): Promise<JoinResult> {
+    if (!isToken(invite.token)) throw new ReplicaError('invite')
+    const redeemed = await redeem(options, invite.token)
+    if ('status' in redeemed) return redeemed
+    await options.storage.setMeta(identityKey(invite.group), redeemed.member)
+    const replica = await Replica.open(options, invite.group)
+    const key = await options.signer.publicKey()
+    await replica.#commit(() => [{ type: 'device.bind', memberId: redeemed.member, devicePublicKey: toBase64Url(key) }])
+    return { status: 'joined', replica }
+  }
+
   static async open(options: ReplicaOptions, group: GroupId): Promise<Replica> {
     const member = await options.storage.getMeta(identityKey(group))
     if (member === undefined) throw new ReplicaError('no-identity')
@@ -215,6 +275,16 @@ export class Replica {
     const id = hex(this.#options.runtime.randomBytes(16))
     await this.#commit(() => [{ type: 'member.add', memberId: id, name }])
     return id
+  }
+
+  // The token goes in the link; only its hash is written (ADR-0019).
+  async createInvite(memberId: MemberId): Promise<string> {
+    const token = toBase64Url(this.#options.runtime.randomBytes(TOKEN_BYTES))
+    await this.#commit(() => {
+      if (!this.#view.members.some((m) => m.id === memberId)) throw new ReplicaError('unknown-member')
+      return [{ type: 'invite.create', memberId, tokenHash: tokenHashOf(token) }]
+    })
+    return token
   }
 
   async addExpense(input: ExpenseInput): Promise<ExpenseId> {

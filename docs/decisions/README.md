@@ -27,6 +27,7 @@ supersedes it and link both ways.
 | [0016](0016-expense-merge-rules.md) | Expense merge rules: a version carries only the groups it changes | Accepted, supersedes 0003 |
 | [0017](0017-server-state-and-hibernation.md) | The relay rebuilds its set from SQLite; a session survives hibernation as a saved lower bound | Accepted |
 | [0018](0018-auth-handshake.md) | A signed nonce before `ready`; only the creator's key binds an empty group | Accepted |
+| [0019](0019-invite-redemption.md) | A signed `redeem` in place of `auth`; the server learns invites from records | Proposed |
 
 ## Template
 
