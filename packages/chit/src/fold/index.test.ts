@@ -3,7 +3,7 @@ import { seqOf } from '../clock.ts'
 import { splitEqually } from '../money.ts'
 import type { Body, Record } from '../record.ts'
 import { RecordSet } from '../set.ts'
-import { draftAdd, draftRemove } from './expenses.ts'
+import { draftAdd, draftEdit, draftRemove } from './expenses.ts'
 import { fold, type View } from './index.ts'
 
 class Peer {
@@ -84,5 +84,41 @@ describe('an expense that counts for nothing says why', () => {
     const view = a.view()
     expect(find(view, 'e1')?.uncounted).toBeUndefined()
     expect(netOf(view, 'theo')).toBe(600)
+  })
+})
+
+describe('an expense carries where it was added in causal order, for lists only', () => {
+  it('is later for an expense written having seen another', () => {
+    const p = group()
+    p.write(expense('zz', 'maya', ['maya', 'sam']))
+    p.write(expense('aa', 'maya', ['maya', 'sam']))
+    const view = p.view()
+    expect(find(view, 'aa')?.added ?? 0).toBeGreaterThan(find(view, 'zz')?.added ?? Infinity)
+  })
+
+  it('does not move when the expense is changed or removed later', () => {
+    const p = group()
+    p.write(expense('e1', 'maya', ['maya', 'sam']))
+    const before = find(p.view(), 'e1')?.added
+    p.write(expense('e2', 'maya', ['maya', 'sam']))
+    p.write(draftEdit(p.set.records(), 'e1', { money: { amountMinor: 300, currency: 'EUR', paidBy: 'maya', split: splitEqually(300, ['maya', 'sam']) }, words: { description: 'e1', date: '2026-11-20' } }))
+    expect(find(p.view(), 'e1')?.added).toBe(before)
+    p.write(draftRemove(p.set.records(), 'e1'))
+    expect(find(p.view(), 'e1')?.added).toBe(before)
+  })
+
+  it('is the same on a peer that received the records in another order', () => {
+    const a = group()
+    const b = new Peer('r-b')
+    b.set.merge(a.set)
+    a.write(expense('e1', 'maya', ['maya', 'sam']))
+    b.write(expense('e2', 'sam', ['maya', 'sam']))
+    const ab = new RecordSet()
+    ab.merge(a.set)
+    ab.merge(b.set)
+    const ba = new RecordSet()
+    ba.merge(b.set)
+    ba.merge(a.set)
+    expect(fold(ab).expenses.map((e) => [e.id, e.added])).toEqual(fold(ba).expenses.map((e) => [e.id, e.added]))
   })
 })

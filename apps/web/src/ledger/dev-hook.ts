@@ -1,0 +1,73 @@
+// Console access to the ledger until the screens that write exist. Seeds data for the
+// balance screen and the two-profile demo. Present only in dev, or with VITE_DEV_HOOK=1.
+import type { GroupId, MemberId } from 'chit-ledger'
+import { createGroup, joinGroup, type Ledger, openLedger } from './device.ts'
+
+type SpendInput = {
+  readonly amountMinor: number
+  readonly paidBy: string
+  readonly among?: readonly string[]
+  readonly description?: string
+  readonly date?: string
+}
+
+const groupInPath = (): GroupId | undefined => /^\/g\/([^/]+)$/.exec(location.pathname)?.[1]
+
+async function current(): Promise<Ledger> {
+  const group = groupInPath()
+  if (group === undefined) throw new Error('tally: open /g/<group> first')
+  return openLedger(group)
+}
+
+// A member by id or by name, so the console reads like the screen.
+function memberOf(ledger: Ledger, who: string): MemberId {
+  const members = ledger.replica.getSnapshot().members
+  const found = members.find((m) => m.id === who) ?? members.find((m) => m.name === who)
+  if (found === undefined) throw new Error(`tally: no member ${who}`)
+  return found.id
+}
+
+const go = (group: GroupId) => {
+  history.pushState(null, '', `/g/${group}`)
+  dispatchEvent(new PopStateEvent('popstate'))
+}
+
+export const devHook = {
+  async create(name: string, currency: string, you: string): Promise<GroupId> {
+    const ledger = await createGroup({ name, currency, member: you })
+    go(ledger.replica.group)
+    return ledger.replica.group
+  },
+  async member(name: string): Promise<MemberId> {
+    return (await current()).replica.addMember(name)
+  },
+  async members(): Promise<readonly { id: MemberId; name: string }[]> {
+    return (await current()).replica.getSnapshot().members
+  },
+  async spend({ amountMinor, paidBy, among, description = 'Dinner', date = '2026-03-07' }: SpendInput): Promise<string> {
+    const ledger = await current()
+    const everyone = ledger.replica.getSnapshot().members.map((m) => m.id)
+    const members = among === undefined ? everyone : among.map((who) => memberOf(ledger, who))
+    return ledger.replica.addExpense({ amountMinor, paidBy: memberOf(ledger, paidBy), split: { kind: 'equal', members }, description, date })
+  },
+  async invite(who: string): Promise<{ group: GroupId; token: string }> {
+    const ledger = await current()
+    return { group: ledger.replica.group, token: await ledger.replica.createInvite(memberOf(ledger, who)) }
+  },
+  async join(group: GroupId, token: string): Promise<string> {
+    const result = await joinGroup(group, token)
+    if (typeof result === 'string') return result
+    go(group)
+    return 'joined'
+  },
+  async sync(): Promise<{ state: string; held: number }> {
+    const { status } = (await current()).sync.getSnapshot()
+    return { state: status.state, held: status.held }
+  },
+}
+
+declare global {
+  interface Window {
+    tally?: typeof devHook
+  }
+}

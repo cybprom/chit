@@ -51,6 +51,15 @@ importers:
 
   apps/web:
     dependencies:
+      chit-ledger:
+        specifier: workspace:*
+        version: link:../../packages/chit
+      chit-ledger-idb:
+        specifier: workspace:*
+        version: link:../../packages/chit-storage-idb
+      chit-ledger-ws:
+        specifier: workspace:*
+        version: link:../../packages/chit-transport-ws
       react:
         specifier: 19.3.1
         version: 19.3.1

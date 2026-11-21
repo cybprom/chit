@@ -13,6 +13,9 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "chit-ledger": "workspace:*",
+    "chit-ledger-idb": "workspace:*",
+    "chit-ledger-ws": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -46,7 +46,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter chit-web exec playwright install --with-deps chromium
-      - name: Specimen, focus and digit width with webfonts blocked
+      - name: Specimen, balance screen assertions, sync against wrangler dev, two-profile offline demo
         run: pnpm test:e2e
 
   hermes:
