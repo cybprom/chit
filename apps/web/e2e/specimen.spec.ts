@@ -49,8 +49,8 @@ test('the specimen prints a value for every token', async ({ page }) => {
   await page.goto('/specimen')
   const tokens = page.locator('[data-token]')
   await expect(tokens.first()).toBeVisible()
-  // 13 fills, 6 inks, 2 on-colours, 18 type, 11 spacing, 5 motion, 5 focus.
-  await expect(tokens).toHaveCount(60)
+  // 13 fills, 6 inks, 2 on-colours, 18 type, 13 spacing, 2 size, 5 motion, 5 focus.
+  await expect(tokens).toHaveCount(64)
   for (const text of await tokens.allTextContents()) {
     expect(text.trim().split(' ').length, text).toBeGreaterThan(1)
   }

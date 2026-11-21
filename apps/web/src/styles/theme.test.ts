@@ -38,6 +38,7 @@ describe('theme', () => {
     'rule-nontext', 'rail-nontext', 'dot-nontext', 'bar-nontext', 'rule-attend', 'rail-attend', 'dot-attend',
     'text-on-action', 'text-on-ink',
     'p-1', 'p-6', 'p-9', 'gap-tap', 'h-command', '-mt-1',
+    'p-0', 'inset-0', 'py-row', 'size-status-square', 'h-audit-bar', 'min-h-tap',
     'focus-ring', 'focus-ring-in', 'focus-on-action',
     'duration-(--duration-flip)', 'ease-standard', 'ease-exit',
     ...types.map((t) => `type-${t}`),
@@ -61,8 +62,13 @@ describe('theme', () => {
     },
   )
 
-  it('zero goes with the numeric scale', async () => {
-    expect(await produces('p-0')).toBe(false)
-    expect(await produces('inset-0')).toBe(false)
+  // Emptying --spacing-* removes zero with the multiplier; --spacing-0 brings it back as a token.
+  it.each([
+    ['p-0', '--spacing-0'],
+    ['py-row', '--spacing-row'],
+    ['size-status-square', '--spacing-status-square'],
+    ['h-audit-bar', '--spacing-audit-bar'],
+  ])('%s reads %s', async (candidate, token) => {
+    expect(await build([candidate])).toContain(`var(${token})`)
   })
 })

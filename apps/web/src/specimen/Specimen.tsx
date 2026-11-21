@@ -55,6 +55,7 @@ const types = [
 ] as const
 
 const spacing = [
+  ['--spacing-0', 'w-0'],
   ['--spacing-1', 'w-1'],
   ['--spacing-2', 'w-2'],
   ['--spacing-3', 'w-3'],
@@ -66,6 +67,7 @@ const spacing = [
   ['--spacing-9', 'w-9'],
   ['--spacing-tap', 'w-tap'],
   ['--spacing-command', 'w-command'],
+  ['--spacing-row', 'w-row'],
 ] as const
 
 const rules = [
@@ -185,6 +187,27 @@ export default function Specimen() {
             <div className={className} />
           </div>
         ))}
+        <div className="flex flex-col gap-2 bg-field-raised p-4">
+          <span className="type-meta text-ink-meta">LINE ON --FIELD-RAISED 1PX --LINE-STRONG</span>
+          <div className="border-t border-line-strong" />
+          <span className="type-meta text-ink-meta">--LINE ON --FIELD-RAISED, INVISIBLE BY DESIGN</span>
+          <div className="border-t border-line" />
+        </div>
+      </Section>
+
+      <Section title="SIZE">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex min-h-tap items-center border border-line-strong px-4 type-status">IR</span>
+          <span className="type-meta text-ink-meta">CHIP MIN-H --SPACING-TAP, PX --SPACING-4</span>
+        </div>
+        <div className="flex items-center gap-3 text-ink-meta">
+          <span className="size-status-square bg-current" />
+          <Name token="--spacing-status-square" value={token('--spacing-status-square')} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="h-audit-bar w-command bar-nontext" />
+          <Name token="--spacing-audit-bar" value={token('--spacing-audit-bar')} />
+        </div>
       </Section>
 
       <Section title="MOTION">
@@ -197,7 +220,7 @@ export default function Specimen() {
           type="button"
           aria-pressed={chip}
           onClick={() => setChip(!chip)}
-          className={`focus-ring h-tap w-command border border-line-strong type-status transition-colors duration-(--duration-flip) ease-standard ${chip ? 'bg-ink text-on-ink' : 'text-ink'}`}
+          className={`focus-ring min-h-tap border border-line-strong px-4 type-status transition-colors duration-(--duration-flip) ease-standard ${chip ? 'bg-ink text-on-ink' : 'text-ink'}`}
         >
           MO
         </button>
@@ -222,7 +245,7 @@ export default function Specimen() {
               <button
                 key={initials}
                 type="button"
-                className="focus-ring h-tap w-tap border border-line-strong type-status"
+                className="focus-ring min-h-tap border border-line-strong px-4 type-status"
               >
                 {initials}
               </button>

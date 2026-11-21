@@ -99,7 +99,8 @@ Verified against Tailwind 4.3.5 by compiling the theme (`apps/web/src/styles/the
 it: `p-10`, `m-0.5` and `h-96` produce nothing. The wildcard knows namespaces, though:
 `--font-*` leaves `--font-weight-*` alone and `--text-*` leaves `--text-shadow-*`
 alone. The side effect is that `p-0` and `inset-0` go too, because zero belonged to the
-multiplier. `p-px` stays because it is a static utility.
+multiplier. `p-px` stays because it is a static utility. Later the same day the owner added `--spacing-0: 0px` to
+DESIGN §1, which brings `p-0` and `inset-0` back as tokens.
 
 **More namespaces emptied.** `--inset-shadow-*`, `--drop-shadow-*` and `--text-shadow-*`
 each need their own reset; emptying `--shadow-*` does not reach them.

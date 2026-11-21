@@ -89,6 +89,7 @@
   --text-status--line-height: 1.5;
   --text-status--letter-spacing: 0.1em;
 
+  --spacing-0:   0px;
   --spacing-1:   4px;
   --spacing-2:   8px;
   --spacing-3:  12px;
@@ -100,6 +101,11 @@
   --spacing-9:  40px;
   --spacing-tap:     44px;
   --spacing-command: 56px;
+  --spacing-row:     14px;   /* row padding, vertical */
+
+  /* named sizes; in the spacing namespace because Tailwind sizes w-/h- from it */
+  --spacing-status-square: 8px;
+  --spacing-audit-bar:     4px;   /* height; --nontext fill */
 
   --radius-none: 0px;
 

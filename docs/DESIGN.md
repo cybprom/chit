@@ -149,6 +149,7 @@ Tailwind v4 theme, verbatim:
   --text-status--line-height: 1.5;
   --text-status--letter-spacing: 0.1em;
 
+  --spacing-0:   0px;
   --spacing-1:   4px;
   --spacing-2:   8px;
   --spacing-3:  12px;
@@ -160,6 +161,11 @@ Tailwind v4 theme, verbatim:
   --spacing-9:  40px;
   --spacing-tap:     44px;
   --spacing-command: 56px;
+  --spacing-row:     14px;   /* row padding, vertical */
+
+  /* named sizes; in the spacing namespace because Tailwind sizes w-/h- from it */
+  --spacing-status-square: 8px;
+  --spacing-audit-bar:     4px;   /* height; --nontext fill */
 
   --radius-none: 0px;
 
@@ -237,10 +243,11 @@ CONTRAST      >=16px must clear 4.5:1 on --field
 ## 3. Spacing · Surface · Motion · Focus
 
 ```
-SPACING  4  8  12  16  20  22  26  32  40
+SPACING  0  4  8  12  14  16  20  22  26  32  40
+  0     none (--spacing-0)
   22    screen gutter, left and right, no exceptions
   8/12  inside a row (name to meta)
-  14/16 row padding, vertical
+  14/16 row padding, vertical (14 is --spacing-row)
   20/22 between sections
   26    above the command bar
   44    minimum tap target
@@ -251,10 +258,19 @@ SURFACE
   shadow        none  everywhere, always
   hairline      1px   --line
   section rule  2px   --line
+  line on --field-raised  1px  --line-strong
+                (--line equals --field-raised there, so
+                --line would not show; intended)
   panel border  1px   --line-strong
   signal rail   3px   left edge, full bleed to screen edge
   barrier rule  1px   --ink, full width, centred label
   keypad grid   1px   gaps, --field-raised showing through
+
+SIZES
+  chip          min height --spacing-tap (44),
+                horizontal padding --spacing-4 (16)
+  status square 8px   --spacing-status-square
+  audit bar     4px high, --spacing-audit-bar, --nontext fill
 
 MOTION
   --duration-flip   120ms  --ease-standard
@@ -732,6 +748,19 @@ For each: what is missing, and the principle that should guide the choice.
     - `--duration-*` is not a Tailwind theme namespace (ADR-0012).
     - Chip dimensions, bar height in the audit view, and the 8px status square are
       visible in screenshots but have no tokens.
+
+    **Decided 2026-11-21.** These items are closed:
+    - `--on-action`, `--on-ink` are exposed as `text-on-action`, `text-on-ink` only;
+      `--focus-on-action` is used by the focus utilities (ADR-0012 amendment).
+    - `--line` equal to `--field-raised` is intended. A line on `--field-raised` uses
+      `--line-strong` (§3 SURFACE).
+    - Row padding: `--spacing-row: 14px` (§1, §3). `--spacing-0: 0px` is added too,
+      since emptying the spacing namespace removes zero (ADR-0012 amendment).
+    - `row` in caps is `type-row-caps`, 20px (ADR-0012).
+    - Durations are plain custom properties, used as `duration-(--duration-*)`.
+    - Chip: min height `--spacing-tap`, horizontal padding `--spacing-4`. Status square:
+      `--spacing-status-square`, 8px. Audit bar: `--spacing-audit-bar`, 4px high,
+      `--nontext` fill (§1, §3 SIZES).
 22. **Text-field focus.** Browsers show focus rings on text inputs for pointer users too.
     Whether the first-run name field shows the ring on tap is not stated. Principle:
     assertion 12 says never removed; leave browser behaviour alone.
