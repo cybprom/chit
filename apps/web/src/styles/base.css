@@ -6,6 +6,11 @@
     color: var(--color-ink);
   }
 
+  /* Set by main.tsx when a woff2 fails to load (DESIGN §8). */
+  :root[data-fonts="fallback"] {
+    font-kerning: none;
+  }
+
   /* iOS rounds and shades native controls regardless (ADR-0012). */
   button,
   input,

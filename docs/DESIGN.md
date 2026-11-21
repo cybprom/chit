@@ -605,6 +605,11 @@ Consequences a developer must honour:
   the real faces, not the fallbacks.
 - OFL 1.1 requires the licence text to ship with the fonts. Keep `OFL.txt` beside each
   woff2 in the repo.
+- **Decided 2026-11-21.** Arial, and Liberation Sans (which Linux substitutes for
+  Helvetica and Arial), kern `1` against `1`, so `11.00` sets narrower than `18.00` even
+  with `tabular-nums`. When either woff2 fails to load, the app turns kerning off
+  (`font-kerning: none` on the root). The real faces keep their kerning; Archivo's
+  tabular figures do not kern.
 - The mono stack in the `@theme` block omits `Consolas`; the stack printed here includes
   it. Use the longer one (it is a strict superset and the reasoning covers it).
 

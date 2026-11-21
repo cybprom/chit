@@ -78,6 +78,7 @@ test('the specimen prints a value for every token', async ({ page }) => {
 test('digits are uniform in the real faces (assertion 09)', async ({ page }) => {
   await page.goto('/specimen')
   expect(await settleFonts(page)).toEqual(['Archivo loaded', 'Spline Sans Mono loaded'])
+  await expect(page.locator('html')).not.toHaveAttribute('data-fonts')
   const measured = await measureDigits(page)
   const local = Object.values(measured.fonts).flat().filter((f) => !f.isCustomFont)
   expect(local, 'digits drawn in an installed font, not the shipped woff2').toEqual([])
@@ -88,6 +89,9 @@ test('digits stay uniform with webfonts blocked (DESIGN failure mode 2)', async 
   await page.route('**/*.woff2', (route) => route.abort())
   await page.goto('/specimen')
   expect(await settleFonts(page)).toEqual(['Archivo error', 'Spline Sans Mono error'])
+  // Arial and Liberation Sans kern 1 against 1; the fallback turns kerning off (DESIGN §8).
+  await expect(page.locator('html')).toHaveAttribute('data-fonts', 'fallback')
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontKerning)).toBe('none')
   const measured = await measureDigits(page)
   // A machine with Archivo or Spline Sans Mono installed draws them anyway; the fallback
   // cannot be observed there, so say so rather than pass.
