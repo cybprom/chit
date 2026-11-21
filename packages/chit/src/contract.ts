@@ -4,7 +4,7 @@
 import type { GroupId, StorageAdapter } from './adapters.ts'
 import type { VersionVector } from './clock.ts'
 import { SyncDriver } from './driver.ts'
-import { ManualRuntime, MemoryHub, MemoryStorage } from './memory.ts'
+import { ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'
 import { type Record, sameContent } from './record.ts'
 import { identityKey, Replica, syncPort } from './replica.ts'
 import { RecordSet } from './set.ts'
@@ -197,10 +197,10 @@ export function storageContract(harness: StorageHarness): ContractCase[] {
     const runtime = new ManualRuntime(7)
     const hub = new MemoryHub(runtime, { chunk: 2, faults: { duplicate: 0.3, delay: 40 } })
     const options = { transport: hub.transport(), runtime, url: 'memory://contract', chunk: 2 }
-    const a = await Replica.createGroup({ storage: s, runtime, replica: 'ra' }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+    const a = await Replica.createGroup({ storage: s, runtime, signer: new MemorySigner('ra') }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
     const other = new MemoryStorage()
     await other.setMeta(identityKey(a.group), a.member)
-    const b = await Replica.open({ storage: other, runtime, replica: 'rb' }, a.group)
+    const b = await Replica.open({ storage: other, runtime, signer: new MemorySigner('rb') }, a.group)
     const drivers = [new SyncDriver(a, options), new SyncDriver(b, options)]
     for (const d of drivers) d.start()
     const spend = (amountMinor: number) => ({ amountMinor, paidBy: a.member, split: { kind: 'equal' as const, members: [a.member] }, description: `x${amountMinor}`, date: '2026-11-20' })
@@ -221,7 +221,7 @@ export function storageContract(harness: StorageHarness): ContractCase[] {
     for (const d of drivers) d.stop()
     must(JSON.stringify(a.getSnapshot()) === JSON.stringify(b.getSnapshot()), 'the replicas did not converge')
     must(a.getSnapshot().expenses.length === 3, `expected 3 expenses, saw ${a.getSnapshot().expenses.length}`)
-    const reopened = await Replica.open({ storage: await harness.reopen(s), runtime, replica: 'ra' }, a.group)
+    const reopened = await Replica.open({ storage: await harness.reopen(s), runtime, signer: new MemorySigner('ra') }, a.group)
     must(JSON.stringify(reopened.getSnapshot()) === JSON.stringify(a.getSnapshot()), 'the reopened view differs')
     must(sameContent(syncPort(reopened).vector(), syncPort(a).vector()), 'the reopened vector differs')
     must(reopened.member === a.member, 'the reopened member differs')

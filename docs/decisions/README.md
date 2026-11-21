@@ -15,7 +15,7 @@ supersedes it and link both ways.
 | [0004](0004-settlement-causality.md) | Payments are fixed amounts; the barrier is a causal classification | Accepted |
 | [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted, amended 2026-11-16 |
 | [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted |
-| [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted |
+| [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted, amended 2026-11-21 |
 | [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted, amended 2026-11-20 |
 | [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended 2026-11-16 (twice) and 2026-11-20 |
 | [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted, amended 2026-11-16 |
@@ -26,7 +26,7 @@ supersedes it and link both ways.
 | [0015](0015-web-state.md) | The replica is the store; no query cache, no animation library | Accepted |
 | [0016](0016-expense-merge-rules.md) | Expense merge rules: a version carries only the groups it changes | Accepted, supersedes 0003 |
 | [0017](0017-server-state-and-hibernation.md) | The relay rebuilds its set from SQLite; a session survives hibernation as a saved lower bound | Accepted |
-| [0018](0018-auth-handshake.md) | A signed nonce before `ready`; the first device binds an empty group | Proposed |
+| [0018](0018-auth-handshake.md) | A signed nonce before `ready`; only the creator's key binds an empty group | Accepted |
 
 ## Template
 

@@ -5,11 +5,19 @@ import type { ReplicaId } from './clock.ts'
 import { hasExactly, isObject } from './record.ts'
 
 export type Challenge = { readonly t: 'challenge'; readonly nonce: string }
-export type Auth = { readonly t: 'auth'; readonly publicKey: string; readonly member: string; readonly signature: string }
+// `genesis`: sent by the device that created the group, whose id commits to its key.
+export type Auth = {
+  readonly t: 'auth'
+  readonly publicKey: string
+  readonly member: string
+  readonly signature: string
+  readonly genesis?: { readonly salt: string }
+}
 
 // Uncompressed P-256 point; ECDSA signature as r ‖ s (IEEE P1363).
 export const PUBLIC_KEY_BYTES = 65
 export const SIGNATURE_BYTES = 64
+export const SALT_BYTES = 16
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
@@ -68,23 +76,37 @@ export const parseChallenge = (text: string): Challenge | undefined => {
 
 export const parseAuth = (text: string): Auth | undefined => {
   const x = parse(text)
-  if (x === undefined || x.t !== 'auth' || !hasExactly(x, ['t', 'publicKey', 'member', 'signature'])) return undefined
-  const { publicKey, member, signature } = x
+  if (x === undefined || x.t !== 'auth') return undefined
+  const fields = ['t', 'publicKey', 'member', 'signature']
+  if (!hasExactly(x, 'genesis' in x ? [...fields, 'genesis'] : fields)) return undefined
+  const { publicKey, member, signature, genesis } = x
   if (!isBase64Url(publicKey, PUBLIC_KEY_BYTES) || !isMember(member) || !isBase64Url(signature, SIGNATURE_BYTES)) return undefined
-  return { t: 'auth', publicKey, member, signature }
+  if (genesis === undefined) return { t: 'auth', publicKey, member, signature }
+  if (!isObject(genesis) || !hasExactly(genesis, ['salt']) || !isBase64Url(genesis.salt, SALT_BYTES)) return undefined
+  return { t: 'auth', publicKey, member, signature, genesis: { salt: genesis.salt } }
 }
 
 export const authMessage = (nonce: string, member: string): Uint8Array => Uint8Array.from(`chit-auth-1\n${nonce}\n${member}`, (c) => c.charCodeAt(0))
 
-export const answerChallenge = async (signer: Signer, nonce: string, member: string): Promise<string> => {
+export const answerChallenge = async (signer: Signer, nonce: string, member: string, genesis?: string): Promise<string> => {
   const publicKey = await signer.publicKey()
   const signature = await signer.sign(authMessage(nonce, member))
-  const frame: Auth = { t: 'auth', publicKey: toBase64Url(publicKey), member, signature: toBase64Url(signature) }
+  const frame: Auth = { t: 'auth', publicKey: toBase64Url(publicKey), member, signature: toBase64Url(signature), ...(genesis === undefined ? {} : { genesis: { salt: genesis } }) }
   return JSON.stringify(frame)
 }
 
-export const deviceIdOf = (publicKey: Uint8Array): ReplicaId =>
-  [...sha256(publicKey).subarray(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
+const hex16 = (bytes: Uint8Array): string => [...bytes.subarray(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+export const deviceIdOf = (publicKey: Uint8Array): ReplicaId => hex16(sha256(publicKey))
+
+// A group's id commits to its creator's key, so only that key can claim it while it is
+// empty (ADR-0018 amendment).
+export const groupIdOf = (creatorPublicKey: Uint8Array, salt: Uint8Array): string => {
+  const joined = new Uint8Array(creatorPublicKey.length + salt.length)
+  joined.set(creatorPublicKey)
+  joined.set(salt, creatorPublicKey.length)
+  return hex16(sha256(joined))
+}
 
 // FIPS 180-4. Constants are the fractional parts of the roots of the first primes.
 const primes = (n: number): number[] => {

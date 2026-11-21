@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { answerChallenge, authMessage, deviceIdOf, fromBase64Url, parseAuth, parseChallenge, sha256, toBase64Url } from './auth.ts'
+import { answerChallenge, authMessage, deviceIdOf, fromBase64Url, groupIdOf, parseAuth, parseChallenge, sha256, toBase64Url } from './auth.ts'
 import type { Signer } from './adapters.ts'
 
 const ascii = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0))
@@ -32,6 +32,18 @@ describe('deviceIdOf', () => {
   })
 })
 
+describe('groupIdOf', () => {
+  it('is the first 16 bytes of the hash of the key then the salt, as hex', () => {
+    const key = new Uint8Array(65).fill(4)
+    const salt = new Uint8Array(16).fill(7)
+    const joined = new Uint8Array(81)
+    joined.set(key)
+    joined.set(salt, 65)
+    expect(groupIdOf(key, salt)).toBe(hex(sha256(joined)).slice(0, 32))
+    expect(groupIdOf(key, new Uint8Array(16).fill(8))).not.toBe(groupIdOf(key, salt))
+  })
+})
+
 describe('base64url', () => {
   it('round-trips any bytes, with no padding and no + or /', () => {
     fc.assert(
@@ -56,6 +68,8 @@ describe('frames', () => {
     expect(parseChallenge(JSON.stringify({ t: 'challenge', nonce: 'AAAA' }))).toEqual({ t: 'challenge', nonce: 'AAAA' })
     const auth = { t: 'auth', publicKey: key, member: 'm1', signature }
     expect(parseAuth(JSON.stringify(auth))).toEqual(auth)
+    const creating = { ...auth, genesis: { salt: toBase64Url(new Uint8Array(16).fill(7)) } }
+    expect(parseAuth(JSON.stringify(creating))).toEqual(creating)
   })
 
   it.each([
@@ -67,6 +81,9 @@ describe('frames', () => {
     ['a member with a newline', JSON.stringify({ t: 'auth', publicKey: key, member: 'm1\nm2', signature })],
     ['a member outside ASCII', JSON.stringify({ t: 'auth', publicKey: key, member: 'mé', signature })],
     ['an empty member', JSON.stringify({ t: 'auth', publicKey: key, member: '', signature })],
+    ['a genesis with a short salt', JSON.stringify({ t: 'auth', publicKey: key, member: 'm1', signature, genesis: { salt: toBase64Url(new Uint8Array(8)) } })],
+    ['a genesis with an extra field', JSON.stringify({ t: 'auth', publicKey: key, member: 'm1', signature, genesis: { salt: toBase64Url(new Uint8Array(16)), x: 1 } })],
+    ['a genesis that is not an object', JSON.stringify({ t: 'auth', publicKey: key, member: 'm1', signature, genesis: 'AAAA' })],
   ])('refuses an auth that is %s', (_, text) => {
     expect(parseAuth(text)).toBeUndefined()
   })
@@ -95,5 +112,7 @@ describe('frames', () => {
     const text = await answerChallenge(signer, 'AAAA', 'm1')
     expect(parseAuth(text)).toEqual({ t: 'auth', publicKey: key, member: 'm1', signature })
     expect(signed).toEqual([authMessage('AAAA', 'm1')])
+    const salt = toBase64Url(new Uint8Array(16).fill(7))
+    expect(parseAuth(await answerChallenge(signer, 'AAAA', 'm1', salt))).toEqual({ t: 'auth', publicKey: key, member: 'm1', signature, genesis: { salt } })
   })
 })

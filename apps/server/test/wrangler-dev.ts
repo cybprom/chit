@@ -25,6 +25,8 @@ import {
   type TransportAdapter,
 } from 'chit-ledger'
 import { WebSocketTransport } from 'chit-ledger-ws'
+// Where a creator keeps its group's salt; read here to play a device that copied it.
+import { genesisKey } from '../../../packages/chit/src/replica.ts'
 
 const PORT = Number(process.env.PORT ?? 8787 + Math.floor(Math.random() * 1000))
 const BASE = `ws://127.0.0.1:${PORT}/g/`
@@ -107,15 +109,15 @@ const transport: TransportAdapter = {
       },
     }),
 }
-const connect = (name: string, storage: MemoryStorage, replica: Replica, key: Signer, group = replica.group): Device => {
-  const driver = new SyncDriver(replica, { transport, runtime, signer: key, url: BASE + group, backoff: { base: 100, cap: 1000 } })
+const connect = (name: string, storage: MemoryStorage, replica: Replica, group = replica.group): Device => {
+  const driver = new SyncDriver(replica, { transport, runtime, url: BASE + group, backoff: { base: 100, cap: 1000 } })
   driver.start()
   return { name, storage, replica, driver }
 }
 
 const create = async (name: string, key: Signer & { id: string }): Promise<{ storage: MemoryStorage; replica: Replica }> => {
   const storage = new MemoryStorage()
-  const replica = await Replica.createGroup({ storage, runtime, replica: key.id }, { name, currency: 'EUR', member: 'Maya' })
+  const replica = await Replica.createGroup({ storage, runtime, signer: key }, { name, currency: 'EUR', member: 'Maya' })
   return { storage, replica }
 }
 
@@ -139,7 +141,7 @@ type Script = (send: (frame: unknown) => void, frames: { t: string; [k: string]:
 
 // A socket driven by hand. With `as`, it answers the challenge as that device and member
 // before the script sees anything. Resolves with every frame it got and how it closed.
-function raw(group: string, script: Script, options: { ms?: number; as?: { key: Signer; member: string } } = {}) {
+function raw(group: string, script: Script, options: { ms?: number; as?: { key: Signer; member: string; genesis?: string | undefined } } = {}) {
   return new Promise<{ frames: { t: string; [k: string]: unknown }[]; close?: { code: number; reason: string } }>((resolve) => {
     const frames: { t: string; [k: string]: unknown }[] = []
     const ws = new WebSocket(BASE + group)
@@ -152,7 +154,7 @@ function raw(group: string, script: Script, options: { ms?: number; as?: { key: 
       const text = String(e.data)
       frames.push(JSON.parse(text))
       const challenge = frames.length === 1 ? parseChallenge(text) : undefined
-      if (challenge !== undefined && options.as !== undefined) answerChallenge(options.as.key, challenge.nonce, options.as.member).then(send)
+      if (challenge !== undefined && options.as !== undefined) answerChallenge(options.as.key, challenge.nonce, options.as.member, options.as.genesis).then(send)
       else script(send, frames)
     }
     ws.onclose = (e) => {
@@ -174,7 +176,7 @@ async function main(): Promise<void> {
   const group = aReplica.group
   const writer: Device = { name: 'a', storage: aStorage, replica: aReplica, driver: new SyncDriver(aReplica, { transport, runtime, url: '' }) }
   for (let i = 0; i < 300; i++) await aReplica.addExpense(expense(writer, 100 + i))
-  const a = connect('a', aStorage, aReplica, aKey)
+  const a = connect('a', aStorage, aReplica)
   await until('a to register the group and upload past one chunk', synced(a))
   step(`the first device registers a new group by trust on first use and uploads (${(await records(a)).length} records)`)
 
@@ -203,11 +205,22 @@ async function main(): Promise<void> {
   assert.deepEqual(wrongMember.close, { code: 4000, reason: 'unauthorized' })
   step('an unbound device, and a bound device claiming another member, are refused before any record')
 
+  // A group made offline that has never synced; another key holds its id and salt.
+  const cKey = await signer()
+  const c = await create('Faro', cKey)
+  const salt = await c.storage.getMeta(genesisKey(c.replica.group))
+  const squat = await raw(c.replica.group, () => undefined, { as: { key: stranger, member: c.replica.member, genesis: salt } })
+  assert.deepEqual(kinds(squat.frames), ['challenge'])
+  assert.deepEqual(squat.close, { code: 4000, reason: 'unauthorized' })
+  const cDevice = connect('c', c.storage, c.replica)
+  await until('the creator to register its group after the attempt', synced(cDevice))
+  step("another key with an empty group's id and salt is refused; the creator then registers it")
+
   const bKey = await signer()
   const b = await create('Porto', bKey)
-  const bDevice = connect('b', b.storage, b.replica, bKey)
+  const bDevice = connect('b', b.storage, b.replica)
   await until('b to register group B', synced(bDevice))
-  const aInB = connect('a-in-b', aStorage, aReplica, aKey, b.replica.group)
+  const aInB = connect('a-in-b', aStorage, aReplica, b.replica.group)
   await until('a to be refused by group B', () => aInB.driver.status().state === 'stopped')
   assert.equal(aInB.driver.status().reason, 'unauthorized')
   step('a device of group A is refused by group B, and its driver stops')
@@ -272,7 +285,7 @@ async function main(): Promise<void> {
   assert.deepEqual(after, received)
   step('nothing refused was stored')
 
-  for (const x of [a, bDevice, aInB]) x.driver.stop()
+  for (const x of [a, bDevice, aInB, cDevice]) x.driver.stop()
 }
 
 main()

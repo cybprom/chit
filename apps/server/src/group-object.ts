@@ -2,6 +2,7 @@
 // open while this object is evicted, and the constructor runs again on the next event.
 import { DurableObject } from 'cloudflare:workers'
 import { GroupRelay } from './relay.ts'
+import { groupFrom } from './route.ts'
 import type { Sql } from './sql.ts'
 
 export type Env = { readonly GROUPS: DurableObjectNamespace<GroupObject> }
@@ -25,9 +26,11 @@ export class GroupObject extends DurableObject<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 })
+    const group = groupFrom(request.url)
+    if (group === undefined) return new Response('not found', { status: 404 })
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
-    await this.#guard(() => this.#relay.accept(server))
+    await this.#guard(() => this.#relay.accept(server, group))
     return new Response(null, { status: 101, webSocket: client })
   }
 

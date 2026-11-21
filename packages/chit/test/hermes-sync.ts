@@ -1,7 +1,7 @@
 // Replicas over MemoryStorage syncing through a faulty MemoryHub, using only the public
 // entry point, so Hermes runs Replica, Session and SyncDriver as an app would. Each run
 // reopens one device from its storage mid-run. Framework-free.
-import { type ExpenseInput, ManualRuntime, MemoryHub, MemoryStorage, type Runtime, Replica, SyncDriver } from '../src/index.ts'
+import { type ExpenseInput, ManualRuntime, MemoryHub, MemorySigner, MemoryStorage, type Runtime, Replica, SyncDriver } from '../src/index.ts'
 // Joining a group has no public API yet (ADR-0007): a device is given its member directly.
 import { identityKey } from '../src/replica.ts'
 
@@ -63,12 +63,12 @@ export async function syncRun(seed: number, tally: SyncTally): Promise<string> {
     new SyncDriver(replica, { transport: hub.transport(), runtime, url: 'memory://group', stallMs: 1000, backoff: { base: 100, cap: 2000 }, chunk: 3 })
 
   const firstStorage = new MemoryStorage()
-  const first = await Replica.createGroup({ storage: firstStorage, runtime, replica: 'r0' }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+  const first = await Replica.createGroup({ storage: firstStorage, runtime, signer: new MemorySigner('r0') }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
   const devices: Device[] = [{ name: 'r0', storage: firstStorage, replica: first, driver: driverFor(first), reopened: false }]
   for (let i = 1; i < 2 + roll(3); i++) {
     const storage = new MemoryStorage()
     await storage.setMeta(identityKey(first.group), first.member)
-    const replica = await Replica.open({ storage, runtime, replica: `r${i}` }, first.group)
+    const replica = await Replica.open({ storage, runtime, signer: new MemorySigner(`r${i}`) }, first.group)
     devices.push({ name: `r${i}`, storage, replica, driver: driverFor(replica), reopened: false })
   }
   for (const d of devices) d.driver.start()
@@ -109,7 +109,7 @@ export async function syncRun(seed: number, tally: SyncTally): Promise<string> {
       if (d !== undefined) {
         d.driver.stop()
         await drain()
-        d.replica = await Replica.open({ storage: d.storage, runtime, replica: d.name }, first.group)
+        d.replica = await Replica.open({ storage: d.storage, runtime, signer: new MemorySigner(d.name) }, first.group)
         d.driver = driverFor(d.replica)
         d.driver.start()
         d.reopened = true
@@ -128,7 +128,7 @@ export async function syncRun(seed: number, tally: SyncTally): Promise<string> {
   }
   if (!converged()) throw new Error(`sync run ${seed} did not converge`)
   for (const d of devices) {
-    const reopened = await Replica.open({ storage: d.storage, runtime, replica: d.name }, first.group)
+    const reopened = await Replica.open({ storage: d.storage, runtime, signer: new MemorySigner(d.name) }, first.group)
     if (JSON.stringify(reopened.getSnapshot()) !== views()[0]) throw new Error(`sync run ${seed}: ${d.name} reopened to a different view`)
     d.driver.stop()
   }

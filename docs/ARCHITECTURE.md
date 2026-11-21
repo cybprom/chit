@@ -111,7 +111,7 @@ Rules for the boundaries:
 
 | Thing | What it is |
 |---|---|
-| **Group** | 128-bit random id. One ledger, one Durable Object. |
+| **Group** | 128-bit id: SHA-256 of the creator's public key and a random salt, truncated (ADR-0018). One ledger, one Durable Object. |
 | **Member** | A person in a group: an id and a display name. May exist before any phone is attached (screen 19). Balances belong to members. |
 | **Device** | A P-256 key pair generated on first run. `deviceId` = truncated hash of the public key. |
 | **Replica** | One device's writer identity inside one group. `replicaId = deviceId`. |
@@ -301,7 +301,8 @@ client                                   server (GroupObject)
   │ ── open socket ───────────────────────► │
   │ ◄─ challenge { nonce } ──────────────── │  nothing else until auth
   │ ── auth { publicKey, member, sig } ───► │  verify; deviceId from key;
-  │                                         │  bound, or first on empty group
+  │                                         │  bound, or creator's genesis
+  │                                         │  on an empty group
   │ ◄─ ready { vector: serverVector } ───── │
   │ ── hello { protocol: 1, vector } ─────► │  refused if the protocol is too old
   │ ◄─ records [...] (chunks, causal order) │  what client lacks
@@ -411,8 +412,8 @@ provide `crypto.getRandomValues` without a polyfill.
   lower bound of what its client holds; the session resumes from it (ADR-0017).
 - **Auth** is an in-band challenge-response on the socket (browsers cannot set WebSocket
   headers). Unauthenticated sockets receive nothing and are closed after 10 seconds. The
-  `devices` table is the authority on bindings; the first device on an empty group binds
-  by trust on first use (ADR-0018).
+  `devices` table is the authority on bindings; on an empty group only the key the group
+  id commits to binds, by trust on first use (ADR-0018).
 - **Reconnect storms**: clients use full-jitter exponential backoff; the server sends
   catch-up in bounded chunks and coalesces broadcasts (ADR-0013).
 - **Presence** is in memory only, with heartbeat and TTL reaping.

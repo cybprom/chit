@@ -2,20 +2,23 @@ import { describe, expect, it } from 'vitest'
 import type { GroupId, StorageAdapter } from './adapters.ts'
 import { ExpenseError } from './fold/expenses.ts'
 import type { View } from './fold/index.ts'
-import { ManualRuntime, MemoryStorage } from './memory.ts'
+import { deviceIdOf, fromBase64Url, groupIdOf, toBase64Url } from './auth.ts'
+import { ManualRuntime, MemorySigner, MemoryStorage } from './memory.ts'
 import type { Metrics } from './metrics.ts'
 import { MoneyError } from './money.ts'
 import { isRecord, type Record } from './record.ts'
-import { type ExpenseInput, identityKey, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
+import { type ExpenseInput, genesisKey, identityKey, Replica, ReplicaError, type ReplicaOptions, syncPort } from './replica.ts'
 import { RecordSet } from './set.ts'
 import { parseFrame } from './sync.ts'
 
 const options = (over: Partial<ReplicaOptions> = {}): ReplicaOptions => ({
   storage: new MemoryStorage(),
   runtime: new ManualRuntime(1),
-  replica: 'r-maya',
+  signer: new MemorySigner('maya'),
   ...over,
 })
+
+const MAYA = deviceIdOf(MemorySigner.keyOf('maya'))
 
 const create = (o = options()) => Replica.createGroup(o, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
 
@@ -70,8 +73,38 @@ describe('creating and opening a group', () => {
     expect(view.members).toEqual([{ id: r.member, name: 'Maya' }])
     expect(r.group).toMatch(/^[0-9a-f]{32}$/)
     const records = await stored(o.storage, r.group)
-    expect(records.map((x) => x.body.type)).toEqual(['group.meta', 'member.add'])
-    expect(records.every((x) => x.author === r.member && x.dot.replica === 'r-maya')).toBe(true)
+    expect(records.map((x) => x.body.type)).toEqual(['group.meta', 'member.add', 'device.bind'])
+    expect(records.every((x) => x.author === r.member && x.dot.replica === MAYA)).toBe(true)
+  })
+
+  it('writes as the device its signer is, and binds that device to the creator (ADR-0007)', async () => {
+    const o = options()
+    const r = await create(o)
+    const key = await o.signer.publicKey()
+    expect(syncPort(r).replica).toBe(deviceIdOf(key))
+    const bind = (await stored(o.storage, r.group)).find((x) => x.body.type === 'device.bind')
+    expect(bind?.body).toEqual({ type: 'device.bind', memberId: r.member, devicePublicKey: toBase64Url(key) })
+  })
+
+  it("derives the group id from the creator's key and a stored salt (ADR-0018)", async () => {
+    const o = options()
+    const r = await create(o)
+    const salt = await o.storage.getMeta(genesisKey(r.group))
+    const bytes = fromBase64Url(salt ?? '')
+    if (bytes === undefined) throw new Error('no salt')
+    expect(bytes).toHaveLength(16)
+    expect(r.group).toBe(groupIdOf(await o.signer.publicKey(), bytes))
+    expect(syncPort(r).genesis).toBe(salt)
+    expect(syncPort(await Replica.open(o, r.group)).genesis).toBe(salt)
+  })
+
+  it('has no genesis in a group it did not create', async () => {
+    const { r } = await setup()
+    const storage = new MemoryStorage()
+    await storage.setMeta(identityKey(r.group), r.member)
+    const other = await Replica.open(options({ storage, signer: new MemorySigner('phone') }), r.group)
+    expect(syncPort(other).genesis).toBeUndefined()
+    expect(syncPort(other).replica).toBe(deviceIdOf(await new MemorySigner('phone').publicKey()))
   })
 
   it('reopens from storage to the same view', async () => {
@@ -112,8 +145,8 @@ describe('a local write (ARCHITECTURE §6)', () => {
     await r.addExpense(input(9000))
     const records = await stored(o.storage, r.group)
     const last = records[records.length - 1]
-    expect(last?.dot).toEqual({ replica: 'r-maya', seq: records.length })
-    expect(last?.deps).toEqual({ 'r-maya': records.length - 1 })
+    expect(last?.dot).toEqual({ replica: MAYA, seq: records.length })
+    expect(last?.deps).toEqual({ [MAYA]: records.length - 1 })
     expect(last?.wall).toBe(5000)
   })
 
@@ -127,7 +160,7 @@ describe('a local write (ARCHITECTURE §6)', () => {
     expect(r.getSnapshot()).toBe(before)
     await r.addMember('Sam')
     const records = await stored(storage, r.group)
-    expect(records.map((x) => x.dot.seq)).toEqual([1, 2, 3])
+    expect(records.map((x) => x.dot.seq)).toEqual([1, 2, 3, 4])
   })
 
   it('serialises writes made at the same time', async () => {
@@ -151,7 +184,7 @@ describe('a local write (ARCHITECTURE §6)', () => {
       const r = await create(o)
       await r.addMember('Sam')
       const records = await stored(o.storage, r.group)
-      expect(records.map((x) => x.wall)).toEqual([1732, 1732, 1732])
+      expect(records.map((x) => x.wall)).toEqual([1732, 1732, 1732, 1732])
       expect(records.every(isRecord)).toBe(true)
       expect(parseFrame(JSON.stringify({ t: 'records', records }))).toBeDefined()
     })
@@ -168,10 +201,10 @@ describe('a local write (ARCHITECTURE §6)', () => {
       now = bad
       expect(await reasonOf(() => r.addMember('Sam'))).toBe('malformed')
       expect(r.getSnapshot()).toBe(before)
-      expect(await stored(o.storage, r.group)).toHaveLength(2)
+      expect(await stored(o.storage, r.group)).toHaveLength(3)
       now = 2000
       await r.addMember('Sam')
-      expect((await stored(o.storage, r.group)).map((x) => x.dot.seq)).toEqual([1, 2, 3])
+      expect((await stored(o.storage, r.group)).map((x) => x.dot.seq)).toEqual([1, 2, 3, 4])
     })
 
     it('refuses to create a group on such a clock, storing nothing', async () => {
@@ -348,7 +381,7 @@ describe('a contested expense', () => {
     const theoStorage = new MemoryStorage()
     await exchange(s.o.storage, theoStorage, s.r.group)
     await theoStorage.setMeta(identityKey(s.r.group), s.theo)
-    const to = options({ storage: theoStorage, replica: 'r-theo' })
+    const to = options({ storage: theoStorage, signer: new MemorySigner('theo') })
     let theo = await Replica.open(to, s.r.group)
     await s.r.editExpense(id, s.input(15000))
     await theo.editExpense(id, s.input(18000))
@@ -446,12 +479,12 @@ describe('metrics', () => {
     const o = options({ metrics })
     const r = await create(o)
     await r.addMember('Sam')
-    expect(folds.map(([records]) => records)).toEqual([2, 3])
+    expect(folds.map(([records]) => records)).toEqual([3, 4])
     expect(folds.every(([, ms]) => ms >= 0)).toBe(true)
     expect(bytes).toHaveLength(2)
     expect(bytes[1]).toBeGreaterThan(bytes[0] ?? 0)
     await Replica.open(o, r.group)
-    expect(folds.map(([records]) => records)).toEqual([2, 3, 3])
+    expect(folds.map(([records]) => records)).toEqual([3, 4, 4])
   })
 
   it('works with no hooks at all, and with some missing', async () => {
@@ -467,7 +500,7 @@ describe('receiving records through the sync port', () => {
     const storage = new MemoryStorage()
     await storage.setMeta(identityKey(group), member)
     await storage.append(group, await stored(o.storage, group))
-    return { storage, open: () => Replica.open({ ...o, storage, replica: 'r-phone' }, group) }
+    return { storage, open: () => Replica.open({ ...o, storage, signer: new MemorySigner('phone') }, group) }
   }
 
   it('stores, shows and tells subscribers about what it takes', async () => {
@@ -509,7 +542,7 @@ describe('receiving records through the sync port', () => {
     const [first, second_] = syncPort(r).delta(before)
     if (first === undefined || second_ === undefined) throw new Error('unreachable')
     expect(await syncPort(phone).receive([second_, first])).toBe('declined')
-    expect(syncPort(phone).vector()).toEqual({ ...before, 'r-maya': first.dot.seq })
+    expect(syncPort(phone).vector()).toEqual({ ...before, [MAYA]: first.dot.seq })
     expect((await stored(other.storage, r.group)).at(-1)).toEqual(first)
   })
 
@@ -575,6 +608,6 @@ describe('the public surface', () => {
     await r.addExpense(input(100))
     const json = JSON.stringify(r.getSnapshot())
     expect(json).not.toContain('deps')
-    expect(json).not.toContain('"r-maya"')
+    expect(json).not.toContain(`"${MAYA}"`)
   })
 })

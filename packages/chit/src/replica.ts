@@ -1,5 +1,6 @@
 // The public API. A write is durable before anyone is told about it (ARCHITECTURE §6, I15).
-import type { GroupId, Runtime, StorageAdapter } from './adapters.ts'
+import type { GroupId, Runtime, Signer, StorageAdapter } from './adapters.ts'
+import { deviceIdOf, groupIdOf, toBase64Url } from './auth.ts'
 import { type ReplicaId, seqOf, type VersionVector } from './clock.ts'
 import {
   draftAdd,
@@ -37,7 +38,8 @@ export type ExpenseInput = {
 export type ReplicaOptions = {
   readonly storage: StorageAdapter
   readonly runtime: Runtime
-  readonly replica: ReplicaId
+  // This device. Its key's device id is the replica id every record is written under.
+  readonly signer: Signer
   readonly metrics?: Metrics
 }
 
@@ -56,6 +58,9 @@ export class ReplicaError extends Error {
 
 // Which member this device writes as, in a group.
 export const identityKey = (group: GroupId): string => `member:${group}`
+
+// The salt of a group this device created; its id commits to this device's key (ADR-0018).
+export const genesisKey = (group: GroupId): string => `genesis:${group}`
 
 // So "held offline" is right straight after a reload (ADR-0009).
 export const ackedKey = (group: GroupId): string => `acked:${group}`
@@ -93,6 +98,9 @@ const reproduces = (input: ExpenseInput, current: Money, currency: string): bool
 export interface SyncPort extends Source {
   readonly replica: ReplicaId
   readonly member: MemberId
+  readonly signer: Signer
+  // Present only on the device that created the group.
+  readonly genesis: string | undefined
   // The highest own seq the server has acknowledged, as last stored.
   readonly acked: number
   saveAcked(seq: number): Promise<void>
@@ -112,14 +120,18 @@ export class Replica {
   readonly group: GroupId
   readonly member: MemberId
   readonly #options: ReplicaOptions
+  readonly #replica: ReplicaId
+  readonly #genesis: string | undefined
   readonly #set: RecordSet
   readonly #listeners = new Set<() => void>()
   #view: View
   #queue: Promise<unknown> = Promise.resolve()
   #acked = 0
 
-  private constructor(options: ReplicaOptions, group: GroupId, member: MemberId, set: RecordSet) {
+  private constructor(options: ReplicaOptions, identity: { readonly replica: ReplicaId; readonly genesis: string | undefined }, group: GroupId, member: MemberId, set: RecordSet) {
     this.#options = options
+    this.#replica = identity.replica
+    this.#genesis = identity.genesis
     this.group = group
     this.member = member
     this.#set = set
@@ -130,8 +142,10 @@ export class Replica {
   #port(): SyncPort {
     const r = this
     return {
-      replica: r.#options.replica,
+      replica: r.#replica,
       member: r.member,
+      signer: r.#options.signer,
+      genesis: r.#genesis,
       get acked() {
         return r.#acked
       },
@@ -152,13 +166,18 @@ export class Replica {
     if (!isName(group.name) || !isName(group.currency) || !isName(group.member)) throw new ReplicaError('name')
     // Checked before the identity is written, so a refused group leaves nothing behind.
     if (!Number.isSafeInteger(Math.floor(options.runtime.now()))) throw new ReplicaError('malformed')
-    const id = hex(options.runtime.randomBytes(16))
+    const key = await options.signer.publicKey()
+    const salt = options.runtime.randomBytes(16)
+    const id = groupIdOf(key, salt)
     const member = hex(options.runtime.randomBytes(16))
+    const genesis = toBase64Url(salt)
+    await options.storage.setMeta(genesisKey(id), genesis)
     await options.storage.setMeta(identityKey(id), member)
-    const replica = new Replica(options, id, member, new RecordSet())
+    const replica = new Replica(options, { replica: deviceIdOf(key), genesis }, id, member, new RecordSet())
     await replica.#commit(() => [
       { type: 'group.meta', name: group.name, currency: group.currency },
       { type: 'member.add', memberId: member, name: group.member },
+      { type: 'device.bind', memberId: member, devicePublicKey: toBase64Url(key) },
     ])
     return replica
   }
@@ -173,7 +192,8 @@ export class Replica {
         if (!isRecord(record) || set.ingest(record) !== 'added') throw new ReplicaError('storage')
       }
     }
-    const replica = new Replica(options, group, member, set)
+    const identity = { replica: deviceIdOf(await options.signer.publicKey()), genesis: await options.storage.getMeta(genesisKey(group)) }
+    const replica = new Replica(options, identity, group, member, set)
     const acked = Number(await options.storage.getMeta(ackedKey(group)))
     if (Number.isSafeInteger(acked) && acked > 0) replica.#acked = acked
     return replica
@@ -250,7 +270,8 @@ export class Replica {
   // throws writes nothing.
   #commit(make: (seq: number) => Body[]): Promise<void> {
     const run = this.#queue.then(async () => {
-      const { storage, runtime, replica, metrics } = this.#options
+      const { storage, runtime, metrics } = this.#options
+      const replica = this.#replica
       let deps: VersionVector = this.#set.vector()
       const first = seqOf(deps, replica) + 1
       const records: Record[] = make(first).map((body, i) => {

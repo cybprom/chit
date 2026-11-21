@@ -1,6 +1,6 @@
 # 0007 — Device keys, members separate from devices, invites in the ledger
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-21
 **Date:** 2026-11-14
 
 ## Context
@@ -109,3 +109,9 @@ the storage that holds the key.
   per-record signatures, invite approval by the claimed member, member removal.
 - A second topology appears (device to device). Per-record signatures become necessary
   because the server's ingest check is no longer on the path.
+
+## Amendment, 2026-11-21
+
+A group id is no longer 128 random bits. It is a hash of the creator's public key and a
+random salt, so trust on first use binds only the creator's key, even if an invite made
+offline reaches the server first. The wire details are in ADR-0018.

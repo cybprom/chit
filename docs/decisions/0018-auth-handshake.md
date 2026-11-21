@@ -1,6 +1,6 @@
-# 0018 — A signed nonce before `ready`; the first device binds an empty group
+# 0018 — A signed nonce before `ready`; only the creator's key binds an empty group
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-21
 
 ## Context
@@ -22,6 +22,11 @@ Keystore and iOS give DER.
 
 - **A. The auth frame.** The client sends its public key and the member it claims. If
   the group has no devices and no records, the server binds the key to that member.
+  Alone, this lets anyone who holds the group id claim it first. ADR-0007 lets invites
+  be made offline, so an invitee can reach an empty group before its creator does.
+- **A′. A, with the group id committing to the creator's key.** The id is a hash of the
+  creator's public key and a salt; the creator's first auth carries the salt, and the
+  server binds only a key that hashes, with that salt, to the id it was opened as.
 - **B. The creator's `device.bind` record.** The server lets an unbound socket into the
   session on an empty group and binds when the record arrives. The socket would receive
   `ready` before anyone knew whose it was, and I12 would then rest on ingest order.
@@ -50,7 +55,7 @@ Keystore and iOS give DER.
 
 ## Decision
 
-**A, D, F and H.**
+**A′, D, F and H.**
 
 - On accept the server sends `challenge { nonce }`, 16 random bytes in base64url, and
   saves `{ nonce, since }` in the socket's attachment. Nothing else is sent until auth.
@@ -60,10 +65,19 @@ Keystore and iOS give DER.
   from DER. Signing the member stops an observer reusing a signature to claim someone
   else; the nonce is fresh per socket, so a signature is never valid twice.
 - `deviceId` is the first 16 bytes of SHA-256 of the raw key, as hex. A replica id is a
-  device id (ARCHITECTURE §5), so a device's records carry it in every dot.
+  device id (ARCHITECTURE §5), so a device's records carry it in every dot. The Replica
+  derives it from its `Signer`; it is not a parameter.
+- `groupId` is the first 16 bytes of SHA-256(creator public key ‖ salt), as hex, with 16
+  random salt bytes made in `createGroup` and kept in the creator's storage. The creator
+  also writes its own `device.bind`. Its first auth carries `genesis { salt }`. The
+  salt is not secret; finding another key and salt that hash to the same id is a
+  second-preimage search on SHA-256 truncated to 128 bits.
 - The server verifies, then looks up `devices(id, member, key)`. A bound device must
-  claim its bound member. An unbound device is bound only if the group has neither
-  devices nor records; otherwise the socket closes with `unauthorized`. The table is the
+  claim its bound member; any genesis it sends is ignored. An unbound device is bound
+  only if the group has neither devices nor records and its genesis checks against the
+  group id from the URL the socket opened, kept in the attachment until auth. Otherwise
+  the socket closes with `unauthorized`. Invite redemption will answer "not known" where
+  a plain auth answers `unauthorized`. The table is the
   authority. `device.bind` records are ledger history for other devices and are not
   read by the server.
 - After auth the attachment holds `{ device, member }`, which never changes, and the
@@ -80,8 +94,10 @@ Keystore and iOS give DER.
 - The relay's `bind(device, key, member)` is internal: the first device reaches it
   through trust on first use, and invite redemption will be its second caller.
 
-A loses nothing to B except a sentence in ADR-0007 ("accepts the creator's binding"),
-which A satisfies by a different path. B loses because it lets an unknown socket in. C
+A′ loses nothing to B except a sentence in ADR-0007 ("accepts the creator's binding"),
+which A′ satisfies by a different path. B loses because it lets an unknown socket in.
+A loses because a group's id travels in every invite link, and links can be sent before
+the creator has synced. C
 cannot register a new group. E would let the server and a client disagree about an id
 that every dot carries. G loses on rows written; H's gap is a socket that is open but
 silent, which I12 allows.
@@ -89,11 +105,14 @@ silent, which I12 allows.
 ## Consequences
 
 - No socket receives `ready` or a record before its device's signature is verified (I12).
-- Anyone who learns a group id before its creator first connects can claim it. Group
-  ids are 128 random bits and travel only in invite links, which are sent after the
-  creator has synced. Stated, not mitigated.
-- A device whose replica id is not its key's `deviceId` cannot upload; the driver checks
-  this before answering a challenge and stops with `unauthorized`.
+- Only the creator's key can claim an empty group. An invitee, or anyone else holding
+  the id and even the salt, is refused until the creator has connected. A creator that
+  loses its storage before first contact loses the group: the salt and key are gone, and
+  nobody else can register it.
+- A replica id cannot differ from its key's `deviceId`: the Replica derives it, and the
+  driver answers challenges with the Replica's own `Signer`.
+- Group ids are no longer plain random bits, as ADR-0007 said; they are still 128 bits
+  and still unguessable without the creator's key.
 - A member's device may upload another of that member's devices' records, as I13
   allows. Nothing may upload a record of another member's device.
 - Verification is asynchronous on both platforms, so the relay's `message` returns a
@@ -105,6 +124,3 @@ silent, which I12 allows.
 
 - Per-record signatures arrive (ADR-0007 "Revisit if"). The device key and `deviceId`
   stay; the server check becomes one of two.
-- Squatting a group id before first contact is observed or becomes plausible. Then the
-  creator registers with the server at creation, or the first `auth` must carry a proof
-  derived from the group id.

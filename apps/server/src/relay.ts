@@ -9,6 +9,7 @@ import {
   compareText,
   deviceIdOf,
   fromBase64Url,
+  groupIdOf,
   type Output,
   parseAuth,
   type Record,
@@ -31,7 +32,8 @@ export const ATTACHMENT_BUDGET = 8192
 // How long a socket may stay unauthenticated (ARCHITECTURE §10).
 export const AUTH_TIMEOUT_MS = 10_000
 
-type Pending = { readonly nonce: string; readonly since: number }
+// `group`: from the URL the socket opened, which is what routed it to this object.
+type Pending = { readonly nonce: string; readonly since: number; readonly group: string }
 type Bound = { readonly device: string; readonly member: string }
 // `peer: null`: the hello has not arrived, so the session is still in its handshake.
 type Attachment = { readonly auth: Pending | Bound; readonly peer: VersionVector | null }
@@ -70,10 +72,15 @@ export const trimVector = (vector: VersionVector, budget: number): VersionVector
 }
 
 const isObject = (x: unknown): x is { [k: string]: unknown } => typeof x === 'object' && x !== null && !Array.isArray(x)
-const isPending = (x: unknown): x is Pending => isObject(x) && typeof x.nonce === 'string' && typeof x.since === 'number'
+const isPending = (x: unknown): x is Pending => isObject(x) && typeof x.nonce === 'string' && typeof x.since === 'number' && typeof x.group === 'string'
 const isBound = (x: unknown): x is Bound => isObject(x) && typeof x.device === 'string' && typeof x.member === 'string'
 const isAttachment = (x: unknown): x is Attachment =>
   isObject(x) && (isPending(x.auth) || isBound(x.auth)) && (x.peer === null || isObject(x.peer))
+
+const isGenesis = (key: Uint8Array, salt: string | undefined, group: string): boolean => {
+  const bytes = salt === undefined ? undefined : fromBase64Url(salt)
+  return bytes !== undefined && groupIdOf(key, bytes) === group
+}
 
 export class GroupRelay {
   readonly #sql: Sql
@@ -108,10 +115,10 @@ export class GroupRelay {
 
   // A new socket, already accepted by the platform. It hears only the challenge until
   // its device answers it.
-  accept(socket: Socket): void {
+  accept(socket: Socket, group: string): void {
     this.#check()
     this.#all()
-    const pending: Pending = { nonce: toBase64Url(this.#random(16)), since: this.#now() }
+    const pending: Pending = { nonce: toBase64Url(this.#random(16)), since: this.#now(), group }
     this.#pending.set(socket, pending)
     const attachment: Attachment = { auth: pending, peer: null }
     socket.serializeAttachment(attachment)
@@ -132,7 +139,7 @@ export class GroupRelay {
     const auth = typeof data === 'string' ? parseAuth(data) : undefined
     if (auth === undefined || this.#verifying.has(socket)) return this.#close(socket, 'malformed')
     this.#verifying.add(socket)
-    return this.#authenticate(socket, pending.nonce, auth)
+    return this.#authenticate(socket, pending, auth)
   }
 
   closed(socket: Socket): void {
@@ -169,7 +176,7 @@ export class GroupRelay {
     return next
   }
 
-  async #authenticate(socket: Socket, nonce: string, auth: Auth): Promise<void> {
+  async #authenticate(socket: Socket, { nonce, group }: Pending, auth: Auth): Promise<void> {
     const key = await verifyAuth(auth, nonce)
     this.#verifying.delete(socket)
     if (this.#gone.has(socket)) return
@@ -177,8 +184,9 @@ export class GroupRelay {
     if (key === undefined) return this.#close(socket, 'unauthorized')
     const device = deviceIdOf(key)
     const bound = this.#devices.get(device)
-    // Trust on first use: only a group nobody has written to (ADR-0007).
-    if (bound === undefined && this.#devices.size === 0 && this.#set.size === 0) this.bind(device, auth.publicKey, auth.member)
+    // Trust on first use: only a group nobody has written to, and only by the key its id
+    // commits to (ADR-0018).
+    if (bound === undefined && this.#devices.size === 0 && this.#set.size === 0 && isGenesis(key, auth.genesis?.salt, group)) this.bind(device, auth.publicKey, auth.member)
     else if (bound?.member !== auth.member) return this.#close(socket, 'unauthorized')
     this.#pending.delete(socket)
     const entry: Entry = { session: new Session('server', this.#set, this.#options()), auth: { device, member: auth.member } }

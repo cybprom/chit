@@ -1,5 +1,6 @@
 // In-memory adapters for tests, benchmarks and Node (ARCHITECTURE §8).
-import type { GroupId, Runtime, StorageAdapter, TransportAdapter } from './adapters.ts'
+import type { GroupId, Runtime, Signer, StorageAdapter, TransportAdapter } from './adapters.ts'
+import { PUBLIC_KEY_BYTES, SIGNATURE_BYTES, sha256 } from './auth.ts'
 import { compareText } from './clock.ts'
 import { random01, STALL_MS, Watchdog } from './driver.ts'
 import type { VersionVector } from './clock.ts'
@@ -59,6 +60,40 @@ export class MemoryStorage implements StorageAdapter {
 }
 
 const copy = (record: Record): Record => JSON.parse(JSON.stringify(record))
+
+// A Signer for tests and Node runs: a stable key derived from a name, so device ids are
+// reproducible. Its signatures are not ECDSA and no server accepts them.
+export class MemorySigner implements Signer {
+  readonly #key: Uint8Array
+
+  constructor(name: string) {
+    this.#key = MemorySigner.keyOf(name)
+  }
+
+  static keyOf(name: string): Uint8Array {
+    const ascii = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff)
+    const key = new Uint8Array(PUBLIC_KEY_BYTES)
+    key[0] = 4
+    key.set(sha256(ascii(name)), 1)
+    key.set(sha256(ascii(`${name}.`)), 33)
+    return key
+  }
+
+  async publicKey(): Promise<Uint8Array> {
+    return this.#key.slice()
+  }
+
+  async sign(bytes: Uint8Array): Promise<Uint8Array> {
+    const joined = new Uint8Array(this.#key.length + bytes.length)
+    joined.set(this.#key)
+    joined.set(bytes, this.#key.length)
+    const digest = sha256(joined)
+    const out = new Uint8Array(SIGNATURE_BYTES)
+    out.set(digest)
+    out.set(digest, 32)
+    return out
+  }
+}
 
 // A clock that moves only when told, and a seeded generator, so runs replay exactly.
 export class ManualRuntime implements Runtime {

@@ -1,11 +1,11 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Signer } from './adapters.ts'
-import { authMessage, deviceIdOf, toBase64Url } from './auth.ts'
+import { authMessage, toBase64Url } from './auth.ts'
 import { backoffDelay, SyncDriver, type SyncDriverOptions } from './driver.ts'
-import { type Faults as HubFaults, ManualRuntime, MemoryHub, MemoryStorage } from './memory.ts'
+import { type Faults as HubFaults, ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'
 import type { Record } from './record.ts'
-import { identityKey, Replica, syncPort } from './replica.ts'
+import { genesisKey, identityKey, Replica, syncPort } from './replica.ts'
 import { PROTOCOL } from './sync.ts'
 
 declare const console: { info(text: string): void }
@@ -29,12 +29,12 @@ const world = async (devices: number, hub: (rt: ManualRuntime) => MemoryHub, see
     driver: new SyncDriver(replica, { transport: h.transport(), runtime, url: 'memory://group', stallMs: 1000, backoff: { base: 100, cap: 2000 }, chunk: 4, ...over }),
   })
   const firstStorage = new MemoryStorage()
-  const first = await Replica.createGroup({ storage: firstStorage, runtime, replica: 'r0' }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+  const first = await Replica.createGroup({ storage: firstStorage, runtime, signer: new MemorySigner('r0') }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
   const out = [make(first, firstStorage)]
   for (let i = 1; i < devices; i++) {
     const storage = new MemoryStorage()
     await storage.setMeta(identityKey(first.group), first.member)
-    out.push(make(await Replica.open({ storage, runtime, replica: `r${i}` }, first.group), storage))
+    out.push(make(await Replica.open({ storage, runtime, signer: new MemorySigner(`r${i}`) }, first.group), storage))
   }
   const settle = async () => {
     for (const d of out) await d.driver.idle()
@@ -114,7 +114,8 @@ describe('two devices through the hub', () => {
     const w = await world(2, hubWith(), 1, { metrics: { syncRecords: (direction, n) => direction === 'out' && out.push(n) } })
     const [a] = w.devices
     if (a === undefined) throw new Error('unreachable')
-    for (let i = 1; i <= 10; i++) await a.replica.addExpense(expense(w.member, i * 100))
+    // With the three records that create the group, twelve: three full chunks.
+    for (let i = 1; i <= 9; i++) await a.replica.addExpense(expense(w.member, i * 100))
     for (const d of w.devices) d.driver.start()
     expect(await w.until(200)).toBeGreaterThanOrEqual(0)
     expect(out).toEqual([4, 4, 4])
@@ -160,7 +161,7 @@ describe('a server that misbehaves', () => {
   const device = async () => {
     const runtime = new ManualRuntime(1)
     const storage = new MemoryStorage()
-    const replica = await Replica.createGroup({ storage, runtime, replica: 'r0' }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+    const replica = await Replica.createGroup({ storage, runtime, signer: new MemorySigner('r0') }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
     return { runtime, replica }
   }
   const flush = async (driver: SyncDriver) => {
@@ -231,10 +232,12 @@ describe('a server that challenges (ADR-0018)', () => {
     }
     return { signer: s, signed }
   }
-  const device = async (replica = deviceIdOf(KEY)) => {
+  const device = async () => {
     const runtime = new ManualRuntime(1)
     const storage = new MemoryStorage()
-    return { runtime, replica: await Replica.createGroup({ storage, runtime, replica }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' }) }
+    const { signer: s, signed } = signer()
+    const replica = await Replica.createGroup({ storage, runtime, signer: s }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+    return { runtime, replica, storage, signed }
   }
   // Challenges on open; sends ready once it hears an auth, and records every frame.
   const challenging = (onAuth: (auth: { [k: string]: unknown }, send: (text: string) => void, close: (reason: string) => void) => void = (_, send) => send(JSON.stringify({ t: 'ready', vector: {} }))) => {
@@ -266,46 +269,34 @@ describe('a server that challenges (ADR-0018)', () => {
     for (let i = 0; i < 20; i++) await driver.idle()
   }
 
-  it('answers with its key and a signature over the nonce and its member, then says hello', async () => {
-    const { runtime, replica } = await device()
-    const { signer: s, signed } = signer()
-    const c = challenging()
-    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: s })
-    driver.start()
-    await flush(driver)
-    expect(c.heard.map((f) => f.t)).toEqual(['auth', 'hello', 'records'])
-    expect(c.heard[0]).toEqual({ t: 'auth', publicKey: toBase64Url(KEY), member: replica.member, signature: toBase64Url(new Uint8Array(64).fill(1)) })
-    expect(signed).toEqual([authMessage('AAAA', replica.member)])
-  })
-
-  it('stops with unauthorized, sending nothing, when challenged with no signer', async () => {
-    const { runtime, replica } = await device()
+  it("answers as the replica's device, with the creator's genesis, then says hello", async () => {
+    const { runtime, replica, storage, signed } = await device()
     const c = challenging()
     const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x' })
     driver.start()
     await flush(driver)
-    expect(driver.status()).toMatchObject({ state: 'stopped', reason: 'unauthorized' })
-    expect(c.heard).toEqual([])
-    runtime.advance(120_000)
-    expect(c.connects()).toBe(1)
+    expect(c.heard.map((f) => f.t)).toEqual(['auth', 'hello', 'records'])
+    const salt = await storage.getMeta(genesisKey(replica.group))
+    expect(c.heard[0]).toEqual({ t: 'auth', publicKey: toBase64Url(KEY), member: replica.member, signature: toBase64Url(new Uint8Array(64).fill(1)), genesis: { salt } })
+    expect(signed).toEqual([authMessage('AAAA', replica.member)])
   })
 
-  it('stops with unauthorized, signing nothing, when its key is not the replica it writes as', async () => {
-    const { runtime, replica } = await device('not-the-device-id')
-    const { signer: s, signed } = signer()
+  it('sends no genesis from a device that did not create the group', async () => {
+    const { runtime, replica } = await device()
+    const storage = new MemoryStorage()
+    await storage.setMeta(identityKey(replica.group), replica.member)
+    const other = await Replica.open({ storage, runtime, signer: signer(new Uint8Array(65).fill(5)).signer }, replica.group)
     const c = challenging()
-    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: s })
+    const driver = new SyncDriver(other, { transport: c.transport, runtime, url: 'x' })
     driver.start()
     await flush(driver)
-    expect(driver.status()).toMatchObject({ state: 'stopped', reason: 'unauthorized' })
-    expect(c.heard).toEqual([])
-    expect(signed).toEqual([])
+    expect(c.heard[0]).toEqual({ t: 'auth', publicKey: toBase64Url(new Uint8Array(65).fill(5)), member: replica.member, signature: toBase64Url(new Uint8Array(64).fill(1)) })
   })
 
   it('stops when the server refuses the device', async () => {
     const { runtime, replica } = await device()
     const c = challenging((_, _send, close) => close('unauthorized'))
-    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: signer().signer })
+    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x' })
     driver.start()
     await flush(driver)
     expect(driver.status()).toMatchObject({ state: 'stopped', reason: 'unauthorized' })
@@ -317,7 +308,7 @@ describe('a server that challenges (ADR-0018)', () => {
   it('treats a second challenge as a broken server and retries', async () => {
     const { runtime, replica } = await device()
     const c = challenging((_, send) => send(JSON.stringify({ t: 'challenge', nonce: 'BBBB' })))
-    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x', signer: signer().signer })
+    const driver = new SyncDriver(replica, { transport: c.transport, runtime, url: 'x' })
     driver.start()
     await flush(driver)
     expect(driver.status().state).toBe('offline')
@@ -328,7 +319,7 @@ describe('a server that challenges (ADR-0018)', () => {
 describe('timing', () => {
   const device = async (records: number) => {
     const runtime = new ManualRuntime(3)
-    const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, replica: 'r0' }, { name: 'L', currency: 'EUR', member: 'M' })
+    const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, signer: new MemorySigner('r0') }, { name: 'L', currency: 'EUR', member: 'M' })
     for (let i = 1; i < records; i++) await replica.addMember(`m${i}`)
     return { runtime, replica }
   }
@@ -342,7 +333,7 @@ describe('timing', () => {
     let held: { [r: string]: number } = {}
     const s = scripted(
       (frame, send) => {
-        if (frame.t === 'records') for (const r of frame.records ?? []) held = { r0: Math.max(held.r0 ?? 0, (r as Record).dot.seq) }
+        if (frame.t === 'records') for (const r of frame.records ?? []) { const { replica, seq } = (r as Record).dot; held = { [replica]: Math.max(held[replica] ?? 0, seq) } }
         if (frame.t === 'hello' || frame.t === 'records') send(JSON.stringify({ t: 'ack', vector: held }))
       },
       { runtime, ms: 600 },
@@ -360,7 +351,7 @@ describe('timing', () => {
     const s = scripted((frame, send, close) => {
       if (frame.t !== 'hello') return
       if (fail-- > 0) close('going away')
-      else send(JSON.stringify({ t: 'ack', vector: { r0: 2 } }))
+      else send(JSON.stringify({ t: 'ack', vector: { [syncPort(replica).replica]: 3 } }))
     })
     const base = 100
     const driver = new SyncDriver(replica, { transport: s.transport, runtime, url: 'x', backoff: { base, cap: 1_000_000 }, stallMs: 10_000_000 })
@@ -381,7 +372,7 @@ describe('held offline', () => {
     const w = await world(2, hubWith())
     const [a, b] = w.devices
     if (a === undefined || b === undefined) throw new Error('unreachable')
-    expect(a.driver.status()).toEqual({ state: 'offline', held: 2 })
+    expect(a.driver.status()).toEqual({ state: 'offline', held: 3 })
     a.driver.start()
     b.driver.start()
     expect(await w.until(100)).toBeGreaterThanOrEqual(0)
@@ -415,7 +406,7 @@ describe('held offline', () => {
     expect(a.driver.status().held).toBe(0)
     await w.settle()
     a.driver.stop()
-    const options = { storage: a.storage, runtime: w.runtime, replica: 'r0' }
+    const options = { storage: a.storage, runtime: w.runtime, signer: new MemorySigner('r0') }
     const offline = { transport: new MemoryHub(w.runtime).transport(), runtime: w.runtime, url: 'x' }
     const reopened = await Replica.open(options, w.group)
     expect(new SyncDriver(reopened, offline).status()).toEqual({ state: 'offline', held: 0 })

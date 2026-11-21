@@ -1,7 +1,7 @@
 // Runs sync sessions for a Replica over a transport: performs the session's effects,
 // keeps time through Runtime, reconnects with full-jitter backoff (ADR-0013).
-import type { Runtime, Signer, TransportAdapter } from './adapters.ts'
-import { answerChallenge, deviceIdOf, parseChallenge } from './auth.ts'
+import type { Runtime, TransportAdapter } from './adapters.ts'
+import { answerChallenge, parseChallenge } from './auth.ts'
 import { seqOf } from './clock.ts'
 import type { Metrics } from './metrics.ts'
 import { type Replica, type SyncPort, syncPort } from './replica.ts'
@@ -60,8 +60,6 @@ export type SyncDriverOptions = {
   readonly transport: TransportAdapter
   readonly runtime: Runtime
   readonly url: string
-  // Answers the server's challenge (ADR-0018). Its key's device id must be the replica's.
-  readonly signer?: Signer
   readonly metrics?: Metrics
   readonly chunk?: number
   readonly stallMs?: number
@@ -215,22 +213,14 @@ export class SyncDriver {
     })
   }
 
+  // As the replica's own device; the creator also proves the group is its own (ADR-0018).
   #answer(connection: Connection, nonce: string): void {
-    const { signer } = this.#options
-    if (signer === undefined) {
-      this.#drop('unauthorized')
-      return
-    }
+    const { signer, member, genesis } = this.#port
     this.#watchdog.update(true, true)
     this.#chain = this.#chain.then(async () => {
       let text: string
       try {
-        // The server would refuse every record this replica wrote.
-        if (deviceIdOf(await signer.publicKey()) !== this.#port.replica) {
-          if (this.#connection === connection) this.#drop('unauthorized')
-          return
-        }
-        text = await answerChallenge(signer, nonce, this.#port.member)
+        text = await answerChallenge(signer, nonce, member, genesis)
       } catch {
         if (this.#connection === connection) this.#drop(undefined)
         return

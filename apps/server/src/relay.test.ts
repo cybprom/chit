@@ -1,11 +1,11 @@
-import { answerChallenge, deviceIdOf, type Frame, type Output, PROTOCOL, parseChallenge, type Record, RecordSet, type Received, type Signer, Session, seqOf, toBase64Url } from 'chit-ledger'
+import { answerChallenge, deviceIdOf, type Frame, fromBase64Url, groupIdOf, type Output, PROTOCOL, parseChallenge, type Record, RecordSet, type Received, type Signer, Session, seqOf, toBase64Url } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
 import { nodeSql } from './node-sql.ts'
 import { ATTACHMENT_BUDGET, AUTH_TIMEOUT_MS, CLOSE_CODE, GroupRelay, trimVector } from './relay.ts'
 import type { Socket, Sql } from './sql.ts'
 
 // A device: a real non-extractable P-256 key, as the web Signer holds one.
-type Device = { readonly signer: Signer; readonly id: string; readonly key: string }
+type Device = { readonly signer: Signer; readonly id: string; readonly key: string; readonly raw: Uint8Array }
 
 const device = async (): Promise<Device> => {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
@@ -14,7 +14,7 @@ const device = async (): Promise<Device> => {
     publicKey: async () => raw,
     sign: async (bytes) => new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new Uint8Array(bytes))),
   }
-  return { signer, id: deviceIdOf(raw), key: toBase64Url(raw) }
+  return { signer, id: deviceIdOf(raw), key: toBase64Url(raw), raw }
 }
 
 const write = (set: RecordSet, replica: string, author: string, body: Record['body'] = { type: 'test.note' }): Record => {
@@ -32,17 +32,36 @@ const apply = (set: RecordSet, records: readonly Record[]): Received => {
   return results.some((r) => r === 'gap' || r === 'missing-deps') ? 'declined' : 'ok'
 }
 
-// Frames wait in one queue, so neither side is re-entered while it is still sending.
+// The device that made a group, and the salt its id commits to (ADR-0018).
+type Creator = { readonly device: Device; readonly salt: string }
+
+const groupOf = ({ device: d, salt }: Creator): string => groupIdOf(d.raw, fromBase64Url(salt) ?? new Uint8Array())
+
+// One group's object. Frames wait in one queue, so neither side is re-entered while it is
+// still sending.
 class Server {
   readonly sql: Sql
+  readonly creator: Creator | undefined
+  readonly group: string
   readonly sockets = new Set<FakeSocket>()
   readonly queue: (() => void)[] = []
   clock = 1_000_000
   relay: GroupRelay
 
-  constructor(sql: Sql = nodeSql()) {
+  constructor(sql: Sql = nodeSql(), creator?: Creator) {
     this.sql = sql
+    this.creator = creator
+    this.group = creator === undefined ? 'f'.repeat(32) : groupOf(creator)
     this.relay = this.#start()
+  }
+
+  static async create(sql: Sql = nodeSql(), as?: Device): Promise<Server> {
+    return new Server(sql, { device: as ?? (await device()), salt: toBase64Url(crypto.getRandomValues(new Uint8Array(16))) })
+  }
+
+  // The creator's genesis, while the group is still empty.
+  genesisFor(as: Device): string | undefined {
+    return this.devices().length === 0 && this.creator?.device === as ? this.creator.salt : undefined
   }
 
   #start(): GroupRelay {
@@ -108,10 +127,15 @@ class FakeSocket implements Socket {
   }
 }
 
+const creatorOf = (server: Server): Device => {
+  if (server.creator === undefined) throw new Error('no creator')
+  return server.creator.device
+}
+
 const open = (server: Server): FakeSocket => {
   const socket = new FakeSocket()
   server.sockets.add(socket)
-  server.relay.accept(socket)
+  server.relay.accept(socket, server.group)
   return socket
 }
 
@@ -121,13 +145,14 @@ const nonceOf = (socket: FakeSocket): string => {
   return challenge.nonce
 }
 
-// Answers the socket's challenge as `as`, claiming `member`.
-const authenticate = async (server: Server, socket: FakeSocket, as: Device, member: string): Promise<void> => {
-  await server.relay.message(socket, await answerChallenge(as.signer, nonceOf(socket), member))
+// Answers the socket's challenge as `as`, claiming `member`; as the creator of an empty
+// group, with its genesis unless given one, or null for none.
+const authenticate = async (server: Server, socket: FakeSocket, as: Device, member: string, genesis: string | null = server.genesisFor(as) ?? null): Promise<void> => {
+  await server.relay.message(socket, await answerChallenge(as.signer, nonceOf(socket), member, genesis ?? undefined))
 }
 
-// A device running the core's client session over a fake socket. The first device on a
-// server registers by trust on first use; later ones are bound directly, as only invite
+// A device running the core's client session over a fake socket. The group's creator
+// registers by trust on first use; later ones are bound directly, as only invite
 // redemption will do once it exists.
 class Client {
   readonly set = new RecordSet()
@@ -147,13 +172,14 @@ class Client {
   }
 
   static async join(server: Server, options: { member?: string; chunk?: number; as?: Device } = {}): Promise<Client> {
-    const as = options.as ?? (await device())
+    const empty = server.devices().length === 0
+    const as = options.as ?? (empty && server.creator !== undefined ? server.creator.device : await device())
     const member = options.member ?? 'm1'
-    if (server.devices().length > 0 && !server.devices().some((d) => d.id === as.id)) server.relay.bind(as.id, as.key, member)
+    if (!empty && !server.devices().some((d) => d.id === as.id)) server.relay.bind(as.id, as.key, member)
     const client = new Client(server, as, member, options.chunk ?? 3)
     const { socket } = client
     server.sockets.add(socket)
-    server.relay.accept(socket)
+    server.relay.accept(socket, server.group)
     socket.onSend = (text) => server.queue.push(() => client.#run(client.session.frame(text)))
     socket.onClose = (reason) => server.queue.push(() => client.closes.push(reason))
     await authenticate(server, socket, as, member)
@@ -183,9 +209,10 @@ class Client {
 
 // An authenticated socket driven by hand, for frames a correct client would never send.
 const raw = async (server: Server, vector: { [replica: string]: number } = {}, options: { as?: Device; member?: string } = {}) => {
-  const as = options.as ?? (await device())
+  const empty = server.devices().length === 0
+  const as = options.as ?? (empty && server.creator !== undefined ? server.creator.device : await device())
   const member = options.member ?? 'm1'
-  if (server.devices().length > 0 && !server.devices().some((d) => d.id === as.id)) server.relay.bind(as.id, as.key, member)
+  if (!empty && !server.devices().some((d) => d.id === as.id)) server.relay.bind(as.id, as.key, member)
   const socket = open(server)
   await authenticate(server, socket, as, member)
   const say = (frame: Frame | string) => server.relay.message(socket, typeof frame === 'string' ? frame : JSON.stringify(frame))
@@ -202,7 +229,7 @@ const vectorOf = (server: Server) => {
 
 describe('two devices through the relay', () => {
   it('converge, and every record the relay holds is in SQLite', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     const b = await Client.join(server)
     for (let i = 0; i < 4; i++) a.write()
@@ -216,7 +243,7 @@ describe('two devices through the relay', () => {
   })
 
   it('relays a record written while live to the other device', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     const b = await Client.join(server)
     server.flush()
@@ -226,7 +253,7 @@ describe('two devices through the relay', () => {
   })
 
   it('stores and relays a body type nobody knows (I11)', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     const b = await Client.join(server)
     const record = a.write({ type: 'from.the.future', x: [1, 2] })
@@ -237,7 +264,7 @@ describe('two devices through the relay', () => {
 
 describe('storage', () => {
   it('keeps every record across a restart, and a late joiner receives them all', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     const b = await Client.join(server)
     for (let i = 0; i < 4; i++) {
@@ -253,7 +280,7 @@ describe('storage', () => {
   })
 
   it('sends a delta in (lamport, replica, seq) order, lamport derived at ingest and kept in the index', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     const b = await Client.join(server)
     a.write()
@@ -295,7 +322,7 @@ describe('a failed write', () => {
       },
       transaction: (fn) => inner.transaction(fn),
     }
-    const server = new Server(sql)
+    const server = await Server.create(sql)
     const a = await Client.join(server)
     a.write()
     server.flush()
@@ -313,7 +340,7 @@ describe('a failed write', () => {
 
 describe('hibernation (ADR-0017)', () => {
   it('keeps sockets open across a sleep: relays, catches up and takes writes with no reconnect', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     const b = await Client.join(server)
     for (let i = 0; i < 4; i++) a.write()
@@ -330,17 +357,17 @@ describe('hibernation (ADR-0017)', () => {
   })
 
   it('sleeps mid-challenge and still accepts the answer, then sleeps mid-handshake and accepts the hello', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const socket = open(server)
     server.hibernate()
-    await authenticate(server, socket, await device(), 'm1')
+    await authenticate(server, socket, creatorOf(server), 'm1')
     server.hibernate()
     server.relay.message(socket, JSON.stringify({ t: 'hello', protocol: PROTOCOL, vector: {} }))
     expect(socket.frames().map((f) => f.t)).toEqual(['challenge', 'ready', 'ack'])
   })
 
   it('sleeps while a chunk is unacknowledged, then resends rather than loses it', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     for (let i = 0; i < 6; i++) a.write()
     server.flush()
@@ -352,7 +379,7 @@ describe('hibernation (ADR-0017)', () => {
   })
 
   it('keeps what it saves for a socket within the attachment budget', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const vector = Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`replica-${String(i).padStart(4, '0')}-abcdefgh`, i + 1]))
     const r = await raw(server, vector)
     expect(r.socket.closed).toBeUndefined()
@@ -370,7 +397,7 @@ describe('trimVector', () => {
 
 describe('ingest refuses (I17, ADR-0009)', () => {
   const held = async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     a.write()
     server.flush()
@@ -450,7 +477,7 @@ describe('ingest refuses (I17, ADR-0009)', () => {
   })
 
   it('forgets a closed socket and relays to the rest', async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     const b = await Client.join(server)
     const r = await raw(server)
@@ -468,7 +495,7 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
   const kinds = (socket: FakeSocket) => socket.frames().map((f) => f.t as string)
   // A group with one device that has written, so there is something to leak.
   const busy = async () => {
-    const server = new Server()
+    const server = await Server.create()
     const a = await Client.join(server)
     for (let i = 0; i < 4; i++) a.write()
     server.flush()
@@ -588,55 +615,98 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
     })
   })
 
-  describe('trust on first use', () => {
-    it('binds the first device on an empty group to the member it claims', async () => {
-      const server = new Server()
-      const first = await device()
+  describe('trust on first use, by genesis (ADR-0018)', () => {
+    it("binds the group's creator, proving the id commits to its key, to the member it claims", async () => {
+      const server = await Server.create()
+      const creator = server.creator?.device
+      if (creator === undefined) throw new Error('no creator')
       const socket = open(server)
-      await authenticate(server, socket, first, 'maya')
+      await authenticate(server, socket, creator, 'maya')
       expect(kinds(socket)).toEqual(['challenge', 'ready'])
-      expect(server.devices()).toEqual([{ id: first.id, member: 'maya' }])
+      expect(server.devices()).toEqual([{ id: creator.id, member: 'maya' }])
     })
 
-    it('keeps the binding across a restart and admits the device again as the same member', async () => {
-      const server = new Server()
-      const first = await device()
-      await authenticate(server, open(server), first, 'maya')
+    it('keeps the binding across a restart and admits the creator again without genesis', async () => {
+      const server = await Server.create()
+      const creator = server.creator?.device
+      if (creator === undefined) throw new Error('no creator')
+      await authenticate(server, open(server), creator, 'maya')
       server.restart()
       const again = open(server)
-      await authenticate(server, again, first, 'maya')
+      await authenticate(server, again, creator, 'maya', null)
       expect(kinds(again)).toEqual(['challenge', 'ready'])
     })
 
-    it('refuses a second, unbound device once the group has one', async () => {
-      const { server } = await busy()
+    it("refuses an invitee's key claiming the empty group, even as the creator's member and with the creator's salt", async () => {
+      const server = await Server.create()
+      const invitee = await device()
+      for (const genesis of [server.creator?.salt ?? null, null, toBase64Url(new Uint8Array(16).fill(3))]) {
+        const socket = open(server)
+        await authenticate(server, socket, invitee, 'maya', genesis)
+        refused(socket, 'unauthorized')
+        expect(kinds(socket)).toEqual(['challenge'])
+      }
+      expect(server.devices()).toEqual([])
+      const creator = server.creator?.device
+      if (creator === undefined) throw new Error('no creator')
       const socket = open(server)
-      await authenticate(server, socket, await device(), 'm1')
+      await authenticate(server, socket, creator, 'maya')
+      expect(kinds(socket)).toEqual(['challenge', 'ready'])
+    })
+
+    it('refuses the creator on an empty group without genesis, or with another salt', async () => {
+      const server = await Server.create()
+      const creator = server.creator?.device
+      if (creator === undefined) throw new Error('no creator')
+      for (const genesis of [null, toBase64Url(new Uint8Array(16).fill(3))]) {
+        const socket = open(server)
+        await authenticate(server, socket, creator, 'maya', genesis)
+        refused(socket, 'unauthorized')
+      }
+      expect(server.devices()).toEqual([])
+    })
+
+    it("refuses another group's creator with its own genesis", async () => {
+      const groupA = await Server.create()
+      const groupB = await Server.create()
+      const creatorA = groupA.creator
+      if (creatorA === undefined) throw new Error('no creator')
+      const socket = open(groupB)
+      await authenticate(groupB, socket, creatorA.device, 'maya', creatorA.salt)
       refused(socket, 'unauthorized')
-      expect(kinds(socket)).toEqual(['challenge'])
-      expect(server.devices()).toHaveLength(1)
     })
 
     it('refuses a second, unbound device on a group that has a device but no records yet', async () => {
-      const server = new Server()
-      await authenticate(server, open(server), await device(), 'maya')
+      const server = await Server.create()
+      const creator = server.creator
+      if (creator === undefined) throw new Error('no creator')
+      await authenticate(server, open(server), creator.device, 'maya')
       expect(server.rows()).toEqual([])
       const socket = open(server)
-      await authenticate(server, socket, await device(), 'maya')
+      await authenticate(server, socket, await device(), 'maya', creator.salt)
       refused(socket, 'unauthorized')
       expect(server.devices()).toHaveLength(1)
     })
 
-    it('refuses an unbound device on a group that has records but no devices', async () => {
+    it('refuses even the creator with genesis on a group that has records but no devices', async () => {
       const sql = nodeSql()
-      new Server(sql)
+      const first = await Server.create(sql)
       const record: Record = { dot: { replica: 'x', seq: 1 }, deps: {}, author: 'm', wall: 0, body: { type: 't' } }
       sql.exec('INSERT INTO records (replica, seq, lamport, json) VALUES (?, ?, ?, ?)', 'x', 1, 1, JSON.stringify(record))
-      const server = new Server(sql)
+      const server = new Server(sql, first.creator)
+      const creator = server.creator
+      if (creator === undefined) throw new Error('no creator')
       const socket = open(server)
-      await authenticate(server, socket, await device(), 'm1')
+      await authenticate(server, socket, creator.device, 'maya', creator.salt)
       refused(socket, 'unauthorized')
       expect(server.devices()).toEqual([])
+    })
+
+    it('ignores genesis from a bound device once the group has one', async () => {
+      const { server, a } = await busy()
+      const socket = open(server)
+      await authenticate(server, socket, a.device, a.member, server.creator?.salt ?? null)
+      expect(kinds(socket)).toEqual(['challenge', 'ready'])
     })
 
     it('refuses a bound device claiming another member', async () => {
@@ -645,6 +715,16 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       await authenticate(server, socket, a.device, 'someone-else')
       refused(socket, 'unauthorized')
       expect(kinds(socket)).toEqual(['challenge'])
+    })
+
+    it('keeps the group id it was opened with across a sleep mid-challenge', async () => {
+      const server = await Server.create()
+      const creator = server.creator?.device
+      if (creator === undefined) throw new Error('no creator')
+      const socket = open(server)
+      server.hibernate()
+      await authenticate(server, socket, creator, 'maya')
+      expect(kinds(socket)).toEqual(['challenge', 'ready'])
     })
   })
 
@@ -660,8 +740,8 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
 
     it('holds a device bound in two groups to the member each group bound it to', async () => {
       const shared = await device()
-      const groupA = new Server()
-      const groupB = new Server()
+      const groupA = await Server.create(undefined, shared)
+      const groupB = await Server.create(undefined, shared)
       await Client.join(groupA, { as: shared, member: 'in-a' })
       await Client.join(groupB, { as: shared, member: 'in-b' })
       const intoB = open(groupB)
@@ -673,7 +753,7 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
   describe('authorship on ingest (I13)', () => {
     // Group with two members: a (m1) and b (m2), and a second device of m1.
     const group = async () => {
-      const server = new Server()
+      const server = await Server.create()
       const a = await Client.join(server, { member: 'm1' })
       const b = await Client.join(server, { member: 'm2' })
       const a2 = await device()
