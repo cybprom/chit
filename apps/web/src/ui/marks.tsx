@@ -18,6 +18,15 @@ export function Plus() {
   )
 }
 
+// The caret: a picker opens from here (DESIGN §10.6). Filled, with square corners.
+export function Caret() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 10 10" width="0.55em" height="0.55em" className="shrink-0">
+      <path d="M0 2.5h10L5 8.5z" fill="currentColor" />
+    </svg>
+  )
+}
+
 // The arrow, pointing back or forward; square-ended like the plus.
 export function Arrow({ back = false }: { back?: boolean }) {
   return (

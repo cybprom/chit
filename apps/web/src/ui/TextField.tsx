@@ -62,6 +62,27 @@ export function TextField({ id, label, placeholder, value, onChange, autoComplet
   )
 }
 
+// A field sharing a row with something else, at the row's type (DESIGN §10.30, decided
+// 2026-11-22 for the expense description).
+export function InlineField({ label, placeholder, value, onChange, onFocus, onEnter }: Omit<FieldProps, 'id' | 'autoComplete' | 'autoFocus' | 'onBlur'> & { onFocus?: () => void; onEnter?: () => void }) {
+  return (
+    <div className="relative min-w-0 flex-1">
+      <input
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onFocus={onFocus}
+        onKeyDown={(event) => event.key === 'Enter' && onEnter?.()}
+        autoComplete="off"
+        enterKeyHint="done"
+        className={`${FIELD} min-h-tap w-full type-body`}
+      />
+      <FocusLine />
+    </div>
+  )
+}
+
 // A field that is a row: the row's type, the row's hairline as its focus line.
 export function RowField({ label, placeholder, value, onChange, onBlur, aside }: Omit<FieldProps, 'id' | 'autoComplete' | 'autoFocus'> & { aside?: ReactNode }) {
   return (

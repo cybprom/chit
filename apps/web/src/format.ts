@@ -28,3 +28,11 @@ export function initials(name: string): string {
 export function firstName(name: string): string {
   return words(name)[0] ?? ''
 }
+
+export type CurrencyChoice = { readonly code: string; readonly glyph: string; readonly name: string }
+
+// Every ISO currency the runtime knows, by code. English names, as all copy is English.
+export function currencies(): readonly CurrencyChoice[] {
+  const names = new Intl.DisplayNames('en', { type: 'currency' })
+  return [...Intl.supportedValuesOf('currency')].sort().map((code) => ({ code, glyph: currencyOf(code).glyph, name: names.of(code) ?? code }))
+}

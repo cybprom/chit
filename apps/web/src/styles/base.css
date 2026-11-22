@@ -20,6 +20,11 @@
     border-radius: 0;
   }
 
+  /* A sheet does not dim what is behind it: no scrim colour exists (DESIGN §10.6, §10.9). */
+  dialog::backdrop {
+    background: transparent;
+  }
+
   /* A control without focus-ring still gets the DESIGN §3 ring, never the browser's. */
   :focus-visible {
     outline: var(--focus-width) solid var(--focus-color, var(--focus));

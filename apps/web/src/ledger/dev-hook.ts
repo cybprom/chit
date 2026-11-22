@@ -51,6 +51,12 @@ export const devHook = {
     const members = among === undefined ? everyone : among.map((who) => memberOf(ledger, who))
     return ledger.replica.addExpense({ amountMinor, paidBy: memberOf(ledger, paidBy), split: { kind: 'equal', members }, description, date })
   },
+  // What was written, as the screen that shows it in full does not exist yet.
+  async expenses(): Promise<readonly { description: string; date: string; amountMinor: number; paidBy: string }[]> {
+    return (await current()).replica.getSnapshot().expenses.flatMap((e) =>
+      e.status === 'live' && e.money !== null && e.words !== null ? [{ description: e.words.description, date: e.words.date, amountMinor: e.money.amountMinor, paidBy: e.money.paidBy }] : [],
+    )
+  },
   async invite(who: string): Promise<{ group: GroupId; token: string }> {
     const ledger = await current()
     return { group: ledger.replica.group, token: await ledger.replica.createInvite(memberOf(ledger, who)) }

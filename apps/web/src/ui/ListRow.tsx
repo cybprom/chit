@@ -4,7 +4,8 @@ export function ListRow({ name, by, amount }: { name: string; by: string; amount
   return (
     <li className="flex items-baseline justify-between gap-3 type-list text-ink-quiet">
       <span className="truncate">
-        {name} · {by}
+        {/* Nothing typed for it: the payer alone, no dangling interpunct. */}
+        {name === '' ? by : `${name} · ${by}`}
       </span>
       <span className="shrink-0">{amount}</span>
     </li>

@@ -64,6 +64,17 @@ export const startCommand = (name: string): Command | Pending =>
 export const createCommand = (name: string): Command | Pending =>
   name.trim() === '' ? { words: 'NAME THE GROUP', inactive: true } : { words: `CREATE ${name.trim().toUpperCase()}`, signal: ACTION }
 
+// Adding is screen 01's one action; the button repeats the amount (assertion 04).
+export function addCommand(amountMinor: number, sharing: number, digits: number): Command | Pending {
+  if (amountMinor < 1) return { words: 'TYPE AN AMOUNT', inactive: true }
+  if (sharing === 0) return { words: 'PICK WHO SHARED', inactive: true }
+  return { words: `ADD ${amount(amountMinor, digits)}`, signal: ACTION }
+}
+
+// The field taking keypad input carries the rail as a cursor while the keypad is open:
+// the same next action mid-flight (DESIGN §4, assertion 06).
+export const keypadCursor = (): ActionSignal => ACTION
+
 // With no groups, making one is the only thing to do (screen 21, left).
 export const firstGroupCommand = (): Command => ({ words: 'MAKE A GROUP', signal: ACTION })
 

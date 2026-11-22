@@ -2,6 +2,7 @@ import { lazy, Suspense, useSyncExternalStore } from 'react'
 import { setDeviceName } from './ledger/device.ts'
 import { useDevice } from './ledger/hooks.ts'
 import { onNavigate, routeOf } from './route.ts'
+import AddExpense from './screens/AddExpense.tsx'
 import Balance from './screens/Balance.tsx'
 import FirstRun from './screens/FirstRun.tsx'
 import Groups from './screens/Groups.tsx'
@@ -26,6 +27,8 @@ export function App() {
       return <Named screen={route.screen} />
     case 'group':
       return <Balance key={route.group} group={route.group} />
+    case 'add-expense':
+      return <AddExpense key={route.group} group={route.group} />
     case 'specimen':
       return (
         <Suspense fallback={null}>

@@ -713,6 +713,11 @@ For each: what is missing, and the principle that should guide the choice.
    motion spec mentions sheets and `--field-raised` is assigned to them. Principle: one
    sheet pattern, entering on the y-axis at `--duration-sheet`, rows in the 05 grammar.
    Never a native `<select>` popup styled by the OS.
+
+   **Decided 2026-11-22.** WHEN stores a calendar date, so the sheet offers `Today` (the
+   default), `Yesterday`, then each earlier day as a word row (`Thu 19 November`), going
+   back one year, in the sheet's scrolling list. `Last night` is not offered: it would
+   write the same date as `Yesterday`. No month grid and no native date picker.
 7. **Percentage split.** Described as "the same screen with a % on each row". Principle:
    literally that; change nothing else from 02.
 
@@ -852,6 +857,11 @@ For each: what is missing, and the principle that should guide the choice.
     `Name the group`). A field is focused when its screen opens. A field inside a row
     (Add someone, an added name on 19) is that row's own type, with the same focus line
     and placeholder colour.
+
+    **Decided 2026-11-22.** An expense description (`What was it for?` on 01) shares its
+    row with WHEN, so it is a field inside a row: Archivo `body`, with the same focus line
+    and placeholder colour. It is not the field size, and it is not focused on open,
+    because the amount is.
 31. **Header.**
     - The wordmark (04, 21, 22) is the header title `TALLY` with no label.
     - A person's own name on the right of a header, and on the right of the You row on 19,
@@ -898,6 +908,11 @@ For each: what is missing, and the principle that should guide the choice.
     CREATE.
 42. **Currency on 19**, until the sheet pattern exists: `EVERYTHING IN` and a fixed
     `€ EUR` with no caret. The picker comes with the sheet (§10.6).
+
+    **Decided 2026-11-22.** Create group picks its currency on the §10.6 sheet; the row
+    under `EVERYTHING IN` carries the caret. Add expense shows the group's currency glyph
+    beside the amount with no caret, because an expense cannot have its own currency until
+    currencies are built.
 43. **Back from a group.** The label above the group title is `← ALL GROUPS`: mono `label`,
     `--ink-meta`, the arrow drawn as the §10.23 mark, a link to the group list with a 44px
     hit area. It replaces `GROUP` on the group screen.

@@ -4,6 +4,7 @@ import type { GroupId } from 'chit-ledger'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useNow, useSync, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
+import { addPath, navigate } from '../route.ts'
 import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
 import { footerWords } from '../ui/footer-state.ts'
 import { Header, HeaderBack, HeaderChips } from '../ui/Header.tsx'
@@ -27,6 +28,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
   const me = ledger.replica.member
   const screen = balanceScreen(view, me, balanceObligation(view, me))
   const { command } = screen
+  const add = () => navigate(addPath(ledger.replica.group))
 
   return (
     <Screen
@@ -34,10 +36,16 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       bottom={
         <>
           <SyncFooter words={footerWords(sync.status, sync.movedAt, now)} />
-          {/* Payments and adding an expense are not built yet: both commands do nothing. */}
+          {/* Payments are not built yet: PAY and SETTLE do nothing. */}
           <CommandBar
-            action={command && <CommandButton signal={command.signal}>{command.words}</CommandButton>}
-            rest={screen.add && <CommandButton>{screen.add}</CommandButton>}
+            action={
+              command && (
+                <CommandButton signal={command.signal} onClick={screen.state === 'empty' ? add : undefined}>
+                  {command.words}
+                </CommandButton>
+              )
+            }
+            rest={screen.add && <CommandButton onClick={add}>{screen.add}</CommandButton>}
           />
         </>
       }

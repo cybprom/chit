@@ -7,7 +7,7 @@ type CommandButtonProps = {
   signal?: ActionSignal | undefined
   // Waiting for input: says what is missing and does nothing (DESIGN §10.9).
   inactive?: boolean
-  onClick?: () => void
+  onClick?: (() => void) | undefined
   type?: 'button' | 'submit'
   form?: string
   children: ReactNode
