@@ -191,7 +191,9 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 | `reopen.request` | paymentId | either party |
 | `reopen.answer` | requestId, accept | valid only from the other party |
 
-`money` = `{ amountMinor, currency, rate?, paidBy, split: { kind, shares[] } }`.
+`money` = `{ amountMinor, currency, rate?, payers[], split: { kind, shares[] } }`, where a
+payer is `{ member, amountMinor }`: at least one, each at least one unit, no member
+twice, summing exactly to the amount (ADR-0016, amendment 2026-11-23).
 `words` = `{ description, date, note? }`. `date` is a calendar date the user asserted.
 
 Known bodies are read strictly. An `expense.rev` or `expense.remove` with a field not
@@ -257,9 +259,11 @@ to 10 000. Shares are listed in member id order.
   version left alone, the value that group had in the fold of what its author had seen.
 
 Balances use the result of all of the above (ADR-0016).
-An expense counts toward balances only if its currency is the group's and its payer
-and every sharer are members; otherwise it is shown and counts for nothing, for the
-same reason as strict known bodies.
+An expense counts toward balances only if its currency is the group's and every payer
+and every sharer is a member; otherwise it is shown and counts for nothing, for the
+same reason as strict known bodies. Net is what a member paid minus their share.
+Pairwise, sharers in member order divide their share across the payers in proportion to
+what each is still owed, so pairwise rows always add up to net (ADR-0016).
 
 ### Payments and the barrier
 
@@ -452,5 +456,8 @@ Stated here so nobody discovers them later and calls them bugs.
   stored and ignored there (I11). Until every device updates, a newer and an older
   device can show different views of the same set. The server can refuse a client whose
   protocol is too old (ADR-0009, second amendment); it does not force an update sooner.
+- **The record format is not stable until the first npm release.** Until then a body
+  shape can change without migration; records in an older shape are stored and ignored
+  under the strict-bodies rule, and a development device clears its storage once.
 - **Plan determinism is per algorithm version.** Devices on different app versions could
   compute different plans. Once someone acts, the payment is data and is the same for all.

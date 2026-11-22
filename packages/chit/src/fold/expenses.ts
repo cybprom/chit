@@ -1,6 +1,6 @@
 // The expense fold. Every rule here is ADR-0016.
 import { compareDots, compareText, concurrent, type Dot, inPast, type VersionVector } from '../clock.ts'
-import { isSplitOf, type Share, type Split } from '../money.ts'
+import { isPaidBy, isSplitOf, type Payer, type Share, type Split } from '../money.ts'
 import { type FoldRecord, hasExactly, isCount, isName, isObject, type MemberId, sameContent } from '../record.ts'
 
 export type ExpenseId = string
@@ -8,7 +8,7 @@ export type ExpenseId = string
 export type Group = 'money' | 'words'
 export const GROUPS: readonly Group[] = ['money', 'words']
 
-export type Money = { readonly amountMinor: number; readonly currency: string; readonly paidBy: MemberId; readonly split: Split }
+export type Money = { readonly amountMinor: number; readonly currency: string; readonly payers: readonly Payer[]; readonly split: Split }
 export type Words = { readonly description: string; readonly date: string; readonly note?: string }
 export type Values = { readonly money: Money; readonly words: Words }
 // Carries only the groups it changes.
@@ -40,7 +40,7 @@ const sameDot = (a: Dot, b: Dot): boolean => a.replica === b.replica && a.seq ==
 
 const isKind = (x: unknown): x is Split['kind'] => x === 'equal' || x === 'exact' || x === 'percent'
 
-// Shares come back in member order, so two equal splits are structurally equal.
+// Shares and payers come back in member order, so two equal values are structurally equal.
 const readShares = (x: unknown): Share[] | undefined => {
   if (!Array.isArray(x)) return undefined
   const items: readonly unknown[] = x
@@ -56,14 +56,17 @@ const readShares = (x: unknown): Share[] | undefined => {
 
 // Exactly the fields this fold knows. Money with a field it cannot interpret is not counted.
 const readMoney = (x: unknown): Money | undefined => {
-  if (!isObject(x) || !hasExactly(x, ['amountMinor', 'currency', 'paidBy', 'split'])) return undefined
-  const { amountMinor, currency, paidBy, split } = x
-  if (typeof amountMinor !== 'number' || !isName(currency) || !isName(paidBy)) return undefined
+  if (!isObject(x) || !hasExactly(x, ['amountMinor', 'currency', 'payers', 'split'])) return undefined
+  const { amountMinor, currency, split } = x
+  if (typeof amountMinor !== 'number' || !isName(currency)) return undefined
+  // Payers have the shape of shares: a member and a whole amount.
+  const payers = readShares(x.payers)
+  if (payers === undefined || !isPaidBy(amountMinor, payers)) return undefined
   if (!isObject(split) || !hasExactly(split, ['kind', 'shares']) || !isKind(split.kind)) return undefined
   const shares = readShares(split.shares)
   // I6: a version whose shares do not sum to its amount is ignored.
   if (shares === undefined || !isSplitOf(amountMinor, shares)) return undefined
-  return { amountMinor, currency, paidBy, split: { kind: split.kind, shares } }
+  return { amountMinor, currency, payers, split: { kind: split.kind, shares } }
 }
 
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/

@@ -1,7 +1,7 @@
 export type { Causal, Dot, ReplicaId, VersionVector } from './clock.ts'
 export { compareDots, compareText, concurrent, covers, dominates, inPast, seqOf } from './clock.ts'
-export type { MoneyErrorReason, Part, Share, Split } from './money.ts'
-export { isSplitOf, MoneyError, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
+export type { MoneyErrorReason, Owed, Part, Payer, Share, Split } from './money.ts'
+export { divideShares, isPaidBy, isSplitOf, MoneyError, payersOf, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 export type {
   ExpenseErrorReason,
   ExpenseEvent,

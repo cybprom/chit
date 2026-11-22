@@ -24,6 +24,10 @@ export const SHAPES = [
   'a removed expense restored',
   'an expense uncounted: foreign currency',
   'an expense uncounted: unknown member',
+  'an expense uncounted: a payer not a member',
+  'an expense paid by two people',
+  'an expense paid by three people',
+  'several payers, shares that do not divide across them',
   'concurrent renames of one member',
   'a contested expense at the end of the run',
 ] as const
@@ -75,6 +79,13 @@ function check(peer: Peer, view: View, tally: Tally, atEnd: boolean): void {
     expectNothingDropped(versions, e.id, tally)
     if (e.uncounted === 'foreign-currency') tally.shapes.add('an expense uncounted: foreign currency')
     if (e.uncounted === 'unknown-member') tally.shapes.add('an expense uncounted: unknown member')
+    if (e.money !== null) {
+      const { amountMinor, payers, split } = e.money
+      if (e.uncounted === 'unknown-member' && payers.some((x) => !view.members.some((m) => m.id === x.member))) tally.shapes.add('an expense uncounted: a payer not a member')
+      if (payers.length === 2) tally.shapes.add('an expense paid by two people')
+      if (payers.length === 3) tally.shapes.add('an expense paid by three people')
+      if (payers.length > 1 && split.shares.some((sh) => payers.some((x) => (sh.amountMinor * x.amountMinor) % amountMinor !== 0))) tally.shapes.add('several payers, shares that do not divide across them')
+    }
     const graph = expenseGraph(versions, e.id)
     if (graph === undefined) continue
     if (graph.heads.length > 2) tally.shapes.add('more than two heads')

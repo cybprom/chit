@@ -4,6 +4,7 @@ import { concurrent, type Dot, inPast, seqOf } from '../clock.ts'
 import { splitEqually } from '../money.ts'
 import { type Body, type FoldRecord, forFold, type Record, sameContent } from '../record.ts'
 import { RecordSet } from '../set.ts'
+import { fold } from './index.ts'
 import {
   draftAdd,
   draftEdit,
@@ -31,7 +32,7 @@ const DATE = '2026-11-16'
 const money = (amountMinor: number, paidBy = 'maya', among: readonly string[] = ALL): Money => ({
   amountMinor,
   currency: 'EUR',
-  paidBy,
+  payers: [{ member: paidBy, amountMinor }],
   split: splitEqually(amountMinor, among),
 })
 const words = (description: string): Words => ({ description, date: DATE })
@@ -93,7 +94,7 @@ class Peer {
       money: {
         ...base.money,
         amountMinor: change.amountMinor ?? base.money.amountMinor,
-        paidBy: change.paidBy ?? base.money.paidBy,
+        payers: [{ member: change.paidBy ?? base.money.payers[0]?.member ?? 'maya', amountMinor: change.amountMinor ?? base.money.amountMinor }],
         split: splitEqually(
           change.amountMinor ?? base.money.amountMinor,
           base.money.split.shares.map((share) => share.member),
@@ -939,7 +940,7 @@ describe('a version the fold cannot read is stored and ignored', () => {
 
   it('ignores a malformed money or words group', () => {
     ignored((body) => ({ ...body, money: { ...body.money, currency: '' } }))
-    ignored((body) => ({ ...body, money: { ...body.money, paidBy: 7 } }))
+    ignored((body) => ({ ...body, money: { ...body.money, payers: 7 } }))
     ignored((body) => ({ ...body, money: { ...body.money, split: { ...body.money?.split, kind: 'thirds' } } }))
     ignored((body) => ({ ...body, money: { ...body.money, rate: 2 } }))
     ignored((body) => ({ ...body, money: { ...body.money, split: { ...body.money?.split, rounding: 'up' } } }))
@@ -950,6 +951,39 @@ describe('a version the fold cannot read is stored and ignored', () => {
     ignored((body) => ({ ...body, words: { ...body.words, mood: 'good' } }))
     ignored((body) => ({ ...body, expenseId: '' }))
     ignored((body) => ({ ...body, extra: 1 }))
+  })
+
+  it('ignores payers that are empty, repeated, below one unit, or do not sum to the amount', () => {
+    ignored((body) => ({ ...body, money: { ...body.money, payers: [] } }))
+    ignored((body) => ({ ...body, money: { ...body.money, payers: [{ member: 'maya', amountMinor: 14999 }] } }))
+    ignored((body) => ({ ...body, money: { ...body.money, payers: [{ member: 'maya', amountMinor: 15000 }, { member: 'sam', amountMinor: 0 }] } }))
+    ignored((body) => ({ ...body, money: { ...body.money, payers: [{ member: 'maya', amountMinor: 7500 }, { member: 'maya', amountMinor: 7500 }] } }))
+    ignored((body) => ({ ...body, money: { ...body.money, payers: [{ member: 'maya', amountMinor: 7500.5 }, { member: 'sam', amountMinor: 7499.5 }] } }))
+    ignored((body) => ({ ...body, money: { ...body.money, payers: [{ member: 'maya', amountMinor: 15000, share: 1 }] } }))
+    ignored((body) => ({ ...body, money: { ...body.money, payers: [{ member: '', amountMinor: 15000 }] } }))
+  })
+
+  it('reads several payers, whatever order they were written in', () => {
+    const w = dinner()
+    const payers = [
+      { member: 'sam', amountMinor: 5000 },
+      { member: 'maya', amountMinor: 10000 },
+    ]
+    rev(w.maya, w.id, (body) => ({ ...body, money: { ...body.money, payers } }))
+    expect(w.maya.expense(w.id)).toMatchObject({ money: { payers: [payers[1], payers[0]] } })
+  })
+
+  // The format before several payers. Unpublished, so not migrated: read strictly, ignored.
+  it('ignores money in the single-payer shape, as an edit and as a new expense, without throwing', () => {
+    ignored((body) => {
+      const { payers, ...rest } = body.money ?? money(15000)
+      return { ...body, money: { ...rest, paidBy: payers[0]?.member } }
+    })
+    const p = new Peer('r-maya', 'maya')
+    const { payers, ...rest } = money(9000)
+    p.write(() => ({ ...draftAdd('e-old', values(9000, 'Dinner')), money: { ...rest, paidBy: payers[0]?.member } }))
+    expect(p.view()).toEqual([])
+    expect(fold(p.set).balances.net.every((row) => row.amountMinor === 0)).toBe(true)
   })
 
   it('reads a note in the words group', () => {

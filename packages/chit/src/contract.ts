@@ -203,7 +203,7 @@ export function storageContract(harness: StorageHarness): ContractCase[] {
     const b = await Replica.open({ storage: other, runtime, signer: new MemorySigner('rb') }, a.group)
     const drivers = [new SyncDriver(a, options), new SyncDriver(b, options)]
     for (const d of drivers) d.start()
-    const spend = (amountMinor: number) => ({ amountMinor, paidBy: a.member, split: { kind: 'equal' as const, members: [a.member] }, description: `x${amountMinor}`, date: '2026-11-20' })
+    const spend = (amountMinor: number) => ({ amountMinor, payers: [{ member: a.member, amountMinor }], split: { kind: 'equal' as const, members: [a.member] }, description: `x${amountMinor}`, date: '2026-11-20' })
     const until = async (done: () => boolean) => {
       for (let i = 0; i < 400 && !done(); i++) {
         runtime.advance(20)

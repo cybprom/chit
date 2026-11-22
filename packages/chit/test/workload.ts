@@ -16,7 +16,7 @@ import {
   foldExpenses,
   type Values,
 } from '../src/fold/expenses.ts'
-import { MoneyError, splitEqually } from '../src/money.ts'
+import { MoneyError, type Payer, payersOf, splitEqually } from '../src/money.ts'
 import { type Body, type FoldRecord, forFold, type MemberId, type Record } from '../src/record.ts'
 import { type IngestResult, RecordSet } from '../src/set.ts'
 
@@ -361,8 +361,38 @@ export class World {
   }
 
   // An equal split, rotated by the new record's seq as the Replica does.
-  #money(p: Peer, amountMinor: number, paidBy: MemberId, among: readonly MemberId[], currency: string): Values['money'] {
-    return { amountMinor, currency, paidBy, split: splitEqually(amountMinor, among, p.nextSeq) }
+  #money(p: Peer, amountMinor: number, payers: readonly Payer[], among: readonly MemberId[], currency: string): Values['money'] {
+    return { amountMinor, currency, payers, split: splitEqually(amountMinor, among, p.nextSeq) }
+  }
+
+  // One, two or three payers in equal measure, drawn from `i`; a stranger sometimes among them.
+  #payers(p: Peer, i: number, stranger = false): MemberId[] {
+    const known = p.members()
+    const count = Math.min(1 + ((i >> 10) % 3), Math.max(known.length, 1))
+    const chosen = Array.from({ length: count }, (_, k) => at(known, i + k) ?? p.member)
+    const distinct = [...new Set(chosen)]
+    if (stranger && i % 2 === 0) distinct[distinct.length - 1] = STRANGER
+    return [...new Set(distinct)]
+  }
+
+  // Uneven amounts in proportion to `weights`, each at least one unit, summing to the amount.
+  #paid(amountMinor: number, who: readonly MemberId[], weights: readonly number[]): Payer[] {
+    const n = Math.min(who.length, amountMinor)
+    const ws = who.slice(0, n).map((_, k) => Math.max(1, weights[k] ?? 1))
+    const total = ws.reduce((a, b) => a + b, 0)
+    const amounts = ws.map((w) => Math.max(1, Math.floor((amountMinor * w) / total)))
+    const rest = amountMinor - amounts.slice(0, -1).reduce((a, b) => a + b, 0)
+    if (rest < 1) return [{ member: who[0] ?? STRANGER, amountMinor }]
+    amounts[n - 1] = rest
+    // In member order, as the Replica writes them.
+    return payersOf(
+      amountMinor,
+      who.slice(0, n).map((member, k) => ({ member, amountMinor: amounts[k] ?? 0 })),
+    )
+  }
+
+  #fresh(p: Peer, amountMinor: number, i: number, stranger = false): Payer[] {
+    return this.#paid(amountMinor, this.#payers(p, i, stranger), [1 + (i % 5), 1 + ((i >> 3) % 5), 1 + ((i >> 6) % 5)])
   }
 
   #words(i: number): Values['words'] {
@@ -385,16 +415,26 @@ export class World {
 
   #edit(p: Peer, id: ExpenseId, change: Edit, amountMinor?: number): void {
     // A draft refuses a removed or contested expense before it reads the values.
-    const base = p.values(id) ?? { money: this.#money(p, 1, p.member, [p.member], 'EUR'), words: this.#words(0) }
+    const base = p.values(id) ?? { money: this.#money(p, 1, [{ member: p.member, amountMinor: 1 }], [p.member], 'EUR'), words: this.#words(0) }
     amountMinor ??= change.amount === null ? base.money.amountMinor : this.#amount(change.amount)
-    const paidBy = change.payer === null ? base.money.paidBy : (at(p.members(), change.payer) ?? base.money.paidBy)
+    // New payers, or the same payers in the same proportions at the new amount.
+    const payers =
+      change.payer !== null
+        ? this.#fresh(p, amountMinor, change.payer)
+        : amountMinor === base.money.amountMinor
+          ? base.money.payers
+          : this.#paid(
+              amountMinor,
+              base.money.payers.map((x) => x.member),
+              base.money.payers.map((x) => x.amountMinor),
+            )
     const money =
       amountMinor === base.money.amountMinor
-        ? { ...base.money, paidBy }
+        ? { ...base.money, payers }
         : this.#money(
             p,
             amountMinor,
-            paidBy,
+            payers,
             base.money.split.shares.map((s) => s.member),
             base.money.currency,
           )
@@ -403,7 +443,7 @@ export class World {
   }
 
   #restore(p: Peer, id: ExpenseId, amountMinor: number, words: number): void {
-    this.#write(p, draftRestore(p.records(id), id, { money: this.#money(p, amountMinor, p.members()[0] ?? p.member, p.members(), p.currency()), words: this.#words(words) }))
+    this.#write(p, draftRestore(p.records(id), id, { money: this.#money(p, amountMinor, this.#fresh(p, amountMinor, words), p.members(), p.currency()), words: this.#words(words) }))
     this.stats.restored++
   }
 
@@ -413,10 +453,10 @@ export class World {
         const known = p.members()
         const chosen = known.filter((_, i) => ((op.among >> i) & 1) === 1)
         const among = [...(chosen.length > 0 ? chosen : known), ...(op.stranger ? [STRANGER] : [])]
-        const paidBy = op.stranger && op.payer % 2 === 0 ? STRANGER : (at(known, op.payer) ?? p.member)
+        const amountMinor = this.#amount(op.amount)
         const currency = op.foreign ? 'USD' : p.currency()
         const id = `e-${p.replica}:${p.nextSeq}`
-        this.#write(p, draftAdd(id, { money: this.#money(p, this.#amount(op.amount), paidBy, among, currency), words: this.#words(op.words) }))
+        this.#write(p, draftAdd(id, { money: this.#money(p, amountMinor, this.#fresh(p, amountMinor, op.payer, op.stranger), among, currency), words: this.#words(op.words) }))
         return 'applied'
       }
       case 'edit':

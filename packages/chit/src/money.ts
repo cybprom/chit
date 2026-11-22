@@ -8,7 +8,13 @@ export type Split = { readonly kind: 'equal' | 'exact' | 'percent'; readonly sha
 // One hundredth of a percent. A split's parts sum to 10 000.
 export type Part = { readonly member: MemberId; readonly basisPoints: number }
 
-export type MoneyErrorReason = 'amount' | 'members' | 'shares' | 'sum' | 'basis-points' | 'rotation'
+// Who paid how much. Each paid at least one unit, and together exactly the amount.
+export type Payer = { readonly member: MemberId; readonly amountMinor: number }
+
+// One sharer's debt to one payer for one expense. `from` and `to` can be the same member.
+export type Owed = { readonly from: MemberId; readonly to: MemberId; readonly amountMinor: number }
+
+export type MoneyErrorReason = 'amount' | 'members' | 'shares' | 'sum' | 'basis-points' | 'rotation' | 'payers'
 
 export class MoneyError extends Error {
   readonly reason: MoneyErrorReason
@@ -46,6 +52,29 @@ const sumsTo = (amountMinor: number, shares: readonly Share[]): boolean => {
 
 type Weight = { readonly member: MemberId; readonly weight: number }
 
+// floor(x * y / by) and the remainder, for 0 <= x, y <= by, by long multiplication
+// over y's bits. Every intermediate stays below `by`, so nothing leaves the safe range.
+const mulDiv = (x: number, y: number, by: number): { q: number; r: number } => {
+  const bits: number[] = []
+  for (let n = y; n > 0; n = quotient(n, 2)) bits.push(n % 2)
+  let q = 0
+  let r = 0
+  for (let i = bits.length - 1; i >= 0; i -= 1) {
+    q += q
+    if (r >= by - r) {
+      r -= by - r
+      q += 1
+    } else r += r
+    if (bits[i] === 1) {
+      if (r >= by - x) {
+        r -= by - x
+        q += 1
+      } else r += x
+    }
+  }
+  return { q, r }
+}
+
 // Largest remainder: round every share down, then give the units left over to the
 // largest fractions. A tie goes to whoever comes first counting from the member at
 // index `rotation mod n`, wrapping round. `sorted` is in member order.
@@ -56,13 +85,11 @@ const allocate = (amountMinor: number, sorted: readonly Weight[], whole: number,
   // amount * weight can pass 2^53, so split the amount: (q * whole + r) * weight / whole.
   const q = quotient(amountMinor, whole)
   const r = amountMinor % whole
-  const rows = sorted.map(({ member, weight }, i) => ({
-    member,
-    floor: q * weight + quotient(r * weight, whole),
-    fraction: (r * weight) % whole,
+  const rows = sorted.map(({ member, weight }, i) => {
+    const part = mulDiv(r, weight, whole)
     // first may be negative; adding n keeps the turn in 0..n-1.
-    turn: (i - first + n) % n,
-  }))
+    return { member, floor: q * weight + part.q, fraction: part.r, turn: (i - first + n) % n }
+  })
   const leftOver = rows.reduce((left, row) => left - row.floor, amountMinor)
   const roundedUp = [...rows]
     .sort((a, b) => b.fraction - a.fraction || a.turn - b.turn)
@@ -99,4 +126,35 @@ export function splitByBasisPoints(amountMinor: number, parts: readonly Part[], 
 // For the fold, which ignores a version this fails for (I6). Order is not checked.
 export function isSplitOf(amountMinor: number, shares: readonly Share[]): boolean {
   return isAmount(amountMinor) && areDistinctMembers(byMember(shares)) && shares.every((share) => isWhole(share.amountMinor)) && sumsTo(amountMinor, shares)
+}
+
+export function payersOf(amountMinor: number, payers: readonly Payer[]): Payer[] {
+  if (!isAmount(amountMinor)) throw new MoneyError('amount')
+  const sorted = byMember(payers.map(({ member, amountMinor }) => ({ member, amountMinor })))
+  if (!areDistinctMembers(sorted)) throw new MoneyError('members')
+  if (!sorted.every((payer) => isAmount(payer.amountMinor))) throw new MoneyError('payers')
+  if (!sumsTo(amountMinor, sorted)) throw new MoneyError('sum')
+  return sorted
+}
+
+// For the fold, which ignores a version this fails for. Order is not checked.
+export function isPaidBy(amountMinor: number, payers: readonly Payer[]): boolean {
+  return isAmount(amountMinor) && areDistinctMembers(byMember(payers)) && payers.every((payer) => isAmount(payer.amountMinor)) && sumsTo(amountMinor, payers)
+}
+
+// Sharers in member order each divide their share across the payers in proportion to
+// what each payer is still owed, so every payer receives exactly what they paid
+// (ADR-0016, amendment 2026-11-23). Shares and payers must sum to the same amount.
+export function divideShares(shares: readonly Share[], payers: readonly Payer[]): Owed[] {
+  let owed = byMember(payers).map(({ member, amountMinor }) => ({ member, weight: amountMinor }))
+  let left = owed.reduce((sum, p) => sum + p.weight, 0)
+  const rows: Owed[] = []
+  for (const share of byMember(shares)) {
+    if (share.amountMinor === 0) continue
+    const parts = allocate(share.amountMinor, owed, left, 0)
+    for (const part of parts) if (part.amountMinor > 0) rows.push({ from: share.member, to: part.member, amountMinor: part.amountMinor })
+    owed = owed.map((p, i) => ({ member: p.member, weight: p.weight - (parts[i]?.amountMinor ?? 0) })).filter((p) => p.weight > 0)
+    left -= share.amountMinor
+  }
+  return rows
 }

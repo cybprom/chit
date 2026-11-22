@@ -24,7 +24,7 @@ class Peer {
 }
 
 const expense = (id: string, paidBy: string, among: readonly string[], currency = 'EUR'): Body =>
-  draftAdd(id, { money: { amountMinor: 900, currency, paidBy, split: splitEqually(900, among) }, words: { description: id, date: '2026-11-20' } })
+  draftAdd(id, { money: { amountMinor: 900, currency, payers: [{ member: paidBy, amountMinor: 900 }], split: splitEqually(900, among) }, words: { description: id, date: '2026-11-20' } })
 
 // A group in EUR with Maya and Sam.
 const group = (): Peer => {
@@ -101,7 +101,7 @@ describe('an expense carries where it was added in causal order, for lists only'
     p.write(expense('e1', 'maya', ['maya', 'sam']))
     const before = find(p.view(), 'e1')?.added
     p.write(expense('e2', 'maya', ['maya', 'sam']))
-    p.write(draftEdit(p.set.records(), 'e1', { money: { amountMinor: 300, currency: 'EUR', paidBy: 'maya', split: splitEqually(300, ['maya', 'sam']) }, words: { description: 'e1', date: '2026-11-20' } }))
+    p.write(draftEdit(p.set.records(), 'e1', { money: { amountMinor: 300, currency: 'EUR', payers: [{ member: 'maya', amountMinor: 300 }], split: splitEqually(300, ['maya', 'sam']) }, words: { description: 'e1', date: '2026-11-20' } }))
     expect(find(p.view(), 'e1')?.added).toBe(before)
     p.write(draftRemove(p.set.records(), 'e1'))
     expect(find(p.view(), 'e1')?.added).toBe(before)

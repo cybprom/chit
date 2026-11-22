@@ -32,7 +32,7 @@ export async function testGroup(you = 'Aleks R.', currency = 'EUR', name = 'Lisb
     spend: async (payer, amountMinor, among, description = 'Dinner') => {
       await replica.addExpense({
         amountMinor,
-        paidBy: id(payer),
+        payers: [{ member: id(payer), amountMinor }],
         split: { kind: 'equal', members: among.map(id) },
         description,
         date: '2026-03-07',

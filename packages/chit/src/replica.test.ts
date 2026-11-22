@@ -48,7 +48,7 @@ const setup = async () => {
   const among = [maya, sam, theo]
   const input = (amountMinor: number, description = 'Dinner', paidBy = maya): ExpenseInput => ({
     amountMinor,
-    paidBy,
+    payers: [{ member: paidBy, amountMinor }],
     split: { kind: 'equal', members: among },
     description,
     date: '2026-11-20',
@@ -233,7 +233,7 @@ describe('expenses', () => {
     const { r, maya, sam, input } = await setup()
     const id = await r.addExpense(input(9000))
     const view = r.getSnapshot()
-    expect(expense(view, id)).toMatchObject({ status: 'live', money: { amountMinor: 9000, currency: 'EUR', paidBy: maya } })
+    expect(expense(view, id)).toMatchObject({ status: 'live', money: { amountMinor: 9000, currency: 'EUR', payers: [{ member: maya, amountMinor: 9000 }] } })
     expect(netOf(view, maya)).toBe(6000)
     expect(netOf(view, sam)).toBe(-3000)
     expect(view.balances.pairwise).toContainEqual({ from: sam, to: maya, amountMinor: 3000 })
@@ -317,7 +317,47 @@ describe('expenses', () => {
     const id = await r.addExpense(input(100))
     await r.editExpense(id, input(100, 'Dinner', sam))
     const e = expense(r.getSnapshot(), id)
-    expect(e.status === 'live' && e.money.paidBy).toBe(sam)
+    expect(e.status === 'live' && e.money.payers).toEqual([{ member: sam, amountMinor: 100 }])
+  })
+
+  it('stores several payers in member order, and counts what each paid', async () => {
+    const { r, maya, sam, theo, input } = await setup()
+    const payers = [
+      { member: theo, amountMinor: 3000 },
+      { member: maya, amountMinor: 6000 },
+    ]
+    const id = await r.addExpense({ ...input(9000), payers })
+    const view = r.getSnapshot()
+    const e = expense(view, id)
+    expect(e.status === 'live' && e.money.payers).toEqual([...payers].sort((a, b) => (a.member < b.member ? -1 : 1)))
+    expect(netOf(view, maya)).toBe(3000)
+    expect(netOf(view, theo)).toBe(0)
+    expect(netOf(view, sam)).toBe(-3000)
+  })
+
+  it('refuses payers that do not sum to the amount, or name someone who is not a member, writing nothing', async () => {
+    const { o, r, maya, sam, input } = await setup()
+    const count = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.addExpense({ ...input(9000), payers: [{ member: maya, amountMinor: 8999 }] }))).toBe('sum')
+    expect(await reasonOf(() => r.addExpense({ ...input(9000), payers: [] }))).toBe('members')
+    expect(await reasonOf(() => r.addExpense({ ...input(9000), payers: [{ member: maya, amountMinor: 9000 }, { member: sam, amountMinor: 0 }] }))).toBe('payers')
+    expect(await reasonOf(() => r.addExpense({ ...input(9000), payers: [{ member: 'm-stranger', amountMinor: 9000 }] }))).toBe('unknown-member')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
+  })
+
+  // 1.00 three ways leaves a unit over, so a payer list read as changed would move it.
+  it('writes nothing for an edit that lists the same payers in another order', async () => {
+    const { o, r, maya, sam, input } = await setup()
+    // Member ids are random: list them against the order they are stored in.
+    const inOrder = [
+      { member: maya, amountMinor: 40 },
+      { member: sam, amountMinor: 60 },
+    ].sort((a, b) => (a.member < b.member ? -1 : 1))
+    const id = await r.addExpense({ ...input(100), payers: inOrder })
+    await r.addMember('Nkem')
+    const count = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.editExpense(id, { ...input(100), payers: [...inOrder].reverse() }))).toBe('no-change')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
   })
 
   it('writes the money when only the way the split was entered changes', async () => {

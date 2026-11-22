@@ -15,7 +15,7 @@ import {
 } from './fold/expenses.ts'
 import { fold, type View } from './fold/index.ts'
 import type { Metrics } from './metrics.ts'
-import { type Part, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
+import { type Part, type Payer, payersOf, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 import { type Body, type FoldRecord, forFold, isName, isRecord, type MemberId, type Record, sameContent } from './record.ts'
 import { RecordSet } from './set.ts'
 import { FINAL, type Received, type Source } from './sync.ts'
@@ -28,7 +28,8 @@ export type SplitInput =
 // What a person entered. Shares are worked out here, once; currency is the group's.
 export type ExpenseInput = {
   readonly amountMinor: number
-  readonly paidBy: MemberId
+  // At least one; together exactly the amount.
+  readonly payers: readonly Payer[]
   readonly split: SplitInput
   readonly description: string
   readonly date: string
@@ -102,7 +103,8 @@ const membersOf = (split: SplitInput): readonly MemberId[] =>
 // Rotation only matters mod n. If some rotation reproduces the current shares, the input
 // says what is already there, and moving the odd unit would be a change nobody asked for.
 const reproduces = (input: ExpenseInput, current: Money, currency: string): boolean => {
-  if (current.amountMinor !== input.amountMinor || current.paidBy !== input.paidBy || current.currency !== currency) return false
+  if (current.amountMinor !== input.amountMinor || current.currency !== currency) return false
+  if (!sameContent(payersOf(input.amountMinor, input.payers), current.payers)) return false
   if (current.split.kind !== input.split.kind) return false
   const n = membersOf(input.split).length
   for (let rotation = 0; rotation < n; rotation += 1) {
@@ -346,11 +348,11 @@ export class Replica {
     const group = this.#view.group
     if (group === null) throw new ReplicaError('no-group')
     const members = new Set(this.#view.members.map((m) => m.id))
-    if (!members.has(input.paidBy) || !membersOf(input.split).every((m) => members.has(m))) throw new ReplicaError('unknown-member')
+    if (!input.payers.every((p) => members.has(p.member)) || !membersOf(input.split).every((m) => members.has(m))) throw new ReplicaError('unknown-member')
     const money: Money =
       current !== undefined && reproduces(input, current, group.currency)
         ? current
-        : { amountMinor: input.amountMinor, currency: group.currency, paidBy: input.paidBy, split: splitOf(input.amountMinor, input.split, seq) }
+        : { amountMinor: input.amountMinor, currency: group.currency, payers: payersOf(input.amountMinor, input.payers), split: splitOf(input.amountMinor, input.split, seq) }
     // An empty note and no note are different values to the fold; only one is written.
     const words = { description: input.description, date: input.date, ...(input.note ? { note: input.note } : {}) }
     return { money, words }

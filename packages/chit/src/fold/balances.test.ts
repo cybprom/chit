@@ -1,10 +1,10 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { seqOf } from '../clock.ts'
-import { splitByBasisPoints, splitEqually, splitExactly, type Split } from '../money.ts'
+import { type Payer, splitByBasisPoints, splitEqually, splitExactly, type Split } from '../money.ts'
 import { type Body, forFold, type Record } from '../record.ts'
 import { RecordSet } from '../set.ts'
-import { type Balances, foldBalances } from './balances.ts'
+import { type Balances, foldBalances, uncounted } from './balances.ts'
 import { draftAdd, draftRemove, foldExpenses, type Money } from './expenses.ts'
 import type { GroupView, MemberView } from './members.ts'
 
@@ -22,10 +22,11 @@ class Ledger {
     expect(this.set.ingest(record)).toBe('added')
   }
 
-  add(amountMinor: number, paidBy: string, split: Split, currency = 'EUR'): string {
+  add(amountMinor: number, paidBy: string | readonly Payer[], split: Split, currency = 'EUR'): string {
     this.#n += 1
     const id = `e${this.#n}`
-    const money: Money = { amountMinor, currency, paidBy, split }
+    const payers = typeof paidBy === 'string' ? [{ member: paidBy, amountMinor }] : paidBy
+    const money: Money = { amountMinor, currency, payers, split }
     this.write(draftAdd(id, { money, words: { description: id, date: '2026-11-20' } }))
     return id
   }
@@ -71,6 +72,39 @@ describe('net balances', () => {
     expect(l.balances().net.every((row) => row.amountMinor === 0)).toBe(true)
   })
 
+  it('does not count an expense with a payer who is not a member, even beside one who is', () => {
+    const l = new Ledger()
+    const id = l.add(
+      9000,
+      [
+        { member: 'maya', amountMinor: 4500 },
+        { member: 'stranger', amountMinor: 4500 },
+      ],
+      splitEqually(9000, ['maya', 'sam']),
+    )
+    expect(l.balances().net.every((row) => row.amountMinor === 0)).toBe(true)
+    const e = foldExpenses(l.records()).find((x) => x.id === id)
+    expect(e && uncounted(e, new Set(MEMBERS.map((m) => m.id)), GROUP)).toBe('unknown-member')
+  })
+
+  it('credits each payer what they paid and debits every sharer their share', () => {
+    const l = new Ledger()
+    l.add(
+      9000,
+      [
+        { member: 'maya', amountMinor: 6000 },
+        { member: 'nkem', amountMinor: 3000 },
+      ],
+      splitEqually(9000, ['maya', 'sam', 'theo']),
+    )
+    expect(l.balances().net).toEqual([
+      { member: 'maya', amountMinor: 3000 },
+      { member: 'nkem', amountMinor: 3000 },
+      { member: 'sam', amountMinor: -3000 },
+      { member: 'theo', amountMinor: -3000 },
+    ])
+  })
+
   it('does not count an expense in another currency than the group', () => {
     const l = new Ledger()
     l.add(9000, 'maya', splitEqually(9000, ['maya', 'sam']), 'GBP')
@@ -100,6 +134,42 @@ describe('pairwise balances', () => {
     l.add(2000, 'maya', splitExactly(2000, [{ member: 'sam', amountMinor: 2000 }]))
     l.add(2000, 'sam', splitExactly(2000, [{ member: 'maya', amountMinor: 2000 }]))
     expect(l.balances().pairwise).toEqual([])
+  })
+
+  it('divides each share across several payers in proportion to what they paid', () => {
+    const l = new Ledger()
+    l.add(
+      9000,
+      [
+        { member: 'maya', amountMinor: 6000 },
+        { member: 'nkem', amountMinor: 3000 },
+      ],
+      splitEqually(9000, ['maya', 'sam', 'theo']),
+    )
+    expect(l.balances().pairwise).toEqual([
+      { from: 'maya', to: 'nkem', amountMinor: 1000 },
+      { from: 'sam', to: 'maya', amountMinor: 2000 },
+      { from: 'sam', to: 'nkem', amountMinor: 1000 },
+      { from: 'theo', to: 'maya', amountMinor: 2000 },
+      { from: 'theo', to: 'nkem', amountMinor: 1000 },
+    ])
+  })
+
+  // 0.03, Maya paid 0.01 and Nkem 0.02, Maya, Nkem and Sam owe 0.01 each. Maya is square
+  // by net, so no row may say she owes anyone.
+  it('agrees with net balances when shares do not divide across payers', () => {
+    const l = new Ledger()
+    l.add(
+      3,
+      [
+        { member: 'maya', amountMinor: 1 },
+        { member: 'nkem', amountMinor: 2 },
+      ],
+      splitEqually(3, ['maya', 'nkem', 'sam']),
+    )
+    const b = l.balances()
+    expect(netOf(b, 'maya')).toBe(0)
+    expect(b.pairwise).toEqual([{ from: 'sam', to: 'nkem', amountMinor: 1 }])
   })
 
   it('lets you owe one person while being owed overall', () => {
@@ -136,12 +206,31 @@ const splitArb = (amountMinor: number) =>
     ),
   )
 
+// One payer as often as several; several payers cut the amount at distinct points.
+const payersArb = (amountMinor: number): fc.Arbitrary<Payer[]> =>
+  fc.oneof(
+    member.map((m) => [{ member: m, amountMinor }]),
+    fc.uniqueArray(member, { minLength: 2, maxLength: 4 }).chain((who) =>
+      // Deduplicated, not unique: a tiny amount has fewer cut points than payers.
+      fc.array(fc.integer({ min: 1, max: Math.max(1, amountMinor - 1) }), { minLength: who.length - 1, maxLength: who.length - 1 }).map((cuts) => {
+        const bounds = [0, ...[...new Set(cuts)].filter((c) => c < amountMinor).sort((a, b) => a - b), amountMinor]
+        return bounds.slice(1).map((end, i) => ({ member: who[i] ?? 'stranger', amountMinor: end - (bounds[i] ?? 0) }))
+      }),
+    ),
+  )
+
 const op = fc.oneof(
-  { weight: 5, arbitrary: fc.integer({ min: 1, max: 1_000_000 }).chain((amountMinor) => fc.tuple(fc.constant(amountMinor), member, splitArb(amountMinor), fc.constantFrom('EUR', 'EUR', 'EUR', 'EUR', 'EUR', 'GBP'))).map((t) => ({ kind: 'add' as const, t })) },
+  {
+    weight: 5,
+    arbitrary: fc
+      .integer({ min: 1, max: 1_000_000 })
+      .chain((amountMinor) => fc.tuple(fc.constant(amountMinor), payersArb(amountMinor), splitArb(amountMinor), fc.constantFrom('EUR', 'EUR', 'EUR', 'EUR', 'EUR', 'GBP')))
+      .map((t) => ({ kind: 'add' as const, t })),
+  },
   { weight: 1, arbitrary: fc.nat().map((i) => ({ kind: 'remove' as const, i })) },
 )
 
-type Op = { kind: 'add'; t: [number, string, Split, string] } | { kind: 'remove'; i: number }
+type Op = { kind: 'add'; t: [number, Payer[], Split, string] } | { kind: 'remove'; i: number }
 
 describe('balance properties', () => {
   const run = (ops: readonly Op[]): { l: Ledger; counted: number } => {
@@ -175,8 +264,13 @@ describe('balance properties', () => {
   })
 
   it('pairwise rows add up to each member net balance, and only positive rows appear', () => {
+    const seen = { runs: 0, severalPayers: 0, uneven: 0 }
     fc.assert(
       fc.property(fc.array(op, { minLength: 1, maxLength: 30 }), (ops) => {
+        const adds = ops.flatMap((o) => (o.kind === 'add' && o.t[1].length > 1 && o.t[1].every((p) => p.member !== 'stranger') && o.t[3] === 'EUR' ? [o.t] : []))
+        seen.runs += 1
+        if (adds.length > 0) seen.severalPayers += 1
+        if (adds.some(([a, payers, split]) => split.shares.some((s) => payers.some((p) => (s.amountMinor * p.amountMinor) % a !== 0)))) seen.uneven += 1
         const b = run(ops).l.balances()
         for (const row of b.net) {
           const owed = b.pairwise.filter((d) => d.to === row.member).reduce((s, d) => s + d.amountMinor, 0)
@@ -189,6 +283,9 @@ describe('balance properties', () => {
       }),
       { numRuns: 200, seed: 20261121 },
     )
+    // Counted expenses with several payers whose shares do not divide: the case that matters.
+    expect(seen.severalPayers / seen.runs).toBeGreaterThan(0.6)
+    expect(seen.uneven / seen.runs).toBeGreaterThan(0.5)
   })
 
   it('does not depend on the order expenses are listed or members given', () => {

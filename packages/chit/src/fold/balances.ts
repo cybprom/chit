@@ -1,5 +1,6 @@
 // Net and pairwise balances: a plain sum over live expenses (ARCHITECTURE §5).
 import { compareText } from '../clock.ts'
+import { divideShares } from '../money.ts'
 import type { MemberId } from '../record.ts'
 import type { ExpenseView } from './expenses.ts'
 import type { GroupView, MemberView } from './members.ts'
@@ -16,7 +17,8 @@ export type Uncounted = 'foreign-currency' | 'unknown-member'
 export function uncounted(e: ExpenseView, members: ReadonlySet<MemberId>, group: GroupView | null): Uncounted | undefined {
   if (e.status !== 'live') return undefined
   if (group === null || e.money.currency !== group.currency) return 'foreign-currency'
-  if (!members.has(e.money.paidBy) || !e.money.split.shares.every((s) => members.has(s.member))) return 'unknown-member'
+  const named = [...e.money.payers, ...e.money.split.shares]
+  if (!named.every((x) => members.has(x.member))) return 'unknown-member'
   return undefined
 }
 
@@ -36,12 +38,11 @@ export function foldBalances(expenses: readonly ExpenseView[], members: readonly
 
   for (const e of expenses) {
     if (e.status !== 'live' || uncounted(e, known, group) !== undefined) continue
-    const { paidBy, amountMinor, split } = e.money
-    net.set(paidBy, (net.get(paidBy) ?? 0) + amountMinor)
-    for (const share of split.shares) {
-      net.set(share.member, (net.get(share.member) ?? 0) - share.amountMinor)
-      owe(share.member, paidBy, share.amountMinor)
-    }
+    const { payers, split } = e.money
+    for (const payer of payers) net.set(payer.member, (net.get(payer.member) ?? 0) + payer.amountMinor)
+    for (const share of split.shares) net.set(share.member, (net.get(share.member) ?? 0) - share.amountMinor)
+    // Each payer receives exactly what they paid, so pairwise agrees with net (ADR-0016).
+    for (const row of divideShares(split.shares, payers)) owe(row.from, row.to, row.amountMinor)
   }
 
   const pairwise = [...pairs.values()]

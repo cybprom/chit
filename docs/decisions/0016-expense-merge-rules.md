@@ -1,6 +1,6 @@
 # 0016 — Expense merge rules
 
-**Status:** Accepted. Supersedes [0003](0003-edit-vs-delete.md).
+**Status:** Accepted, amended 2026-11-23 (several payers, see the amendment at the end). Supersedes [0003](0003-edit-vs-delete.md).
 **Date:** 2026-11-17
 
 ## Context
@@ -193,3 +193,61 @@ rules above make of them. Only the write rules prevent them.
 - The interim rule causes visible balance flapping in practice.
 - A third field group is added: "begins whole" and "a removal changes every group" then
   need a rule for versions written before the group existed.
+
+## Amendment — 2026-11-23: several payers
+
+An expense can be paid by more than one person: two people split a restaurant bill at
+the till, and the group shares the whole of it. The Decision above says money holds "a
+payer". Where it and this section disagree, this section holds.
+
+### Record
+
+The money group carries `payers: [{ member, amountMinor }]` in place of `paidBy`.
+
+- At least one payer. Each paid at least one unit. No member appears twice. The amounts
+  sum exactly to the expense amount. A group that breaks one of these is stored and
+  ignored, as an unbalanced split is (I6, I11).
+- The fold reads payers in member order, so two lists that differ only in order are the
+  same value and do not make a conflict.
+- Payers are inside the money group. Amount, payers and shares change together or not at
+  all, so the merge and conflict rules above are unchanged: a different payer list is a
+  different money value, like a different amount.
+- The single-payer shape (`paidBy`) is not read. The record format has not been
+  released, so nothing is migrated; a version in the old shape is ignored under rule 3.
+
+### Balances
+
+- **Net:** each payer is credited what they paid; each sharer is debited their share.
+- **Pairwise:** sharers are taken in member id order. Each divides their share across
+  the payers in proportion to what each payer is **still owed** from this expense,
+  by the largest-remainder allocation in `money.ts`, ties to the lower member id. The
+  last sharer therefore takes exactly what is left. A portion a payer owes themselves
+  is not a debt.
+- `uncounted` is `unknown-member` if any payer, not only any sharer, is not a member.
+
+### Options
+
+- **Strictly proportional, each share on its own.** Divide every sharer's share by what
+  each payer paid. Lost: rounding does not respect what payers paid. At 0.03, paid
+  0.01 by X and 0.02 by Y and shared three ways, every leftover unit goes to Y: X then
+  owes Y 0.01 though X's net is zero. Pairwise rows would no longer add up to net, and
+  the balance screen shows both.
+- **Strictly proportional, net derived from pairwise.** Lost: net would no longer be
+  paid minus share.
+- **Sequential, by what is still owed (chosen).** Every sharer pays exactly their share
+  and every payer receives exactly what they paid, so pairwise rows add up to net.
+
+### Consequences
+
+- A payer's portion of one sharer's share can differ from strict proportion by more
+  than one unit. Measured worst case: 1.95 units with up to 8 sharers and 5 payers,
+  2.6 units with up to 24 sharers (random cases, amounts up to 50.00). The property
+  test bounds it at 3 units for the sizes it generates.
+- `money.ts` computes `x * y / by` by long multiplication over `y`'s bits, so a weight
+  can be any safe amount, not only basis points, without leaving the safe range (I7).
+- Evidence: `packages/chit/src/money.test.ts` (validation, the 0.03 case, exact row and
+  column totals, order independence), `fold/balances.test.ts` (net, pairwise and the
+  0.03 case through the fold; pairwise adds up to net under property test with several
+  payers in most runs), `fold/expenses.test.ts` (malformed payers and the old shape
+  ignored), and the convergence suite, whose generator writes one, two and three payers.
+

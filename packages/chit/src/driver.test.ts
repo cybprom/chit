@@ -63,7 +63,7 @@ const world = async (devices: number, hub: (rt: ManualRuntime) => MemoryHub, see
 
 const expense = (member: string, amountMinor: number) => ({
   amountMinor,
-  paidBy: member,
+  payers: [{ member, amountMinor }],
   split: { kind: 'equal' as const, members: [member] },
   description: `x${amountMinor}`,
   date: '2026-11-20',

@@ -59,6 +59,7 @@ describe('convergence: 2 to 6 peers, random partitions, random delivery', () => 
     expect(share('merged, then contested on top of both heads')).toBeGreaterThan(0.25)
     expect(share('two agreeing current changes, then one is built on')).toBeGreaterThan(0.15)
     expect(share('a contested expense whose interim value is "removed"')).toBeGreaterThan(0.15)
+    expect(share('several payers, shares that do not divide across them')).toBeGreaterThan(0.3)
     for (const shape of SHAPES) expect([shape, share(shape) > 0.02]).toEqual([shape, true])
     expect(totals.applied / totals.runs).toBeGreaterThan(15)
   })

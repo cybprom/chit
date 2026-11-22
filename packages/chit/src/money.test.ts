@@ -1,8 +1,8 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { compareText } from './clock.ts'
-import type { Part, Share, Split } from './money.ts'
-import { isSplitOf, MoneyError, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
+import type { Owed, Part, Share, Split } from './money.ts'
+import { divideShares, isPaidBy, isSplitOf, MoneyError, payersOf, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 
 const RUNS = { numRuns: 1000 }
 const MAX = Number.MAX_SAFE_INTEGER
@@ -497,5 +497,147 @@ describe('the generators', () => {
     expect(rate((a, ps) => fractions(a, ps).some((f) => f !== 0n))).toBeGreaterThan(0.4)
     expect(rate((a, ps) => new Set(fractions(a, ps).filter((f) => f !== 0n)).size < fractions(a, ps).filter((f) => f !== 0n).length)).toBeGreaterThan(0.05)
     expect(rate((_, ps) => ps.some((part) => part.basisPoints === 0))).toBeGreaterThan(0.05)
+  })
+})
+
+// ---------- payers ----------
+
+const payersArb = (amountMinor: number) =>
+  members.chain((ids) => {
+    const who = ids.slice(0, 4)
+    return fc.array(fc.oneof(fc.nat({ max: 1_000_000 }), fc.maxSafeNat()), { minLength: who.length - 1, maxLength: who.length - 1 }).map((cuts) => {
+      // Distinct cut points in 1..amount-1 give every payer at least one unit.
+      const points = [...new Set(cuts.map((c) => 1 + (c % Math.max(1, amountMinor - 1))))].filter((p) => p < amountMinor).sort((a, b) => a - b)
+      const bounds = [0, ...points, amountMinor]
+      return bounds.slice(1).map((end, i) => ({ member: who[i] ?? 'x', amountMinor: end - (bounds[i] ?? 0) }))
+    })
+  })
+
+const shared = anySplit.chain((c) => fc.tuple(fc.constant(c.amountMinor), fc.constant(c.build(asGiven)), payersArb(c.amountMinor)))
+
+describe('payers', () => {
+  it('are refused when there are none, a member twice, an amount below one, or a sum that is not the amount', () => {
+    expect(reasonOf(() => payersOf(100, []))).toBe('members')
+    expect(reasonOf(() => payersOf(100, [{ member: 'maya', amountMinor: 50 }, { member: 'maya', amountMinor: 50 }]))).toBe('members')
+    expect(reasonOf(() => payersOf(100, [{ member: 'maya', amountMinor: 100 }, { member: 'sam', amountMinor: 0 }]))).toBe('payers')
+    expect(reasonOf(() => payersOf(100, [{ member: 'maya', amountMinor: 60.5 }, { member: 'sam', amountMinor: 39.5 }]))).toBe('payers')
+    expect(reasonOf(() => payersOf(100, [{ member: 'maya', amountMinor: 60 }, { member: 'sam', amountMinor: 39 }]))).toBe('sum')
+    expect(reasonOf(() => payersOf(100, [{ member: 'maya', amountMinor: 60 }, { member: 'sam', amountMinor: 41 }]))).toBe('sum')
+    expect(reasonOf(() => payersOf(0, [{ member: 'maya', amountMinor: 0 }]))).toBe('amount')
+  })
+
+  it('come back in member order, and the fold check agrees with the constructor', () => {
+    expect(payersOf(100, [{ member: 'sam', amountMinor: 40 }, { member: 'maya', amountMinor: 60 }])).toEqual([
+      { member: 'maya', amountMinor: 60 },
+      { member: 'sam', amountMinor: 40 },
+    ])
+    expect(isPaidBy(100, [{ member: 'sam', amountMinor: 40 }, { member: 'maya', amountMinor: 60 }])).toBe(true)
+    expect(isPaidBy(100, [{ member: 'sam', amountMinor: 40 }, { member: 'maya', amountMinor: 59 }])).toBe(false)
+    expect(isPaidBy(100, [{ member: 'sam', amountMinor: 0 }, { member: 'maya', amountMinor: 100 }])).toBe(false)
+    expect(isPaidBy(100, [])).toBe(false)
+  })
+})
+
+describe('dividing shares across payers', () => {
+  const sumBy = (rows: readonly Owed[], pick: (r: Owed) => string): Map<string, number> => {
+    const m = new Map<string, number>()
+    for (const r of rows) m.set(pick(r), (m.get(pick(r)) ?? 0) + r.amountMinor)
+    return m
+  }
+
+  it('with one payer, each sharer owes that payer their whole share', () => {
+    const shares = splitEqually(9000, ['maya', 'sam', 'theo']).shares
+    expect(divideShares(shares, [{ member: 'maya', amountMinor: 9000 }])).toEqual([
+      { from: 'maya', to: 'maya', amountMinor: 3000 },
+      { from: 'sam', to: 'maya', amountMinor: 3000 },
+      { from: 'theo', to: 'maya', amountMinor: 3000 },
+    ])
+  })
+
+  it('divides in proportion to what each paid when it divides exactly', () => {
+    const shares = splitEqually(9000, ['maya', 'sam', 'theo']).shares
+    const rows = divideShares(shares, payersOf(9000, [{ member: 'maya', amountMinor: 6000 }, { member: 'sam', amountMinor: 3000 }]))
+    expect(rows).toEqual([
+      { from: 'maya', to: 'maya', amountMinor: 2000 },
+      { from: 'maya', to: 'sam', amountMinor: 1000 },
+      { from: 'sam', to: 'maya', amountMinor: 2000 },
+      { from: 'sam', to: 'sam', amountMinor: 1000 },
+      { from: 'theo', to: 'maya', amountMinor: 2000 },
+      { from: 'theo', to: 'sam', amountMinor: 1000 },
+    ])
+  })
+
+  // 0.03, X paid 0.01 and Y 0.02, X, Y and Z owe 0.01 each. Dividing each share on its own
+  // would send every unit to Y, and X would owe Y though X is square.
+  it('keeps what each payer receives equal to what they paid when shares do not divide', () => {
+    const shares = splitEqually(3, ['x', 'y', 'z']).shares
+    const rows = divideShares(shares, payersOf(3, [{ member: 'x', amountMinor: 1 }, { member: 'y', amountMinor: 2 }]))
+    expect(rows).toEqual([
+      { from: 'x', to: 'y', amountMinor: 1 },
+      { from: 'y', to: 'x', amountMinor: 1 },
+      { from: 'z', to: 'y', amountMinor: 1 },
+    ])
+  })
+
+  it('breaks a tie between payers by member id', () => {
+    const rows = divideShares([{ member: 'sam', amountMinor: 1 }, { member: 'theo', amountMinor: 1 }], payersOf(2, [{ member: 'nkem', amountMinor: 1 }, { member: 'maya', amountMinor: 1 }]))
+    expect(rows).toEqual([
+      { from: 'sam', to: 'maya', amountMinor: 1 },
+      { from: 'theo', to: 'nkem', amountMinor: 1 },
+    ])
+  })
+
+  it('gives each sharer exactly their share and each payer exactly what they paid, whole units only', () => {
+    const counts = { runs: 0, severalPayers: 0, uneven: 0 }
+    fc.assert(
+      fc.property(
+        shared,
+        ([a, split, payers]) => {
+          const rows = divideShares(split.shares, payers)
+          counts.runs += 1
+          if (payers.length > 1) counts.severalPayers += 1
+          if (payers.length > 1 && split.shares.some((s) => payers.some((p) => (BigInt(s.amountMinor) * BigInt(p.amountMinor)) % BigInt(a) !== 0n))) counts.uneven += 1
+          expect(rows.every((r) => Number.isSafeInteger(r.amountMinor) && r.amountMinor > 0)).toBe(true)
+          const bySharer = sumBy(rows, (r) => r.from)
+          for (const s of split.shares) expect(bySharer.get(s.member) ?? 0).toBe(s.amountMinor)
+          const byPayer = sumBy(rows, (r) => r.to)
+          for (const p of payers) expect(byPayer.get(p.member) ?? 0).toBe(p.amountMinor)
+        },
+      ),
+      RUNS,
+    )
+    expect(counts.severalPayers / counts.runs).toBeGreaterThan(0.5)
+    expect(counts.uneven / counts.runs).toBeGreaterThan(0.3)
+  })
+
+  // Measured worst: 1.95 units with up to 8 sharers, 2.6 with 24 (ADR-0016, amendment 2026-11-23).
+  it('stays within three units of strict proportion for every sharer and payer', () => {
+    fc.assert(
+      fc.property(
+        shared.filter(([a]) => a <= 1_000_000),
+        ([a, split, payers]) => {
+          for (const r of divideShares(split.shares, payers)) {
+            const s = split.shares.find((x) => x.member === r.from)?.amountMinor ?? 0
+            const p = payers.find((x) => x.member === r.to)?.amountMinor ?? 0
+            const exact = BigInt(s) * BigInt(p)
+            const diff = BigInt(r.amountMinor) * BigInt(a) - exact
+            expect(diff < 0n ? -diff : diff).toBeLessThan(3n * BigInt(a))
+          }
+        },
+      ),
+      RUNS,
+    )
+  })
+
+  it('does not depend on the order shares or payers are given', () => {
+    fc.assert(
+      fc.property(
+        shared,
+        ([, split, payers]) => {
+          expect(divideShares([...split.shares].reverse(), [...payers].reverse())).toEqual(divideShares(split.shares, payers))
+        },
+      ),
+      RUNS,
+    )
   })
 })

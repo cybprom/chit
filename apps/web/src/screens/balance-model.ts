@@ -43,7 +43,8 @@ const entriesBetween = (expenses: readonly CountedExpenseView[], me: MemberId, t
   expenses.filter((e) => {
     if (e.money === null) return false
     const share = (member: MemberId) => e.money?.split.shares.some((s) => s.member === member && s.amountMinor > 0) ?? false
-    return (e.money.paidBy === me && share(them)) || (e.money.paidBy === them && share(me))
+    const paid = (member: MemberId) => e.money?.payers.some((p) => p.member === member) ?? false
+    return (paid(me) && share(them)) || (paid(them) && share(me))
   }).length
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
@@ -77,11 +78,13 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
   const recent = [...expenses]
     .sort((a, b) => b.added - a.added || compareText(b.id, a.id))
     .slice(0, RECENT)
-    .flatMap((e) =>
-      e.money === null || e.words === null
+    .flatMap((e) => {
+      // This app writes one payer. Several, from elsewhere, show the first until the design covers them.
+      const payer = e.money?.payers[0]?.member
+      return e.money === null || e.words === null || payer === undefined
         ? []
-        : [{ id: e.id, description: e.words.description, payer: e.money.paidBy === me ? 'you' : nameOf(e.money.paidBy), amount: amount(e.money.amountMinor, digits) }],
-    )
+        : [{ id: e.id, description: e.words.description, payer: payer === me ? 'you' : nameOf(payer), amount: amount(e.money.amountMinor, digits) }]
+    })
 
   const others = view.members.filter((m) => m.id !== me)
   const shown: Chip[] = others.slice(0, CHIPS).map((m) => ({ key: m.id, text: initials(m.name), me: false }))

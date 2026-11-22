@@ -124,7 +124,7 @@ const create = async (name: string, key: Signer & { id: string }): Promise<{ sto
 
 const expense = (d: Device, amountMinor: number): ExpenseInput => ({
   amountMinor,
-  paidBy: d.replica.member,
+  payers: [{ member: d.replica.member, amountMinor }],
   split: { kind: 'equal', members: d.replica.getSnapshot().members.map((m) => m.id) },
   description: `${d.name}-${amountMinor}`,
   date: '2026-11-20',

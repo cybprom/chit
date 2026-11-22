@@ -75,7 +75,7 @@ export async function syncRun(seed: number, tally: SyncTally): Promise<string> {
 
   const input = (d: Device, amountMinor: number): ExpenseInput => {
     const members = d.replica.getSnapshot().members.map((m) => m.id)
-    return { amountMinor, paidBy: d.replica.member, split: { kind: 'equal', members }, description: `x${amountMinor}`, date: '2026-11-20' }
+    return { amountMinor, payers: [{ member: d.replica.member, amountMinor }], split: { kind: 'equal', members }, description: `x${amountMinor}`, date: '2026-11-20' }
   }
   const write = async (d: Device) => {
     const expenses = d.replica.getSnapshot().expenses

@@ -76,7 +76,7 @@ function AddTo({ ledger }: { ledger: Ledger }) {
     saving.current = true
     try {
       const members = among.map((p) => p.id)
-      await ledger.replica.addExpense({ amountMinor, paidBy: payer, split: { kind: 'equal', members }, description: description.trim(), date })
+      await ledger.replica.addExpense({ amountMinor, payers: [{ member: payer, amountMinor }], split: { kind: 'equal', members }, description: description.trim(), date })
       back()
     } catch {
       saving.current = false
