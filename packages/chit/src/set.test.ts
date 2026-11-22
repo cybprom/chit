@@ -337,6 +337,7 @@ describe('ingest (I2, I17)', () => {
     )
   })
 
+  // About 2.5 s alone; under the parallel full suite it may hit the 5 s default.
   it('takes every record offered in a random order, when the declined ones are offered again', () => {
     const shuffled = ops.chain((script) => {
       const all = everything(play(script)).records()
@@ -363,7 +364,7 @@ describe('ingest (I2, I17)', () => {
       }),
       RUNS,
     )
-  })
+  }, 30_000)
 })
 
 describe('preview', () => {

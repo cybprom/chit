@@ -290,7 +290,7 @@ test.describe('fields, inactive commands and the way back', () => {
     await expect(field).toHaveCSS('caret-color', INK)
   })
 
-  test('the inactive command says what is missing and differs from the enabled one in border and text', async ({ page }) => {
+  test('the inactive command says what is missing and differs from enabled ones, yellow and outlined, in border and text', async ({ page }) => {
     await page.goto('/')
     const inactive = page.getByRole('button', { name: 'TYPE A NAME' })
     await expect(inactive).toHaveAttribute('aria-disabled', 'true')
@@ -302,13 +302,17 @@ test.describe('fields, inactive commands and the way back', () => {
     await expect(enabled).not.toHaveAttribute('aria-disabled', 'true')
     await expect(enabled).not.toHaveCSS('color', INK_DISABLED)
     await expect(enabled).not.toHaveCSS('border-top-color', LINE_STRONG)
-    // An enabled outlined command is ink, never the inactive grey.
+    // An enabled outlined command: 1px --ink border and --ink text (DESIGN §10.9, 2026-11-22).
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: 'MAKE A GROUP' }).click()
     await page.getByRole('button', { name: 'CLOSE' }).click()
     await group(page, 'Porto', ['Inés R.'], [{ amountMinor: 2000, paidBy: ME }])
     await home(page)
-    await expect(page.getByRole('button', { name: 'NEW GROUP' })).toHaveCSS('color', INK)
+    const outlined = page.getByRole('button', { name: 'NEW GROUP' })
+    await expect(outlined).toHaveCSS('color', INK)
+    await expect(outlined).toHaveCSS('border-top-color', INK)
+    await expect(outlined).toHaveCSS('border-top-width', '1px')
+    expect(INK).not.toBe(LINE_STRONG)
   })
 
   test('← ALL GROUPS returns from a group to the list, with a 44px hit area (DESIGN §10.43)', async ({ page }) => {

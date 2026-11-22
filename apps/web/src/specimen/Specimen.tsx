@@ -239,7 +239,7 @@ export default function Specimen() {
           <Name key={name} token={name} value={token(name)} />
         ))}
         <div className="flex flex-col gap-4" data-focus-specimen>
-          <button type="button" className={`focus-ring h-command border border-line-strong type-button ${PRESS}`}>
+          <button type="button" className={`focus-ring h-command border border-ink type-button ${PRESS}`}>
             BACK TO GROUP
           </button>
           <CommandButton inactive>TYPE A NAME</CommandButton>

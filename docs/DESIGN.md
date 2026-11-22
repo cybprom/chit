@@ -236,7 +236,8 @@ CAPS          tracking is not optional: +0.01em at row,
               +0.20em at label. Caps below 12px never.
 FIELD         narrows on the width axis only when the text
               would overflow, down to wdth 85; past that
-              the field scrolls. (2026-11-21)
+              the field scrolls. (2026-11-21; line height
+              1.1 confirmed 2026-11-22)
 NUMERALS      font-variant-numeric: tabular-nums on :root,
               inherited everywhere, including buttons.
 
@@ -730,6 +731,11 @@ For each: what is missing, and the principle that should guide the choice.
    inactive button has a `--line-strong` border and `--ink-disabled` text, is
    `aria-disabled`, and its words say what is missing (`TYPE A NAME`, `NAME THE GROUP`),
    as on screens 02 and 20. It never looks like an enabled outlined button.
+
+   **Decided 2026-11-22.** An enabled outlined button has a 1px `--ink` border and `--ink`
+   text; an inactive one keeps the `--line-strong` border with `--ink-disabled` text. They
+   differ in both border and text. Chips are not buttons in this sense: an inactive chip
+   keeps `--line-strong` (§1).
 10. **Real failures.** Assertion 14 removes error styling but things still fail: an
     expired invite, a full disk, a malformed link. Principle: say it as one mono sentence
     in the place the result would have appeared. Use clay only if something can be lost.

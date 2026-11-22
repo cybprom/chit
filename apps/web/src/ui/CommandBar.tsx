@@ -16,7 +16,7 @@ type CommandButtonProps = {
 // A command is yellow only when handed the screen's Signal, and then its words must be
 // the content region's (assertion 04). Unsignalled it is outlined (failure mode 1).
 export function CommandButton({ signal, inactive = false, onClick, type = 'button', form, children }: CommandButtonProps) {
-  const look = inactive ? 'border border-line-strong text-ink-disabled' : signal ? signalFill(signal) : `border border-line-strong text-ink ${PRESS}`
+  const look = inactive ? 'border border-line-strong text-ink-disabled' : signal ? signalFill(signal) : `border border-ink text-ink ${PRESS}`
   return (
     <button
       type={type}

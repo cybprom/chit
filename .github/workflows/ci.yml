@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -35,7 +34,7 @@ jobs:
       - name: Two Node clients through the relay under wrangler dev
         run: pnpm --filter chit-server test:dev
 
-  web:
+  e2e:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -46,7 +45,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter chit-web exec playwright install --with-deps chromium
-      - name: Specimen, balance screen assertions, sync against wrangler dev, two-profile offline demo
+      - name: Playwright e2e against the preview build and wrangler dev
         run: pnpm test:e2e
 
   hermes:
