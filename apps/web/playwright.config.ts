@@ -4,19 +4,26 @@ import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
 const SYNC_PORT = 8787
+const SYNC_URL = `ws://127.0.0.1:${SYNC_PORT}/g/`
+const PREVIEW = 'http://localhost:4173'
+// The dev server runs React in StrictMode with development checks, as a person testing
+// locally sees it; the preview build does neither.
+const DEV = 'http://localhost:5174'
 // A fresh local Durable Object store per run, so groups never leak between runs.
 const state = mkdtempSync(join(tmpdir(), 'tally-e2e-'))
+
+// PLAYWRIGHT_CHANNEL=chrome runs the Chromium projects against an installed Chrome.
+const channel = process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}
 
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? 'github' : 'list',
-  use: {
-    baseURL: 'http://localhost:4173',
-    ...devices['Pixel 7'],
-    // PLAYWRIGHT_CHANNEL=chrome runs against an installed Chrome; CI uses the bundled Chromium.
-    ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
-  },
+  projects: [
+    { name: 'chromium', use: { ...devices['Pixel 7'], ...channel, baseURL: PREVIEW } },
+    { name: 'webkit', use: { ...devices['iPhone 14'], baseURL: PREVIEW } },
+    { name: 'chromium-dev', use: { ...devices['Pixel 7'], ...channel, baseURL: DEV } },
+  ],
   webServer: [
     {
       // The real Worker and Durable Object, for sync (ADR-0008).
@@ -27,10 +34,16 @@ export default defineConfig({
     },
     {
       command: 'pnpm build && pnpm preview',
-      url: 'http://localhost:4173',
+      url: PREVIEW,
       // Never reuse: a running preview serves whatever dist/ it was started on.
       reuseExistingServer: false,
-      env: { VITE_DEV_HOOK: '1', VITE_SYNC_URL: `ws://127.0.0.1:${SYNC_PORT}/g/` },
+      env: { VITE_DEV_HOOK: '1', VITE_SYNC_URL: SYNC_URL },
+    },
+    {
+      command: 'pnpm exec vite --port 5174 --strictPort',
+      url: DEV,
+      reuseExistingServer: false,
+      env: { VITE_SYNC_URL: SYNC_URL },
     },
   ],
 })

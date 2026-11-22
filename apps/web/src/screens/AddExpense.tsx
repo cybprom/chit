@@ -27,7 +27,8 @@ const AGE_TICK_MS = 15_000
 const NARROW_FROM = 8
 const KEYS = new Set<string>(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.'])
 
-type Open = 'keypad' | 'payer' | 'when' | null
+// The keypad stays where it is under a sheet; only the description puts it away.
+type Picking = 'payer' | 'when' | null
 
 function AddTo({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
@@ -42,8 +43,10 @@ function AddTo({ ledger }: { ledger: Ledger }) {
   const [date, setDate] = useState(today)
   const [payer, setPayer] = useState<MemberId>(me)
   const [left, setLeft] = useState<ReadonlySet<MemberId>>(new Set())
-  const [open, setOpen] = useState<Open>('keypad')
+  const [keypad, setKeypad] = useState(true)
+  const [picking, setPicking] = useState<Picking>(null)
   const amountButton = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLElement>(null)
   const saving = useRef(false)
 
   const { glyph, digits } = currencyOf(view.group?.currency ?? '')
@@ -60,12 +63,11 @@ function AddTo({ ledger }: { ledger: Ledger }) {
   const among = people.filter((p) => !left.has(p.id))
   const amountMinor = minorOf(entry, digits)
   const command = addCommand(amountMinor, among.length, digits)
-  const keypad = open === 'keypad'
 
   const key = (k: Key) => setEntry((current) => press(current, k, digits))
   const toggle = (id: MemberId) => setLeft((current) => (current.has(id) ? new Set([...current].filter((x) => x !== id)) : new Set([...current, id])))
   const typeAmount = () => {
-    setOpen('keypad')
+    setKeypad(true)
     amountButton.current?.focus()
   }
 
@@ -85,7 +87,7 @@ function AddTo({ ledger }: { ledger: Ledger }) {
 
   // A hardware keyboard types into the amount too, while the keypad is up.
   useEffect(() => {
-    if (!keypad) return
+    if (!keypad || picking !== null) return
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || event.target instanceof HTMLInputElement) return
       if (KEYS.has(event.key) || event.key === ',') key(event.key === ',' ? '.' : (event.key as Key))
@@ -140,13 +142,19 @@ function AddTo({ ledger }: { ledger: Ledger }) {
           </button>
         </div>
         <div className="flex items-end gap-4 px-6">
-          <InlineField label="What was it for?" placeholder="What was it for?" value={description} onChange={setDescription} onFocus={() => setOpen(null)} onEnter={save} />
-          <Picker label="WHEN" value={dateWords(date, today)} onOpen={() => setOpen('when')} end />
+          <InlineField label="What was it for?" placeholder="What was it for?" value={description} onChange={setDescription} onFocus={() => setKeypad(false)} onEnter={save} />
+          <Picker label="WHEN" value={dateWords(date, today)} onOpen={(from) => {
+              opener.current = from
+              setPicking('when')
+            }} end />
         </div>
       </section>
       <section className="grid grid-cols-2 border-t-2 border-line">
         <div className="min-w-0 px-6 py-3">
-          <Picker label="PAID BY" value={nameOf(payer)} onOpen={() => setOpen('payer')} />
+          <Picker label="PAID BY" value={nameOf(payer)} onOpen={(from) => {
+              opener.current = from
+              setPicking('payer')
+            }} />
         </div>
         {/* One mode until exact and percentage arrive, so no caret. */}
         <div className="flex min-w-0 flex-col justify-center gap-1 border-l border-line px-6 py-3">
@@ -164,29 +172,30 @@ function AddTo({ ledger }: { ledger: Ledger }) {
         </ul>
         {head !== null && <p className="px-6 pt-3 pb-6 type-sentence text-ink">{head}</p>}
       </Section>
-      {/* A sheet hands focus back to the control that opened it; the keypad comes back up. */}
-      {open === 'payer' && (
+      {picking === 'payer' && (
         <Sheet
           label="PAID BY"
           rows={people.map((p) => ({ key: p.id, name: nameOf(p.id) }))}
           current={payer}
           onPick={(id) => {
             setPayer(id)
-            setOpen('keypad')
+            setPicking(null)
           }}
-          onClose={() => setOpen('keypad')}
+          onClose={() => setPicking(null)}
+          returnTo={opener}
         />
       )}
-      {open === 'when' && (
+      {picking === 'when' && (
         <Sheet
           label="WHEN"
           rows={whenRows(today).map((row) => ({ key: row.date, name: row.words }))}
           current={date}
           onPick={(picked) => {
             setDate(picked)
-            setOpen('keypad')
+            setPicking(null)
           }}
-          onClose={() => setOpen('keypad')}
+          onClose={() => setPicking(null)}
+          returnTo={opener}
         />
       )}
     </Screen>

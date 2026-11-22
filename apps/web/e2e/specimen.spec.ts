@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { tabToNext } from './touch.ts'
 
 const TYPES = ['hero', 'entry', 'count', 'amount', 'amount-sm', 'title', 'figure', 'row', 'row-caps', 'body', 'list', 'button', 'button-sm', 'sentence', 'sentence-sm', 'meta', 'label', 'status']
 const FOCUS = 'rgb(232, 227, 214)'
@@ -75,7 +76,8 @@ test('the specimen prints a value for every token', async ({ page }) => {
   }
 })
 
-test('digits are uniform in the real faces (assertion 09)', async ({ page }) => {
+test('digits are uniform in the real faces (assertion 09)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'reads the fonts used per glyph over CDP, which only Chromium has')
   await page.goto('/specimen')
   expect(await settleFonts(page)).toEqual(['Archivo loaded', 'Spline Sans Mono loaded'])
   await expect(page.locator('html')).not.toHaveAttribute('data-fonts')
@@ -85,7 +87,8 @@ test('digits are uniform in the real faces (assertion 09)', async ({ page }) => 
   expectUniform(measured)
 })
 
-test('digits stay uniform with webfonts blocked (DESIGN failure mode 2)', async ({ page }) => {
+test('digits stay uniform with webfonts blocked (DESIGN failure mode 2)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'reads the fonts used per glyph over CDP, which only Chromium has')
   await page.route('**/*.woff2', (route) => route.abort())
   await page.goto('/specimen')
   expect(await settleFonts(page)).toEqual(['Archivo error', 'Spline Sans Mono error'])
@@ -122,7 +125,7 @@ test('keyboard focus is a 2px --focus outline on every control (assertion 12)', 
   expect(count).toBe(12)
   const seen: string[] = []
   for (let i = 0; i < count; i++) {
-    await page.keyboard.press('Tab')
+    await tabToNext(page)
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement
       const s = getComputedStyle(el)

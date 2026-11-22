@@ -1,7 +1,7 @@
 // The one picker pattern (DESIGN §10.6): a --field-raised sheet entering on the y-axis at
 // --duration-sheet, rows in the expense-detail grammar. A modal <dialog>, so focus stays
 // inside, Escape closes it and focus returns to the control that opened it.
-import { useLayoutEffect, useRef } from 'react'
+import { type RefObject, useLayoutEffect, useRef } from 'react'
 import { HeaderAction } from './Header.tsx'
 import { Caret } from './marks.tsx'
 
@@ -16,9 +16,11 @@ type SheetProps = {
   current: string
   onPick: (key: string) => void
   onClose: () => void
+  // Safari does not focus a tapped button, so the opener is named, not inferred.
+  returnTo: RefObject<HTMLElement | null>
 }
 
-export function Sheet({ label, rows, current, onPick, onClose }: SheetProps) {
+export function Sheet({ label, rows, current, onPick, onClose, returnTo }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const element = dialog.current
@@ -26,15 +28,20 @@ export function Sheet({ label, rows, current, onPick, onClose }: SheetProps) {
     element.showModal()
     // React keeps autoFocus to itself, so showModal would land on CLOSE; open on the choice.
     element.querySelector<HTMLElement>('[aria-current]')?.focus()
-    return () => element.close()
-  }, [])
+    return () => {
+      element.close()
+      returnTo.current?.focus()
+    }
+  }, [returnTo])
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a modal dialog natively
     <dialog
       ref={dialog}
       aria-label={label}
-      onClose={onClose}
+      // A close event that arrives while the dialog is open again is stale: StrictMode's
+      // second mount reopens it before the first unmount's close is dispatched.
+      onClose={() => dialog.current?.open || onClose()}
       // A tap outside the sheet lands on the dialog itself, behind the panel.
       onClick={(event) => event.target === event.currentTarget && dialog.current?.close()}
       className="inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-2/3 open:flex w-full max-w-md flex-col bg-field-raised text-ink transition-transform duration-(--duration-sheet) ease-standard starting:translate-y-full"
@@ -66,11 +73,11 @@ export function Sheet({ label, rows, current, onPick, onClose }: SheetProps) {
 }
 
 // What a sheet opens from: a mono label over the current choice and its caret.
-export function Picker({ label, value, onOpen, end = false }: { label: string; value: string; onOpen: () => void; end?: boolean }) {
+export function Picker({ label, value, onOpen, end = false }: { label: string; value: string; onOpen: (from: HTMLElement) => void; end?: boolean }) {
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={(event) => onOpen(event.currentTarget)}
       className={`flex min-h-tap min-w-0 flex-col justify-center gap-1 focus-ring ${end ? 'items-end text-right' : 'items-start text-left'}`}
     >
       <span className="type-label text-ink-meta">{label}</span>

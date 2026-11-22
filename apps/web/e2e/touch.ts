@@ -1,0 +1,83 @@
+// Input the way a person gives it: a tap on the control they can see. The point tapped is
+// hit-tested first, so a control hidden, covered or still sliding in fails here instead
+// of being clicked through a locator. Touch on touch profiles, as DevTools device mode
+// and phones send it; mouse otherwise.
+import { expect, type Locator, type Page } from '@playwright/test'
+
+type Box = { x: number; y: number; width: number; height: number }
+
+// A person scrolls to a control and taps it once it has stopped moving.
+async function centre(target: Locator): Promise<{ x: number; y: number }> {
+  await expect(target).toBeVisible()
+  await target.scrollIntoViewIfNeeded()
+  let box = await target.boundingBox()
+  await expect
+    .poll(async () => {
+      const last = box
+      box = await target.boundingBox()
+      return JSON.stringify(box) === JSON.stringify(last)
+    }, { intervals: [50] })
+    .toBe(true)
+  if (box === null) throw new Error('tap: no box')
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+export async function tap(page: Page, target: Locator): Promise<void> {
+  const { x, y } = await centre(target)
+  const hit = await target.evaluate((el, point) => {
+    const top = document.elementFromPoint(point.x, point.y)
+    if (top !== null && (top === el || el.contains(top))) return 'hit'
+    return `${el.outerHTML.slice(0, 80)} is under ${top?.outerHTML.slice(0, 120) ?? 'nothing'}`
+  }, { x, y })
+  expect(hit, 'the control is the topmost thing at the point tapped').toBe('hit')
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
+  if (touch) await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+}
+
+// Typing into a field after tapping it, as a keyboard would.
+export async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
+  await tap(page, field)
+  // WebKit can apply a tap's focus after the tap returns; a person waits for the caret.
+  await expect(field).toBeFocused()
+  await page.keyboard.type(text)
+}
+
+export async function boxOf(target: Locator): Promise<Box> {
+  const box = await target.boundingBox()
+  if (box === null) throw new Error('no box')
+  return box
+}
+
+// Watches `target` while `act` runs and for a while after: every frame must match `before`.
+export async function expectStill(page: Page, target: Locator, act: () => Promise<void>): Promise<void> {
+  const before = await boxOf(target)
+  await target.evaluate((el) => {
+    const w = window as unknown as { __frames: DOMRect[]; __watch: boolean }
+    w.__frames = []
+    w.__watch = true
+    const tick = () => {
+      if (!el.isConnected) w.__frames.push(new DOMRect(Number.NaN, Number.NaN, 0, 0))
+      else w.__frames.push(el.getBoundingClientRect())
+      if (w.__watch) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await act()
+  await page.waitForTimeout(400)
+  const frames = await page.evaluate(() => {
+    const w = window as unknown as { __frames: DOMRect[]; __watch: boolean }
+    w.__watch = false
+    return w.__frames.map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height }))
+  })
+  const moved = frames.filter((f) => f.x !== before.x || f.y !== before.y || f.width !== before.width || f.height !== before.height)
+  expect(moved, `keypad box stays at ${JSON.stringify(before)} on every frame`).toEqual([])
+  expect(await boxOf(target)).toEqual(before)
+}
+
+// Tab to the next control. WebKit on macOS skips buttons and links on plain Tab unless
+// "Press Tab to highlight each item" is on; Option-Tab is how a Safari keyboard user moves.
+export async function tabToNext(page: Page): Promise<void> {
+  const webkit = page.context().browser()?.browserType().name() === 'webkit'
+  await page.keyboard.press(webkit ? 'Alt+Tab' : 'Tab')
+}

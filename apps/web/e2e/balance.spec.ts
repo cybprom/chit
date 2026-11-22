@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { ACTION, actionElements, actionPixels, LISBON, link, ready, SQUARE_FOR_ME, seed } from './seed.ts'
+import { tabToNext } from './touch.ts'
 
 const FOCUS = 'rgb(232, 227, 214)'
 const FOCUS_ON_ACTION = 'rgb(15, 42, 40)'
@@ -77,7 +78,7 @@ test.describe('balance screen, the rest of its assertions', () => {
   test('keyboard focus is a 2px --focus outline on every control, never --action (12)', async ({ page }) => {
     const seen: string[] = []
     for (let i = 0; i < 3; i++) {
-      await page.keyboard.press('Tab')
+      await tabToNext(page)
       const ring = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement
         const s = getComputedStyle(el)

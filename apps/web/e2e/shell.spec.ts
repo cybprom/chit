@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { ACTION, actionElements, actionPixels, link } from './seed.ts'
+import { tabToNext } from './touch.ts'
 
 const ME = 'Aleks R.'
 const footer = '[data-sync-footer]'
@@ -230,7 +231,7 @@ test.describe('group list: yellow and clay at group level (screen 04, DESIGN §1
     const row = page.getByRole('link', { name: /Porto/ })
     const box = await row.boundingBox()
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
-    await page.keyboard.press('Tab')
+    await tabToNext(page)
     await expect(row).toBeFocused()
     await expect(row).toHaveCSS('outline-style', 'solid')
     await expect(row).toHaveCSS('outline-offset', '-2px')

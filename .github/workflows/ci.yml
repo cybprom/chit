@@ -44,8 +44,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter chit-web exec playwright install --with-deps chromium
-      - name: Playwright e2e against the preview build and wrangler dev
+      - run: pnpm --filter chit-web exec playwright install --with-deps chromium webkit
+      - name: Playwright e2e in Chromium and WebKit on the preview build and Chromium on the dev server
         run: pnpm test:e2e
 
   hermes:

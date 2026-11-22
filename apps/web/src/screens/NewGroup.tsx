@@ -29,6 +29,7 @@ export default function NewGroup({ me }: { me: string }) {
   const [draft, setDraft] = useState('')
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY)
   const [picking, setPicking] = useState(false)
+  const currencyButton = useRef<HTMLButtonElement>(null)
   const nextKey = useRef(0)
   const creating = useRef(false)
   const command = createCommand(name)
@@ -80,6 +81,7 @@ export default function NewGroup({ me }: { me: string }) {
       </div>
       <Section label="EVERYTHING IN">
         <button
+          ref={currencyButton}
           type="button"
           aria-label={`Currency, ${currency}`}
           onClick={() => setPicking(true)}
@@ -100,6 +102,7 @@ export default function NewGroup({ me }: { me: string }) {
             setPicking(false)
           }}
           onClose={() => setPicking(false)}
+          returnTo={currencyButton}
         />
       )}
       <Section label="WHO’S IN">
