@@ -5,12 +5,12 @@ import type { GroupId, MemberId } from 'chit-ledger'
 import { useEffect, useRef, useState } from 'react'
 import { amount, currencyOf, firstName } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
-import { useLedger, useNow, useSync, useView } from '../ledger/hooks.ts'
+import { useLedger, useSync, useView } from '../ledger/hooks.ts'
 import { addCommand, keypadCursor } from '../obligation.ts'
 import { groupPath, navigate } from '../route.ts'
 import { ToggleChip } from '../ui/Chip.tsx'
 import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
-import { footerWords } from '../ui/footer-state.ts'
+import { footerLine } from '../ui/footer-state.ts'
 import { Header, HeaderAction } from '../ui/Header.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
 import { Rail } from '../ui/Rail.tsx'
@@ -22,7 +22,6 @@ import { InlineField } from '../ui/TextField.tsx'
 import { dateWords, isoDate, whenRows } from '../when.ts'
 import { type Key, minorOf, perHead, press } from './add-expense-model.ts'
 
-const AGE_TICK_MS = 15_000
 const KEYS = new Set<string>(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.'])
 
 // The keypad stays where it is under a sheet; only the description puts it away.
@@ -31,7 +30,6 @@ type Picking = 'payer' | 'when' | null
 function AddTo({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const sync = useSync(ledger)
-  const now = useNow(AGE_TICK_MS)
   const me = ledger.replica.member
   const back = () => navigate(groupPath(ledger.replica.group), { replace: true })
 
@@ -106,7 +104,7 @@ function AddTo({ ledger }: { ledger: Ledger }) {
       keypad={keypad && <Keypad onKey={key} decimal={digits > 0} />}
       bottom={
         <>
-          <SyncFooter words={footerWords(sync.status, sync.movedAt, now)} />
+          <SyncFooter line={footerLine(sync.status)} />
           <CommandBar
             action={
               <CommandButton {...('inactive' in command ? { inactive: true } : { signal: command.signal })} onClick={save}>

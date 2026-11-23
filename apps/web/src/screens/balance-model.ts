@@ -1,109 +1,194 @@
-// What screen 03 shows, as data. Signal colour comes only from the obligation passed in.
-import { compareText, type CountedExpenseView, type MemberId, type View } from 'chit-ledger'
-import { amount, currencyOf, initials } from '../format.ts'
-import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup, type Signal } from '../obligation.ts'
+// What the balance screen shows, as data (05-balance-*). Signal colour comes only from the
+// obligation passed in (DESIGN §10.1).
+import { compareText, type CountedExpenseView, type Debt, type MemberId, type View } from 'chit-ledger'
+import { amount, currencyOf, firstName } from '../format.ts'
+import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup } from '../obligation.ts'
+import { type Face, faceOf as faceIn } from '../people.ts'
+import type { Segment } from '../ui/Words.tsx'
 
-export type PersonRowModel = {
+export type Members = { readonly faces: readonly Face[]; readonly more: number; readonly words: string }
+export type ContestedCard = { readonly id: string; readonly title: string; readonly body: readonly Segment[]; readonly action: string }
+export type Hero = { readonly label: string; readonly glyph: string; readonly amount: string; readonly note: string | null }
+export type MoneyRow = {
   readonly member: MemberId
+  readonly face: Face
   readonly name: string
-  readonly meta: string
+  readonly line: string
   readonly amount: string
-  readonly signal: Signal | undefined
+  readonly signal: ActionSignal | undefined
 }
-
-export type SummaryRowModel = { readonly name: string; readonly meta: string; readonly amount: string; readonly signal: Signal }
-export type RecentRowModel = { readonly id: string; readonly description: string; readonly payer: string; readonly amount: string }
-export type Chip = { readonly key: string } & ({ readonly text: string; readonly me: boolean } | { readonly more: number })
-export type Hero = { readonly label: string; readonly glyph: string; readonly amount: string }
-export type Command = { readonly words: string; readonly signal: ActionSignal }
-// Nothing added yet (21, middle), or nobody owes anybody (21, right; DESIGN §10.40).
+export type SummaryRow = { readonly title: string; readonly line: string; readonly amount: string; readonly signal: ActionSignal }
+export type OweSection = {
+  readonly label: string
+  readonly aside: string
+  // At four or more, the neutral rows behind the summary, shown when expanded.
+  readonly rows: readonly MoneyRow[]
+  readonly summary: SummaryRow | null
+  readonly showAll: string | null
+}
+export type OwedSection = { readonly aside: string | null; readonly compact: boolean; readonly rows: readonly MoneyRow[] }
+export type Settled = { readonly faces: readonly Face[]; readonly more: number; readonly words: string }
+export type RecentRow = { readonly id: string; readonly face: Face; readonly title: string; readonly line: string | null; readonly amount: string }
+export type Move = { readonly words: string; readonly amount: string; readonly signal: ActionSignal }
 export type BalanceState = 'empty' | 'square' | 'open'
 
 export type BalanceScreen = {
   readonly title: string
-  readonly chips: readonly Chip[]
-  readonly hero: Hero
-  readonly summary: SummaryRowModel | null
-  readonly rows: readonly PersonRowModel[]
-  readonly recent: readonly RecentRowModel[]
-  readonly command: Command | null
+  readonly members: Members
   readonly state: BalanceState
-  // The outlined command beside the next action; none when adding is the next action.
-  readonly add: string | null
+  readonly contested: readonly ContestedCard[]
+  readonly hero: Hero | null
+  readonly owe: OweSection | null
+  readonly owed: OwedSection | null
+  readonly settled: Settled | null
+  readonly recent: readonly RecentRow[]
+  readonly move: Move | null
+  // The confirm-style command: beside a money move, or alone.
+  readonly add: string
 }
 
 const RECENT = 3
-// DESIGN §10.21: up to three others in member order, else three and +N; me last.
-const CHIPS = 3
+// Circles before +N (DESIGN §3 Spacing: header circles, max four then +N).
+const STACK = 4
+// Local choices (DESIGN §10): count the people who owe me from three, list them compactly
+// from four, as 05-balance-nine-people-expanded and 06-add-expense-saved-2 draw.
+const OWED_COUNT_FROM = 3
+const OWED_COMPACT_FROM = 4
+
+const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+const inWords = (n: number): string => NUMBER_WORDS[n] ?? String(n)
+
+// "A", "A and B", "A, B and C".
+const listOf = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
 const counted = (view: View): CountedExpenseView[] => view.expenses.filter((e) => e.status === 'live' && e.uncounted === undefined)
 
-// An entry between two people: one paid and the other had a share.
-const entriesBetween = (expenses: readonly CountedExpenseView[], me: MemberId, them: MemberId): number =>
-  expenses.filter((e) => {
-    if (e.money === null) return false
-    const share = (member: MemberId) => e.money?.split.shares.some((s) => s.member === member && s.amountMinor > 0) ?? false
-    const paid = (member: MemberId) => e.money?.payers.some((p) => p.member === member) ?? false
-    return (paid(me) && share(them)) || (paid(them) && share(me))
-  }).length
+const stack = (faces: readonly Face[]): { faces: readonly Face[]; more: number } =>
+  faces.length > STACK ? { faces: faces.slice(0, STACK), more: faces.length - STACK } : { faces, more: 0 }
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+function membersWords(others: number): string {
+  if (others === 0) return 'Just you'
+  return others === 1 ? 'You and one friend' : `You and ${inWords(others)} friends`
+}
+
+const asides = ['', 'Your move', 'Your two moves', 'Your three moves']
 
 export function balanceScreen(view: View, me: MemberId, obligation: BalanceObligation | null): BalanceScreen {
   const { glyph, digits } = currencyOf(view.group?.currency ?? '')
-  const nameOf = (id: MemberId): string => view.members.find((m) => m.id === id)?.name ?? ''
-  const expenses = counted(view)
-  const regionRows = obligation !== null && obligation.region !== 'summary' ? obligation.region : []
-  const single = regionRows.length === 1
+  const money = (minor: number) => amount(minor, digits)
+  const member = (id: MemberId) => view.members.find((m) => m.id === id)
+  // On my own phone I am "You" (tally-flows.md).
+  const nameOf = (id: MemberId): string => (id === me ? 'You' : (member(id)?.name ?? ''))
+  const first = (id: MemberId): string => (id === me ? 'You' : firstName(nameOf(id)))
+  const faceOf = (id: MemberId): Face => faceIn(view, id, nameOf(id))
 
-  const owe: PersonRowModel[] = view.balances.pairwise
-    .filter((d) => d.from === me)
-    .sort(byAmount)
-    .map((d) => {
-      const signal = regionRows.includes(d.to) ? obligation?.signal : undefined
-      return { member: d.to, name: nameOf(d.to), meta: single && signal ? 'YOU OWE — YOUR MOVE' : 'YOU OWE', amount: amount(d.amountMinor, digits), signal }
-    })
-  const owed: PersonRowModel[] = view.balances.pairwise
-    .filter((d) => d.to === me)
-    .sort((a, b) => b.amountMinor - a.amountMinor || compareText(a.from, b.from))
-    .map((d) => ({
-      member: d.from,
-      name: nameOf(d.from),
-      meta: `OWES YOU · ${plural(entriesBetween(expenses, me, d.from), 'ENTRY', 'ENTRIES')}`,
-      amount: amount(d.amountMinor, digits),
-      signal: undefined,
-    }))
+  const others = view.members.filter((m) => m.id !== me)
+  const state: BalanceState = isEmptyGroup(view) ? 'empty' : view.balances.pairwise.length === 0 ? 'square' : 'open'
+  const members: Members = { ...stack(others.map((m) => faceOf(m.id))), words: membersWords(others.length) }
+
+  const debts = view.balances.pairwise.filter((d) => d.from === me).sort(byAmount)
+  const signalFor = (d: Debt): ActionSignal | undefined => (obligation !== null && obligation.region !== 'summary' && obligation.region.includes(d.to) ? obligation.signal : undefined)
+  const oweRows: MoneyRow[] = debts.map((d) => ({
+    member: d.to,
+    face: faceOf(d.to),
+    name: nameOf(d.to),
+    line: `You owe ${first(d.to)}`,
+    amount: money(d.amountMinor),
+    signal: signalFor(d),
+  }))
+  const summarised = obligation?.region === 'summary'
+  const owe: OweSection | null =
+    oweRows.length === 0
+      ? null
+      : summarised && obligation !== null
+        ? {
+            label: 'Your debts',
+            aside: `${oweRows.length} people`,
+            rows: oweRows,
+            // Until the settlement plan exists, the summary names the direct debts (DESIGN §10.34).
+            summary: { title: obligation.words, line: 'You owe each of them', amount: obligation.amount, signal: obligation.signal },
+            showAll: `Show all ${oweRows.length}: ${debts.map((d) => first(d.to)).join(', ')}`,
+          }
+        : { label: 'You owe', aside: asides[oweRows.length] ?? '', rows: oweRows, summary: null, showAll: null }
+
+  const owedDebts = view.balances.pairwise.filter((d) => d.to === me).sort((a, b) => b.amountMinor - a.amountMinor || compareText(a.from, b.from))
+  const compact = owedDebts.length >= OWED_COMPACT_FROM
+  const owed: OwedSection | null =
+    owedDebts.length === 0
+      ? null
+      : {
+          aside: owedDebts.length >= OWED_COUNT_FROM ? `${owedDebts.length} people` : null,
+          compact,
+          rows: owedDebts.map((d) => ({ member: d.from, face: faceOf(d.from), name: nameOf(d.from), line: compact ? 'owes you' : 'Owes you', amount: money(d.amountMinor), signal: undefined })),
+        }
+
+  const between = new Set(view.balances.pairwise.flatMap((d) => (d.from === me ? [d.to] : d.to === me ? [d.from] : [])))
+  const square = others.filter((m) => !between.has(m.id))
+  const settled: Settled | null =
+    state !== 'open' || square.length === 0
+      ? null
+      : { ...stack(square.map((m) => faceOf(m.id))), words: `${listOf(square.map((m) => first(m.id)))}: settled, nothing between you` }
 
   const net = view.balances.net.find((b) => b.member === me)?.amountMinor ?? 0
-  const recent = [...expenses]
+  const hero: Hero | null =
+    state === 'empty'
+      ? null
+      : state === 'square'
+        ? { label: 'Everyone is square', glyph, amount: money(0), note: 'Nothing owed either way.' }
+        : { label: net < 0 ? 'You owe, in total' : 'Owed to you, in total', glyph, amount: money(net), note: null }
+
+  const recent: RecentRow[] = counted(view)
     .sort((a, b) => b.added - a.added || compareText(b.id, a.id))
     .slice(0, RECENT)
     .flatMap((e) => {
-      // This app writes one payer. Several, from elsewhere, show the first until the design covers them.
+      // Several payers show the first until the design for them is built.
       const payer = e.money?.payers[0]?.member
-      return e.money === null || e.words === null || payer === undefined
-        ? []
-        : [{ id: e.id, description: e.words.description, payer: payer === me ? 'you' : nameOf(payer), amount: amount(e.money.amountMinor, digits) }]
+      if (e.money === null || e.words === null || payer === undefined) return []
+      const paid = `${first(payer)} paid`
+      const described = e.words.description.trim() !== ''
+      return [{ id: e.id, face: faceOf(payer), title: described ? e.words.description : paid, line: described ? paid : null, amount: money(e.money.amountMinor) }]
     })
 
-  const others = view.members.filter((m) => m.id !== me)
-  const shown: Chip[] = others.slice(0, CHIPS).map((m) => ({ key: m.id, text: initials(m.name), me: false }))
-  const chips: Chip[] = [...shown, ...(others.length > CHIPS ? [{ key: 'more', more: others.length - CHIPS }] : []), { key: me, text: 'YO', me: true }]
-
-  const state: BalanceState = isEmptyGroup(view) ? 'empty' : view.balances.pairwise.length === 0 ? 'square' : 'open'
+  // Mid-sentence, I am "you".
+  const who = (id: MemberId, start: boolean): string => (id === me && !start ? 'you' : first(id))
+  const contested: ContestedCard[] = view.expenses.filter((e) => e.contested.length > 0).map((e) => contestedCard(e, who, money))
 
   return {
     title: view.group?.name ?? '',
-    chips,
-    hero: { label: net < 0 ? 'YOU OWE, IN TOTAL' : 'OWED TO YOU, IN TOTAL', glyph, amount: amount(net, digits) },
-    summary:
-      obligation?.region === 'summary'
-        ? { name: `SETTLE ${obligation.debts.length} DEBTS`, meta: 'YOU OWE — YOUR MOVE', amount: amount(obligation.totalMinor, digits), signal: obligation.signal }
-        : null,
-    rows: [...owe, ...owed],
-    recent,
-    command: obligation === null ? null : { words: obligation.words, signal: obligation.signal },
+    members,
     state,
-    add: state === 'empty' ? null : state === 'square' ? 'ADD AN EXPENSE' : 'ADD',
+    contested,
+    hero,
+    owe,
+    owed,
+    settled,
+    recent,
+    move: obligation === null ? null : { words: obligation.words, amount: obligation.amount, signal: obligation.signal },
+    add: state === 'empty' ? 'Add the first expense' : state === 'square' ? 'Add an expense' : 'Add',
   }
+}
+
+// 05-balance-four-people-conflict. More than two sides, or a clash on the words alone,
+// follow the same sentence (DESIGN §10.13).
+// Sides in dot order, so both phones tell it in the same order.
+function contestedCard(e: CountedExpenseView, name: (id: MemberId, start: boolean) => string, money: (minor: number) => string): ContestedCard {
+  const described = (e.words?.description ?? e.sides.find((s) => s.words !== null)?.words?.description ?? '').trim()
+  const body: Segment[] = []
+  e.sides.forEach((side, i) => {
+    if (i > 0) body.push(i === e.sides.length - 1 ? ' and ' : ', ')
+    const who = name(side.author, i === 0)
+    if (side.status === 'removed') body.push(`${who} removed it`)
+    else if (e.money === null || side.money.amountMinor !== e.money.amountMinor) body.push(`${who} changed it to `, { figure: money(side.money.amountMinor) })
+    else body.push(`${who} changed it`)
+  })
+  body.push(`, ${e.sides.length === 2 ? 'both' : 'all'} offline. Balances below `)
+  if (e.money === null) body.push('leave it out until someone chooses.')
+  else body.push('count it as ', { figure: money(e.money.amountMinor) }, ' until someone chooses.')
+  const merged = body.reduce<Segment[]>((out, part) => {
+    const last = out[out.length - 1]
+    if (typeof part === 'string' && typeof last === 'string') out[out.length - 1] = last + part
+    else out.push(part)
+    return out
+  }, [])
+  return { id: e.id, title: `${described === '' ? 'An expense' : described} has ${inWords(e.sides.length)} versions`, body: merged, action: 'Choose a version' }
 }

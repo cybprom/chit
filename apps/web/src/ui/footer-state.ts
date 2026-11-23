@@ -1,35 +1,23 @@
-// The words of sync states 01, 02 and 04 (screen 15). Precedence DESIGN §10.11; 03, 05
-// and 06 are not built yet.
+// The sync footer's states 01, 02 and 04 (DESIGN §3 Sync footer). 03, 05 and 06 are not
+// built; precedence follows DESIGN §10.12.
 import type { SyncStatus } from 'chit-ledger'
 
-const MIN = 60_000
+// The count is apart from the words so it can be set as a figure (assertion 25).
+export type FooterLine = { readonly dot: 'hollow' | 'filled'; readonly count: number | null; readonly words: string }
 
-// The one sanctioned age (DESIGN §10.25): since this device last moved records while
-// live. Under a minute it says nothing; then minutes, hours, and days after a day.
-const ago = (since: number | undefined, now: number): string => {
-  if (since === undefined) return ''
-  const minutes = Math.floor((now - since) / MIN)
-  if (minutes < 1) return ''
-  if (minutes < 60) return ` · ${minutes} MIN AGO`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return ` · ${hours} HR AGO`
-  const days = Math.floor(hours / 24)
-  return ` · ${days} ${days === 1 ? 'DAY' : 'DAYS'} AGO`
+export function footerLine(status: Pick<SyncStatus, 'state' | 'held'>): FooterLine {
+  if (status.held > 0) return { dot: 'hollow', count: status.held, words: 'held offline' }
+  if (status.state === 'live') return { dot: 'filled', count: null, words: 'Up to date' }
+  return { dot: 'hollow', count: null, words: 'Saved on this phone' }
 }
 
-export function footerWords(status: Pick<SyncStatus, 'state' | 'held'>, movedAt: number | undefined, now: number): string {
-  if (status.held > 0) return `${status.held} HELD OFFLINE · THEY’LL SEND THEMSELVES`
-  if (status.state === 'live') return `EVERYONE’S UP TO DATE${ago(movedAt, now)}`
-  return 'SAVED ON THIS PHONE · NOTHING WAITING'
-}
+type GroupSync = { readonly status: Pick<SyncStatus, 'state' | 'held'> }
 
-type GroupSync = { readonly status: Pick<SyncStatus, 'state' | 'held'>; readonly movedAt: number | undefined }
-
-// The group list's footer (DESIGN §10.39): held anywhere is 02; up to date only when every
-// group is live, aged by the group that moved most recently.
-export function groupsFooterWords(groups: readonly GroupSync[], now: number): string {
+// The group list's footer: held anywhere is 02; up to date only when every group is live.
+export function groupsFooterLine(groups: readonly GroupSync[]): FooterLine {
   const held = groups.reduce((sum, g) => sum + g.status.held, 0)
   const live = groups.length > 0 && groups.every((g) => g.status.state === 'live')
-  const moved = groups.flatMap((g) => (g.movedAt === undefined ? [] : [g.movedAt]))
-  return footerWords({ state: live ? 'live' : 'offline', held }, moved.length === 0 ? undefined : Math.max(...moved), now)
+  return footerLine({ state: live ? 'live' : 'offline', held })
 }
+
+export const SAVED: FooterLine = footerLine({ state: 'offline', held: 0 })

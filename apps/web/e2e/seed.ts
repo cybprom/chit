@@ -24,7 +24,7 @@ export async function seed(page: Page, group: { name: string; you: string; other
   return id
 }
 
-// Screen 03's figures: I owe Theo 18.00; Inés owes me 103.90 and Maya 42.50.
+// 05-balance-four-people's figures: I owe Theo 18.00; Inés owes me 103.90 and Maya 42.50.
 export const LISBON = {
   name: 'Lisbon, March',
   you: 'Aleks R.',
@@ -44,6 +44,46 @@ export const SQUARE_FOR_ME = {
   spends: [{ amountMinor: 20780, paidBy: 'Aleks R.', description: 'Groceries' }],
 }
 
+// 05-balance-nine-people: four I owe (one summary row), three who owe me, Hanna settled.
+export const SKI_HOUSE = {
+  name: 'Ski house, Jan',
+  you: 'Aleks R.',
+  others: ['Theo B.', 'Priya S.', 'Inés R.', 'Maya O.', 'Jonas K.', 'Sam W.', 'Nkem A.', 'Hanna L.'],
+  spends: [
+    { amountMinor: 3600, paidBy: 'Theo B.', among: ['Aleks R.', 'Theo B.'], description: 'Lift passes' },
+    { amountMinor: 12840, paidBy: 'Priya S.', among: ['Aleks R.', 'Priya S.'], description: 'Groceries' },
+    { amountMinor: 2000, paidBy: 'Jonas K.', among: ['Aleks R.', 'Jonas K.'], description: 'Fuel' },
+    { amountMinor: 1000, paidBy: 'Nkem A.', among: ['Aleks R.', 'Nkem A.'], description: 'Firewood' },
+    { amountMinor: 7000, paidBy: 'Aleks R.', among: ['Aleks R.', 'Inés R.'], description: 'Fondue night' },
+    { amountMinor: 3000, paidBy: 'Aleks R.', among: ['Aleks R.', 'Maya O.'], description: 'Sled hire' },
+    { amountMinor: 946, paidBy: 'Aleks R.', among: ['Aleks R.', 'Sam W.'], description: 'Coffee' },
+  ],
+}
+
+// Four who owe me: the compact owed-to-you list (06-add-expense-saved-2).
+export const FLAT = {
+  name: 'Flat 4B',
+  you: 'Aleks R.',
+  others: ['Inés R.', 'Maya O.', 'Jonas K.', 'Sam W.'],
+  spends: [{ amountMinor: 20000, paidBy: 'Aleks R.', description: 'Rent deposit' }],
+}
+
+// No expenses yet (05-balance-no-expenses).
+export const EMPTY = { name: 'Ski house, Jan', you: 'Aleks R.', others: ['Theo B.', 'Priya S.'], spends: [] }
+
+// Nobody owes anybody (DESIGN §10.17).
+export const SQUARE = {
+  name: 'Porto',
+  you: 'Aleks R.',
+  others: ['Theo B.'],
+  spends: [
+    { amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi' },
+    { amountMinor: 3600, paidBy: 'Theo B.', description: 'Dinner' },
+  ],
+}
+
+// The dark design's checks, for the tests still marked fixme until their screens are
+// rebuilt (ADR-0020). New tests use assertions.ts.
 // Pixels within a small distance of --action in a screenshot of the whole page.
 export async function actionPixels(page: Page): Promise<number> {
   const png = (await page.screenshot({ fullPage: true })).toString('base64')

@@ -145,7 +145,7 @@ test.describe('routes deep-link without the sync server (ADR-0011)', () => {
     await sync.cut()
     await page.goto(`/g/${id}`)
     await expect(page.locator('h1')).toHaveText('Lisbon, March')
-    await expect(page.getByRole('button', { name: 'PAY THEO 18.00' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pay Theo 18.00' })).toBeVisible()
     await page.goto(`/g/${id}/`)
     await expect(page.locator('h1')).toHaveText('Lisbon, March')
     await page.goto('/')
@@ -222,11 +222,11 @@ test.describe('group list: yellow and clay at group level (screen 04, DESIGN §1
     await named(page)
     await group(page, 'Porto', ['Inés R.'], [{ amountMinor: 2000, paidBy: ME }])
     await home(page)
-    await expect(page.locator(footer)).toHaveText(/^EVERYONE’S UP TO DATE/)
+    await expect(page.locator(footer)).toHaveText('Up to date')
     await sync.cut()
     await page.evaluate(() => window.tally?.create('Offline trip', 'EUR', 'Aleks R.'))
     await home(page)
-    await expect(page.locator(footer)).toContainText('HELD OFFLINE')
+    await expect(page.locator(footer)).toContainText('held offline')
   })
 
   // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
@@ -251,25 +251,6 @@ test('group list: every digit-only element is set in Roboto Flex (assertion 25)'
   await home(page)
   await expect(page.locator('main a').first()).toBeVisible()
   await expectFiguresFace(page)
-})
-
-test.describe('everyone square (screen 21, right; DESIGN §10.40)', () => {
-  test('the hero at 0.00, the sentence, ADD AN EXPENSE outlined, and no --action', async ({ page }) => {
-    await named(page)
-    await group(
-      page,
-      'Lisbon, March',
-      ['Theo B.'],
-      [
-        { amountMinor: 3600, paidBy: ME },
-        { amountMinor: 3600, paidBy: 'Theo B.' },
-      ],
-    )
-    await expect(page.getByText('Everyone’s square')).toBeVisible()
-    await expect(page.locator('main section').first()).toContainText('0.00')
-    await expect(page.getByRole('button')).toHaveText(['ADD AN EXPENSE'])
-    expect(await actionPixels(page)).toBe(0)
-  })
 })
 
 // Owner decisions of 2026-11-21: DESIGN §3 FOCUS (fields), §10.9, §10.30, §10.41, §10.43.
@@ -334,10 +315,10 @@ test.describe('fields, inactive commands and the way back', () => {
     expect(INK).not.toBe(LINE_STRONG)
   })
 
-  test('← ALL GROUPS returns from a group to the list, with a 44px hit area (DESIGN §10.43)', async ({ page }) => {
+  test('‹ Groups returns from a group to the list, with a 44px hit area (assertion 20)', async ({ page }) => {
     await named(page)
     await group(page, 'Porto', ['Inés R.'], [{ amountMinor: 2000, paidBy: ME }])
-    const back = page.getByRole('link', { name: 'ALL GROUPS' })
+    const back = page.getByRole('link', { name: 'Groups' })
     expect((await back.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     await expect(back.locator('svg')).toHaveCount(1)
     await back.click()
@@ -366,6 +347,7 @@ test.describe('fields, inactive commands and the way back', () => {
     await page.getByLabel('Add someone').fill('Priya N.')
     await page.getByRole('button', { name: 'CREATE SKI HOUSE, JAN' }).click()
     await expect(page.locator('h1')).toHaveText('Ski house, Jan')
-    expect(new Set(await page.locator('header li').allTextContents())).toEqual(new Set(['SW', 'PN', 'YO']))
+    expect(new Set(await page.locator('header [data-initials]').allTextContents())).toEqual(new Set(['S', 'P']))
+    await expect(page.locator('header')).toContainText('You and two friends')
   })
 })

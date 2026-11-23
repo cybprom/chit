@@ -1,0 +1,98 @@
+// The rows of a balance (05-balance-*). A row is washed only when handed the screen's
+// signal (DESIGN §10.1); the signal decides the look, never the row.
+import type { ReactNode } from 'react'
+import type { ActionSignal } from '../obligation.ts'
+import type { Face } from '../people.ts'
+import { ArrowRightLeft, ChevronDown, ChevronUp } from './icons.tsx'
+import { Initials, type InitialsSize } from './Initials.tsx'
+import { signalWash } from './signal.ts'
+import { Words } from './Words.tsx'
+
+// Neutral rows are divided by 1px --line, the last with none; washed rows are cards
+// 6 apart (DESIGN §3 Surface).
+const NEUTRAL = 'flex items-center gap-12 border-b border-line p-12 last:border-b-0'
+const WASHED = 'flex items-center gap-12 rounded-row px-12 py-14'
+
+type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string; signal: ActionSignal | undefined }
+
+function Row({ lead, title, line, amount, signal }: RowProps) {
+  return (
+    <li className={signal ? `${WASHED} ${signalWash(signal)}` : NEUTRAL}>
+      {lead}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} text-ink`}>{title}</span>
+        {line !== null && <span className={`truncate type-secondary ${signal ? 'text-ink' : 'text-ink-secondary'}`}>{line}</span>}
+      </div>
+      <span className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} text-ink`}>{amount}</span>
+    </li>
+  )
+}
+
+// A person and what is between you: the name, a direction line (assertion 08), the amount.
+export function PersonRow({
+  face,
+  name,
+  line,
+  amount,
+  signal,
+  size = 'row',
+}: { face: Face; name: string; line: string | null; amount: string; signal?: ActionSignal | undefined; size?: InitialsSize }) {
+  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} />
+}
+
+// Four or more of your moves, as one washed row (assertion 03).
+export function SummaryRow({ title, line, amount, signal }: { title: string; line: string; amount: string; signal: ActionSignal }) {
+  return (
+    <Row
+      lead={
+        <span aria-hidden="true" className="flex size-initials-row shrink-0 items-center justify-center rounded-pill bg-field text-ink-secondary">
+          <ArrowRightLeft size={16} />
+        </span>
+      }
+      title={<Words text={title} />}
+      line={line}
+      amount={amount}
+      signal={signal}
+    />
+  )
+}
+
+// The quiet owed-to-you list when it is long: one line per person (06-add-expense-saved-2).
+export function CompactRow({ face, name, line, amount }: { face: Face; name: string; line: string; amount: string }) {
+  return (
+    <li className="flex items-center gap-10 border-b border-line px-10 py-8 last:border-b-0">
+      <Initials face={face} size="value" />
+      <span className="min-w-0 flex-1 truncate type-row-name text-ink">{name}</span>
+      <span className="shrink-0 type-secondary text-ink-secondary">{line}</span>
+      <span className="shrink-0 type-row-figure text-ink">{amount}</span>
+    </li>
+  )
+}
+
+// Opens the rows behind a summary row, and folds them again. A row control (DESIGN §3 States).
+export function Disclosure({ open, onToggle, closed, opened }: { open: boolean; onToggle: () => void; closed: string; opened: string }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="focus-ring flex min-h-tap w-full items-center gap-8 rounded-row px-14 py-12 text-left type-secondary text-ink-secondary transition-colors duration-(--duration-release) ease-release hover:bg-field active:bg-selected"
+    >
+      {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+      <span className="min-w-0">
+        <Words text={open ? opened : closed} />
+      </span>
+    </button>
+  )
+}
+
+// The summary row's expansion: height only, 220ms (DESIGN §3 Motion).
+export function Expand({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div className="expand" data-expand data-open={open || undefined}>
+      <div className="min-h-0 overflow-hidden" inert={!open}>
+        {children}
+      </div>
+    </div>
+  )
+}

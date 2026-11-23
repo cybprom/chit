@@ -1,12 +1,12 @@
+import type { ResolveChoice, Side, View } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
-import { initials } from '../format.ts'
 import { balanceObligation } from '../obligation.ts'
-import { testGroup } from '../testing/group.ts'
+import { type TestGroup, testGroup } from '../testing/group.ts'
 import { balanceScreen } from './balance-model.ts'
 
 const ME = 'Aleks R.'
 
-// Screen 03's figures: Inés owes 103.90, Maya 42.50, and I owe Theo 18.00.
+// 05-balance-four-people's figures: Inés owes 103.90, Maya 42.50, and I owe Theo 18.00.
 async function lisbon() {
   const g = await testGroup(ME)
   for (const name of ['Maya O.', 'Inés R.', 'Theo B.']) await g.member(name)
@@ -16,26 +16,80 @@ async function lisbon() {
   return g
 }
 
-const screenOf = (g: Awaited<ReturnType<typeof testGroup>>) => {
-  const view = g.replica.getSnapshot()
-  return balanceScreen(view, g.me, balanceObligation(view, g.me))
+const screenOfView = (view: View, g: TestGroup) => balanceScreen(view, g.me, balanceObligation(view, g.me))
+const screenOf = (g: TestGroup) => screenOfView(g.replica.getSnapshot(), g)
+
+// Four people I owe: Theo 5.00, Priya 10.00, Jonas 15.00, Nkem 20.00.
+async function fourDebts() {
+  const g = await testGroup(ME)
+  const others = ['Theo B.', 'Priya N.', 'Jonas K.', 'Nkem A.']
+  for (const name of others) await g.member(name)
+  for (const [i, name] of others.entries()) await g.spend(name, 1000 * (i + 1), [ME, name])
+  return g
 }
 
-describe('balanceScreen', () => {
-  it('puts my move first, then what I am owed, largest first', async () => {
+// First names of the given people in the View's member order (member id order).
+const inMemberOrder = (g: TestGroup, names: readonly string[]): string[] =>
+  g.replica
+    .getSnapshot()
+    .members.filter((m) => names.includes(m.name))
+    .map((m) => m.name.split(' ')[0] ?? '')
+
+describe('balanceScreen: who owes whom', () => {
+  it('my move is washed rows that say which way the money goes (assertion 08)', async () => {
     const s = screenOf(await lisbon())
-    expect(s.rows.map((r) => [r.name, r.amount, r.meta])).toEqual([
-      ['Theo B.', '18.00', 'YOU OWE — YOUR MOVE'],
-      ['Inés R.', '103.90', 'OWES YOU · 1 ENTRY'],
-      ['Maya O.', '42.50', 'OWES YOU · 1 ENTRY'],
-    ])
+    expect(s.owe?.label).toBe('You owe')
+    expect(s.owe?.aside).toBe('Your move')
+    expect(s.owe?.rows.map((r) => [r.name, r.line, r.amount, r.signal !== undefined])).toEqual([['Theo B.', 'You owe Theo', '18.00', true]])
+    expect(s.owe?.summary).toBeNull()
   })
 
-  it('gives the signal only to the rows the obligation names', async () => {
+  it('what I am owed is a quiet list, largest first, never signalled (assertion 05)', async () => {
     const s = screenOf(await lisbon())
-    expect(s.rows.map((r) => r.signal !== undefined)).toEqual([true, false, false])
-    expect(s.command?.words).toBe('PAY THEO 18.00')
-    expect(s.command?.signal).toBe(s.rows[0]?.signal)
+    expect(s.owed?.rows.map((r) => [r.name, r.line, r.amount, r.signal])).toEqual([
+      ['Inés R.', 'Owes you', '103.90', undefined],
+      ['Maya O.', 'Owes you', '42.50', undefined],
+    ])
+    expect(s.owed?.aside).toBeNull()
+    expect(s.owed?.compact).toBe(false)
+  })
+
+  it('the button repeats the row: words, person and amount (assertion 04)', async () => {
+    const s = screenOf(await lisbon())
+    expect(s.move).toMatchObject({ words: 'Pay Theo', amount: '18.00' })
+    expect(s.move?.signal).toBe(s.owe?.rows[0]?.signal)
+    expect(s.add).toBe('Add')
+  })
+
+  it('counts my moves in words for two and three', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Priya S.']) await g.member(name)
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    await g.spend('Priya S.', 12840, [ME, 'Priya S.'])
+    const s = screenOf(g)
+    expect(s.owe?.aside).toBe('Your two moves')
+    expect(s.owe?.rows.map((r) => r.name)).toEqual(['Priya S.', 'Theo B.'])
+    expect(s.owe?.rows.every((r) => r.signal !== undefined)).toBe(true)
+    expect(s.move).toMatchObject({ words: 'Settle 2 debts', amount: '82.20' })
+  })
+
+  it('at four debts one summary row carries the wash; the rows behind it are neutral (assertion 03)', async () => {
+    const s = screenOf(await fourDebts())
+    expect(s.owe?.label).toBe('Your debts')
+    expect(s.owe?.aside).toBe('4 people')
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 4 debts', line: 'You owe each of them', amount: '50.00' })
+    expect(s.owe?.summary?.signal).toBeDefined()
+    expect(s.owe?.rows).toHaveLength(4)
+    expect(s.owe?.rows.every((r) => r.signal === undefined)).toBe(true)
+    expect(s.owe?.rows.map((r) => [r.name, r.amount])).toEqual([
+      ['Nkem A.', '20.00'],
+      ['Jonas K.', '15.00'],
+      ['Priya N.', '10.00'],
+      ['Theo B.', '5.00'],
+    ])
+    expect(s.owe?.showAll).toBe('Show all 4: Nkem, Jonas, Priya, Theo')
+    expect(s.move).toMatchObject({ words: 'Settle 4 debts', amount: '50.00' })
+    expect(s.move?.signal).toBe(s.owe?.summary?.signal)
   })
 
   it('has no signal anywhere when nothing is mine to do (assertion 05)', async () => {
@@ -43,40 +97,105 @@ describe('balanceScreen', () => {
     await g.member('Inés R.')
     await g.spend(ME, 20780, [ME, 'Inés R.'])
     const s = screenOf(g)
-    expect(s.command).toBeNull()
-    expect(s.summary).toBeNull()
-    expect(s.rows.every((r) => r.signal === undefined)).toBe(true)
+    expect(s.move).toBeNull()
+    expect(s.owe).toBeNull()
+    expect(s.owed?.rows.every((r) => r.signal === undefined)).toBe(true)
   })
 
-  it('totals my net position in the hero, with direction in the label (assertion 08)', async () => {
-    const s = screenOf(await lisbon())
-    expect(s.hero).toEqual({ label: 'OWED TO YOU, IN TOTAL', glyph: '€', amount: '128.40' })
+  it('counts the people who owe me from three, and lists them compactly from four', async () => {
+    const g = await testGroup(ME)
+    const others = ['Inés R.', 'Maya O.', 'Jonas K.', 'Sam W.']
+    for (const name of others) await g.member(name)
+    for (const name of others.slice(0, 3)) await g.spend(ME, 2000, [ME, name])
+    expect(screenOf(g).owed).toMatchObject({ aside: '3 people', compact: false })
+    await g.spend(ME, 2000, [ME, 'Sam W.'])
+    const owed = screenOf(g).owed
+    expect(owed).toMatchObject({ aside: '4 people', compact: true })
+    // Inline after the name, so lower case (06-add-expense-saved-2).
+    expect(owed?.rows[0]?.line).toBe('owes you')
+  })
+
+  it('names the people with nothing between us in one settled line', async () => {
+    const g = await lisbon()
+    for (const name of ['Sam W.', 'Nkem A.', 'Hanna L.']) await g.member(name)
+    const three = inMemberOrder(g, ['Sam W.', 'Nkem A.', 'Hanna L.'])
+    const settled = screenOf(g).settled
+    expect(settled?.words).toBe(`${three[0]}, ${three[1]} and ${three[2]}: settled, nothing between you`)
+    expect(settled?.faces.map((f) => f.initial)).toEqual(three.map((n) => n.slice(0, 1)))
+    await g.member('Ola K.')
+    await g.member('Ben T.')
+    const five = inMemberOrder(g, ['Sam W.', 'Nkem A.', 'Hanna L.', 'Ola K.', 'Ben T.'])
+    expect(screenOf(g).settled).toMatchObject({ more: 1, words: `${five.slice(0, 4).join(', ')} and ${five[4]}: settled, nothing between you` })
+  })
+
+  it('has no settled line when nobody is settled with me', async () => {
+    expect(screenOf(await lisbon()).settled).toBeNull()
+  })
+})
+
+describe('balanceScreen: the hero', () => {
+  it('totals my net position, direction in the label (assertion 08)', async () => {
+    expect(screenOf(await lisbon()).hero).toEqual({ label: 'Owed to you, in total', glyph: '€', amount: '128.40', note: null })
     const g = await testGroup(ME)
     await g.member('Theo B.')
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
-    expect(screenOf(g).hero.label).toBe('YOU OWE, IN TOTAL')
-    expect(screenOf(g).hero.amount).toBe('18.00')
+    expect(screenOf(g).hero).toMatchObject({ label: 'You owe, in total', amount: '18.00' })
   })
 
-  it('reads 0.00 owed to you when everyone is square (screen 21)', async () => {
+  it('groups thousands (DESIGN §3 Long content)', async () => {
     const g = await testGroup(ME)
-    expect(screenOf(g).hero).toEqual({ label: 'OWED TO YOU, IN TOTAL', glyph: '€', amount: '0.00' })
+    await g.member('Theo B.')
+    await g.spend(ME, 25690000, [ME, 'Theo B.'])
+    expect(screenOf(g).hero?.amount).toBe('128,450.00')
   })
+})
 
-  it('counts the entries between me and each person', async () => {
+describe('balanceScreen: the group header', () => {
+  const others = (g: TestGroup) => g.replica.getSnapshot().members.filter((m) => m.id !== g.me)
+
+  it('shows the others’ initials, not mine, and counts them in words', async () => {
     const g = await lisbon()
-    await g.spend('Inés R.', 1000, [ME, 'Inés R.'], 'Coffee')
-    await g.spend('Inés R.', 1000, ['Inés R.', 'Maya O.'], 'Not mine')
-    expect(screenOf(g).rows.find((r) => r.name === 'Inés R.')?.meta).toBe('OWES YOU · 2 ENTRIES')
+    const { members } = screenOf(g)
+    expect(members.faces.map((f) => f.initial)).toEqual(others(g).map((m) => m.name.slice(0, 1)))
+    expect(members.more).toBe(0)
+    expect(members.words).toBe('You and three friends')
   })
 
-  it('lists the three expenses added last, newest first, naming the payer', async () => {
+  it('shows four circles and +N past four (DESIGN §3 Spacing)', async () => {
+    const g = await lisbon()
+    await g.member('Nkem A.')
+    expect(screenOf(g).members).toMatchObject({ more: 0, words: 'You and four friends' })
+    await g.member('Sam W.')
+    expect(screenOf(g).members.faces).toHaveLength(4)
+    expect(screenOf(g).members).toMatchObject({ more: 1, words: 'You and five friends' })
+    for (const name of ['A1', 'A2', 'A3', 'A4', 'A5']) await g.member(name)
+    expect(screenOf(g).members).toMatchObject({ more: 6, words: 'You and 10 friends' })
+  })
+
+  it('says one friend, or just you', async () => {
+    const g = await testGroup(ME)
+    expect(screenOf(g).members.words).toBe('Just you')
+    await g.member('Theo B.')
+    expect(screenOf(g).members.words).toBe('You and one friend')
+  })
+
+  it('gives each member a person colour by member order, the same for everyone who sees them', async () => {
+    const g = await lisbon()
+    const view = g.replica.getSnapshot()
+    const colours = screenOf(g).members.faces.map((f) => f.colour)
+    const expected = view.members.flatMap((m, i) => (m.id === g.me ? [] : [(i % 9) + 1]))
+    expect(colours).toEqual(expected)
+  })
+})
+
+describe('balanceScreen: Recent', () => {
+  it('lists the three expenses added last, newest first, with who paid', async () => {
     const g = await lisbon()
     await g.spend('Maya O.', 1100, [ME, 'Maya O.'], 'Tram')
-    expect(screenOf(g).recent.map((r) => [r.description, r.payer, r.amount])).toEqual([
-      ['Tram', 'Maya O.', '11.00'],
-      ['Taxi to Alfama', 'Theo B.', '36.00'],
-      ['Cleaning', 'you', '85.00'],
+    expect(screenOf(g).recent.map((r) => [r.title, r.line, r.amount, r.face.initial])).toEqual([
+      ['Tram', 'Maya paid', '11.00', 'M'],
+      ['Taxi to Alfama', 'Theo paid', '36.00', 'T'],
+      ['Cleaning', 'You paid', '85.00', 'Y'],
     ])
   })
 
@@ -84,73 +203,102 @@ describe('balanceScreen', () => {
     const g = await lisbon()
     const last = g.replica.getSnapshot().expenses.find((e) => e.words?.description === 'Taxi to Alfama')
     await g.replica.removeExpense(last?.id ?? '')
-    expect(screenOf(g).recent.map((r) => r.description)).toEqual(['Cleaning', 'Groceries'])
+    expect(screenOf(g).recent.map((r) => r.title)).toEqual(['Cleaning', 'Groceries'])
   })
 
-  it('collapses four debts to one summary row, and the rows go back to ink (assertion 03)', async () => {
+  it('uses the payer line as the title when nothing was typed for it', async () => {
     const g = await testGroup(ME)
-    const others = ['Theo B.', 'Priya N.', 'Jonas K.', 'Nkem A.']
-    for (const name of others) await g.member(name)
-    for (const name of others) await g.spend(name, 1000, [ME, name])
-    const s = screenOf(g)
-    expect(s.summary).toMatchObject({ name: 'SETTLE 4 DEBTS', meta: 'YOU OWE — YOUR MOVE', amount: '20.00' })
-    expect(s.summary?.signal).toBeDefined()
-    expect(s.rows.every((r) => r.signal === undefined && r.meta === 'YOU OWE')).toBe(true)
-    expect(s.command?.words).toBe('SETTLE 4 DEBTS 20.00')
-  })
-
-  // DESIGN §10.21: member order is the View's, which is member id order.
-  const othersInOrder = (g: Awaited<ReturnType<typeof testGroup>>) =>
-    g.replica.getSnapshot().members.filter((m) => m.id !== g.me).map((m) => initials(m.name))
-  const texts = (g: Awaited<ReturnType<typeof testGroup>>) => screenOf(g).chips.map((c) => ('more' in c ? `+${c.more}` : c.text))
-
-  it('shows every other member when there are three or fewer, then me', async () => {
-    const g = await lisbon()
-    expect(screenOf(g).chips.map(({ key: _, ...chip }) => chip)).toEqual([
-      ...othersInOrder(g).map((text) => ({ text, me: false })),
-      { text: 'YO', me: true },
-    ])
-  })
-
-  it('shows the first three in member order and a count above three, me always last', async () => {
-    const g = await lisbon()
-    await g.member('Nkem A.')
-    expect(texts(g)).toEqual([...othersInOrder(g).slice(0, 3), '+1', 'YO'])
-    for (const name of ['Sam W.', 'Aline D.', 'Jonas K.', 'Priya N.']) await g.member(name)
-    expect(texts(g)).toEqual([...othersInOrder(g).slice(0, 3), '+5', 'YO'])
+    await g.member('Theo B.')
+    await g.spend(ME, 4250, [ME, 'Theo B.'], '')
+    expect(screenOf(g).recent.map((r) => [r.title, r.line])).toEqual([['You paid', null]])
   })
 })
 
-describe('balanceScreen: empty states (screen 21)', () => {
-  it('nothing added yet: adding the first one is the yellow command, alone', async () => {
+describe('balanceScreen: contested (the attend rule, assertion 07)', () => {
+  // The fold needs two replicas editing at once to contest an expense; the screen only reads
+  // the result, so contest the first expense on a copy of the View.
+  const contest = (view: View, sides: readonly Side[], interimMinor: number | null): View => ({
+    ...view,
+    expenses: view.expenses.map((e, i) => {
+      if (i !== 0) return e
+      const base = { ...e, contested: ['money' as const], sides, removal: null }
+      return interimMinor === null || e.money === null
+        ? { ...base, status: 'removed' as const, money: null, words: null }
+        : { ...base, money: { ...e.money, amountMinor: interimMinor } }
+    }),
+  })
+  const side = (g: TestGroup, author: string, amountMinor: number | null): Side => {
+    const e = g.replica.getSnapshot().expenses[0]
+    const choose = 'x' as ResolveChoice
+    if (amountMinor === null || e?.money == null || e.words === null) return { status: 'removed', money: null, words: null, author: g.id(author), event: author, choose }
+    return { status: 'live', money: { ...e.money, amountMinor }, words: e.words, author: g.id(author), event: author, choose }
+  }
+
+  it('has no dark card when nothing is contested', async () => {
+    expect(screenOf(await lisbon()).contested).toEqual([])
+  })
+
+  it('names the expense, who did what, and what the balances count until someone chooses', async () => {
+    const g = await lisbon()
+    const view = contest(g.replica.getSnapshot(), [side(g, 'Maya O.', 15000), side(g, 'Theo B.', null)], 12000)
+    const [card, ...rest] = screenOfView(view, g).contested
+    expect(rest).toEqual([])
+    expect(card?.title).toBe('Groceries has two versions')
+    expect(card?.body).toEqual(['Maya changed it to ', { figure: '150.00' }, ' and Theo removed it, both offline. Balances below count it as ', { figure: '120.00' }, ' until someone chooses.'])
+    expect(card?.action).toBe('Choose a version')
+  })
+
+  it('lists the sides in the same order on every phone; my side is “you” mid-sentence', async () => {
+    const g = await lisbon()
+    const view = contest(g.replica.getSnapshot(), [side(g, 'Theo B.', null), side(g, ME, 15000)], 12000)
+    expect(screenOfView(view, g).contested[0]?.body[0]).toBe('Theo removed it and you changed it to ')
+  })
+
+  it('says “you” for my own side, and that the balances leave it out while it counts as removed', async () => {
+    const g = await lisbon()
+    const view = contest(g.replica.getSnapshot(), [side(g, ME, 15000), side(g, 'Theo B.', null)], null)
+    const card = screenOfView(view, g).contested[0]
+    // Counted as removed, it still has a name: the live side's.
+    expect(card?.title).toBe('Groceries has two versions')
+    expect(card?.body).toEqual(['You changed it to ', { figure: '150.00' }, ' and Theo removed it, both offline. Balances below leave it out until someone chooses.'])
+  })
+})
+
+describe('balanceScreen: empty states', () => {
+  it('no expenses yet: no hero, no money move, the confirm command alone', async () => {
     const g = await testGroup(ME)
     await g.member('Theo B.')
     const s = screenOf(g)
     expect(s.state).toBe('empty')
-    expect(s.command?.words).toBe('ADD THE FIRST ONE')
-    expect(s.add).toBeNull()
-    expect(s.rows).toEqual([])
+    expect(s.hero).toBeNull()
+    expect(s.move).toBeNull()
+    expect(s.add).toBe('Add the first expense')
+    expect([s.owe, s.owed, s.settled]).toEqual([null, null, null])
   })
 
-  it('everyone square: no signal, and the command is ADD AN EXPENSE, outlined (DESIGN §10.40)', async () => {
+  it('everyone square: 0.00, nothing owed either way, Add an expense, no signal (DESIGN §10.17)', async () => {
     const g = await testGroup(ME)
     await g.member('Theo B.')
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     await g.spend(ME, 3600, [ME, 'Theo B.'])
     const s = screenOf(g)
     expect(s.state).toBe('square')
-    expect(s.command).toBeNull()
-    expect(s.add).toBe('ADD AN EXPENSE')
-    expect(s.hero.amount).toBe('0.00')
+    expect(s.hero).toEqual({ label: 'Everyone is square', glyph: '€', amount: '0.00', note: 'Nothing owed either way.' })
+    expect(s.move).toBeNull()
+    expect(s.add).toBe('Add an expense')
+    expect(s.settled).toBeNull()
+    expect(s.recent).toHaveLength(2)
   })
 
-  it('I am square but others are not: an ordinary screen, not "everyone’s square"', async () => {
+  it('I am square but others are not: an ordinary screen with everyone on the settled line', async () => {
     const g = await testGroup(ME)
     await g.member('Theo B.')
     await g.member('Maya O.')
     await g.spend('Theo B.', 1000, ['Theo B.', 'Maya O.'])
     const s = screenOf(g)
     expect(s.state).toBe('open')
-    expect(s.add).toBe('ADD')
+    expect(s.add).toBe('Add')
+    const [a, b] = inMemberOrder(g, ['Theo B.', 'Maya O.'])
+    expect(s.settled?.words).toBe(`${a} and ${b}: settled, nothing between you`)
   })
 })

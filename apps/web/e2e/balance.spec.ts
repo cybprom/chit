@@ -1,213 +1,293 @@
-import { expect, test } from '@playwright/test'
-import { expectFiguresFace } from './figures.ts'
-import { ACTION, actionElements, actionPixels, LISBON, link, ready, SQUARE_FOR_ME, seed } from './seed.ts'
-import { tabToNext } from './touch.ts'
+// The balance screen (05-balance-*) on live data, against DESIGN §5.
+import { expect, type Page, test } from '@playwright/test'
+import { darkCards, expectFocusRings, expectScreenAssertions, INK, moveElements, movePixels } from './assertions.ts'
+import { EMPTY, FLAT, LISBON, link, ready, SKI_HOUSE, SQUARE, SQUARE_FOR_ME, seed } from './seed.ts'
 
-const FOCUS = 'rgb(232, 227, 214)'
-const FOCUS_ON_ACTION = 'rgb(15, 42, 40)'
 const footer = '[data-sync-footer]'
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const section = (page: Page, label: string) => page.locator('section', { has: page.getByRole('heading', { name: label, exact: true }) })
 
-test.describe('balance screen, yellow rule (assertions 01–05)', () => {
-  test('with no obligation the screen has zero --action pixels', async ({ page }) => {
-    await seed(page, SQUARE_FOR_ME)
-    await expect(page.getByText('OWES YOU · 1 ENTRY')).toBeVisible()
-    await expect(page.getByRole('button')).toHaveText(['ADD'])
-    expect(await actionElements(page)).toEqual([])
-    expect(await actionPixels(page)).toBe(0)
-  })
-
-  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
-  test.fixme('screen 03: one content region and the control that performs it, in the same words', async ({ page }) => {
-    await seed(page, LISBON)
-    const rows = page.locator('main > ul > li')
-    await expect(rows.first()).toContainText('Theo B.')
-    await expect(rows.first()).toContainText('YOU OWE — YOUR MOVE')
-    await expect(page.getByRole('button', { name: 'PAY THEO 18.00' })).toBeVisible()
-    expect(await actionPixels(page)).toBeGreaterThan(0)
-
-    const painted = await actionElements(page)
-    const owners = new Set(painted.map((p) => `${p.owner}:${p.index}`))
-    // One row (rail, name, meta, amount) and one button: twice, never more (02).
-    expect([...owners].sort()).toEqual(['BUTTON:-1', 'LI:0'])
-    const row = painted.find((p) => p.owner === 'LI')?.ownerText ?? ''
-    const button = painted.find((p) => p.owner === 'BUTTON')?.ownerText ?? ''
-    // The button repeats the row's words (04): the name and the figure.
-    expect(button).toBe('PAY THEO 18.00')
-    expect(row).toContain('Theo B.')
-    expect(row).toContain('18.00')
-    // Owed to me is never yellow (05).
-    expect(painted.some((p) => p.ownerText.includes('OWES YOU'))).toBe(false)
-  })
-
-  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
-  test.fixme('at four debts the rows go back to ink and one summary row carries the signal (03)', async ({ page }) => {
-    const others = ['Theo B.', 'Priya N.', 'Jonas K.', 'Nkem A.']
-    await seed(page, {
-      name: 'Ski house, Jan',
-      you: 'Aleks R.',
-      others,
-      spends: others.map((paidBy) => ({ amountMinor: 1000, paidBy, among: ['Aleks R.', paidBy] })),
+test.describe('the action rule (assertions 01–05)', () => {
+  for (const [state, group, command] of [
+    ['money only owed to me', SQUARE_FOR_ME, 'Add'],
+    ['no expenses yet', EMPTY, 'Add the first expense'],
+    ['everyone square', SQUARE, 'Add an expense'],
+  ] as const) {
+    test(`${state}: no money move, zero terracotta, Add alone and outlined`, async ({ page }) => {
+      await seed(page, group)
+      await expect(page.getByRole('button')).toHaveText([command])
+      await expect(button(page, command)).toHaveCSS('border-top-color', INK)
+      expect(await moveElements(page)).toEqual([])
+      expect(await movePixels(page)).toBe(0)
     })
-    await expect(page.getByRole('button', { name: 'SETTLE 4 DEBTS 20.00' })).toBeVisible()
-    const owners = new Set((await actionElements(page)).map((p) => `${p.owner}:${p.index}`))
-    expect([...owners].sort()).toEqual(['BUTTON:-1', 'LI:0'])
-    await expect(page.locator('main > ul > li').first()).toContainText('SETTLE 4 DEBTS')
+  }
+
+  test('one debt: one washed row, and the button that pays it in the same words (01, 02, 04, 05)', async ({ page }) => {
+    await seed(page, LISBON)
+    await expect(button(page, 'Pay Theo 18.00')).toBeVisible()
+    const painted = await moveElements(page)
+    expect(painted.map((p) => p.tag).sort()).toEqual(['BUTTON', 'LI'])
+    const row = painted.find((p) => p.fill === 'wash')?.text ?? ''
+    expect(row).toBe('TTheo B.You owe Theo18.00')
+    expect(painted.find((p) => p.fill === 'terracotta')?.text).toBe('Pay Theo 18.00')
+    // Owed to me is never washed (05).
+    expect(painted.some((p) => p.text.includes('Owes you'))).toBe(false)
+    await expect(section(page, 'You owe')).toContainText('Your move')
+  })
+
+  test('two debts: one region of two rows; the button counts and sums them', async ({ page }) => {
+    await seed(page, {
+      ...LISBON,
+      others: [...LISBON.others, 'Priya S.'],
+      spends: [...LISBON.spends, { amountMinor: 12840, paidBy: 'Priya S.', among: ['Aleks R.', 'Priya S.'], description: 'Boat' }],
+    })
+    await expect(button(page, 'Settle 2 debts 82.20')).toBeVisible()
+    const washed = (await moveElements(page)).filter((p) => p.fill === 'wash').map((p) => p.text)
+    expect(washed).toEqual(['PPriya S.You owe Priya64.20', 'TTheo B.You owe Theo18.00'])
+    await expect(section(page, 'You owe')).toContainText('Your two moves')
+  })
+
+  test('four debts: one summary row carries the wash; opened, the rows behind it stay neutral (03)', async ({ page }) => {
+    await seed(page, SKI_HOUSE)
+    await expect(button(page, 'Settle 4 debts 97.20')).toBeVisible()
+    const debts = section(page, 'Your debts')
+    await expect(debts).toContainText('4 people')
+    const washedText = async () => (await moveElements(page)).filter((p) => p.fill === 'wash').map((p) => p.text)
+    expect(await washedText()).toEqual(['Settle 4 debtsYou owe each of them97.20'])
+
+    const toggle = page.getByRole('button', { name: 'Show all 4: Priya, Theo, Jonas, Nkem' })
+    const rows = debts.locator('[data-expand]')
+    // Closed: no height, and out of the accessibility tree and the tab order.
+    const closed = async () => {
+      await expect.poll(async () => (await rows.boundingBox())?.height).toBe(0)
+      await expect(rows.locator('[inert]')).toHaveCount(1)
+    }
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await closed()
+    await toggle.click()
+    await expect(page.getByRole('button', { name: 'Fold into one row' })).toHaveAttribute('aria-expanded', 'true')
+    for (const line of ['You owe Priya', 'You owe Theo', 'You owe Jonas', 'You owe Nkem']) await expect(debts.getByText(line)).toBeVisible()
+    expect(await washedText()).toEqual(['Settle 4 debtsYou owe each of them97.20'])
+    await page.getByRole('button', { name: 'Fold into one row' }).click()
+    await closed()
   })
 })
 
-test.describe('balance screen, the rest of its assertions', () => {
-  test.beforeEach(async ({ page }) => {
+test.describe('every other assertion that reads off the screen, in each state', () => {
+  for (const [state, group] of [
+    ['one debt', LISBON],
+    ['four debts, settled line', SKI_HOUSE],
+    ['four who owe me, compact', FLAT],
+    ['no expenses yet', EMPTY],
+    ['everyone square', SQUARE],
+  ] as const) {
+    test(`${state}: 06, 08–11, 13–15, 20, 23, 25; no dark card (07)`, async ({ page }) => {
+      await seed(page, group)
+      await expect(page.locator(footer)).toBeVisible()
+      await expectScreenAssertions(page)
+      expect(await darkCards(page)).toEqual([])
+    })
+  }
+
+  test('summary opened: the same checks hold on the rows it shows', async ({ page }) => {
+    await seed(page, SKI_HOUSE)
+    await page.getByRole('button', { name: /^Show all 4/ }).click()
+    await expect(page.getByText('You owe Nkem')).toBeVisible()
+    await expectScreenAssertions(page)
+  })
+})
+
+test.describe('keyboard focus (assertion 12)', () => {
+  test('one debt: back, Add, the money move', async ({ page }) => {
     await seed(page, LISBON)
+    expect(await expectFocusRings(page, 3)).toEqual(['Groups', 'Add', 'Pay Theo 18.00'])
   })
 
-  test('every digit-only element is set in Roboto Flex (25)', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'PAY THEO 18.00' })).toBeVisible()
-    await expectFiguresFace(page)
+  test('four debts: the summary toggle is a control too', async ({ page }) => {
+    await seed(page, SKI_HOUSE)
+    expect(await expectFocusRings(page, 4)).toEqual(['Groups', 'Show all 4: Priya, Theo, Jonas, Nkem', 'Add', 'Settle 4 debts 97.20'])
+  })
+})
+
+test.describe('what the frames draw', () => {
+  test('direction is a word on every row and in the hero (assertion 08)', async ({ page }) => {
+    await seed(page, LISBON)
+    await expect(page.locator('main section').first()).toHaveText('Owed to you, in total€128.40')
+    await expect(section(page, 'You owe').locator('li')).toHaveText(['TTheo B.You owe Theo18.00'])
+    await expect(section(page, 'Owe you').locator('li')).toHaveText(['IInés R.Owes you103.90', 'MMaya O.Owes you42.50'])
   })
 
-  test('direction is a word on every row and the hero, never a sign (08)', async ({ page }) => {
-    for (const text of await page.locator('main > ul > li').allTextContents()) expect(text).toMatch(/YOU OWE|OWES YOU/)
-    await expect(page.locator('main section').first()).toContainText('OWED TO YOU, IN TOTAL')
-    await expect(page.locator('main section').first()).toContainText('128.40')
-    const numerals = await page.evaluate(() => document.body.innerText.match(/[+\-−]\s*\d/g) ?? [])
-    expect(numerals).toEqual([])
+  test('Recent: the last three, who paid, newest first', async ({ page }) => {
+    await seed(page, LISBON)
+    await expect(section(page, 'Recent').locator('li')).toHaveText(['TTaxi to AlfamaTheo paid36.00', 'YCleaningYou paid85.00', 'YGroceriesYou paid207.80'])
   })
 
-  test('every element holding a digit is tabular-nums (09)', async ({ page }) => {
-    const offenders = await page.evaluate(() =>
-      [...document.querySelectorAll('body *')]
-        .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && /\d/.test(n.textContent ?? '')))
-        .filter((el) => !getComputedStyle(el).fontVariantNumeric.includes('tabular-nums'))
-        .map((el) => el.outerHTML.slice(0, 80)),
-    )
-    expect(offenders).toEqual([])
+  test('the people with nothing between us fold into one line', async ({ page }) => {
+    await seed(page, SKI_HOUSE)
+    await expect(page.getByText('Hanna: settled, nothing between you')).toBeVisible()
+    await expect(page.locator('main section').first()).toHaveText('You owe, in total€42.47')
+    await expect(section(page, 'Owe you')).toContainText('3 people')
   })
 
-  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
-  test.fixme('keyboard focus is a 2px --focus outline on every control, never --action (12)', async ({ page }) => {
-    const seen: string[] = []
-    for (let i = 0; i < 3; i++) {
-      await tabToNext(page)
-      const ring = await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement
-        const s = getComputedStyle(el)
-        return { text: el.textContent ?? '', onAction: el.className.includes('focus-on-action'), style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset }
-      })
-      seen.push(ring.text)
-      expect(ring.style, ring.text).toBe('solid')
-      expect(ring.width, ring.text).toBe('2px')
-      expect(ring.color, ring.text).not.toBe(ACTION)
-      expect(ring.color, ring.text).toBe(ring.onAction ? FOCUS_ON_ACTION : FOCUS)
-      expect(ring.offset, ring.text).toBe(ring.onAction ? '-2px' : '2px')
-    }
-    expect(seen).toEqual(['ALL GROUPS', 'PAY THEO 18.00', 'ADD'])
+  test('four who owe me: one line each, the count beside the label', async ({ page }) => {
+    await seed(page, FLAT)
+    const owed = section(page, 'Owe you')
+    await expect(owed).toContainText('4 people')
+    await expect(owed.locator('li')).toHaveCount(4)
+    for (const text of await owed.locator('li').allTextContents()) expect(text).toMatch(/^.+owes you40\.00$/)
   })
 
-  test('radius 0 and no shadow anywhere (13)', async ({ page }) => {
-    const offenders = await page.evaluate(() =>
-      [...document.querySelectorAll('*')]
-        .filter((el) => {
-          const s = getComputedStyle(el)
-          return s.boxShadow !== 'none' || ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].some((c) => s.getPropertyValue(`border-${c.replace(/([A-Z])/g, '-$1').toLowerCase().slice(1)}-radius`) !== '0px')
-        })
-        .map((el) => el.outerHTML.slice(0, 80)),
-    )
-    expect(offenders).toEqual([])
+  test('no expenses yet: the empty state, no hero, Add the first expense', async ({ page }) => {
+    await seed(page, EMPTY)
+    await expect(page.getByRole('heading', { name: 'No expenses yet' })).toBeVisible()
+    await expect(page.getByText('Add the first one. Everyone sees it on their own phone once they’re online.')).toBeVisible()
+    await expect(page.getByText(/in total/)).toHaveCount(0)
+    await button(page, 'Add the first expense').click()
+    await expect(page).toHaveURL(/\/g\/[0-9a-f]+\/add$/)
   })
 
-  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
-  test.fixme('type is 12px or more and every control is at least 44px (20)', async ({ page }) => {
-    const small = await page.evaluate(() =>
-      [...document.querySelectorAll('body *')]
-        .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== ''))
-        .filter((el) => Number.parseFloat(getComputedStyle(el).fontSize) < 12)
-        .map((el) => el.outerHTML.slice(0, 80)),
-    )
-    expect(small).toEqual([])
-    for (const box of await page.getByRole('button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))) {
-      expect(box.height).toBeGreaterThanOrEqual(44)
-      expect(box.width).toBeGreaterThanOrEqual(44)
-    }
+  test('everyone square: 0.00 and nothing owed either way', async ({ page }) => {
+    await seed(page, SQUARE)
+    await expect(page.locator('main section').first()).toHaveText('Everyone is square€0.00Nothing owed either way.')
   })
 
-  test('Recent lists the last three expenses in Archivo, payer named', async ({ page }) => {
-    const recent = page.locator('section', { hasText: 'RECENT' }).locator('li')
-    await expect(recent).toHaveText(['Taxi to Alfama · Theo B.36.00', 'Cleaning · you85.00', 'Groceries · you207.80'])
+  for (const [members, circles, more, words] of [
+    [4, 3, 0, 'You and three friends'],
+    [5, 4, 0, 'You and four friends'],
+    [6, 4, 1, 'You and five friends'],
+    [9, 4, 4, 'You and eight friends'],
+  ] as const) {
+    test(`header, ${members} members: ${circles} circles${more ? ` and +${more}` : ''}, 30px, 12px initials`, async ({ page }) => {
+      const names = ['Theo B.', 'Priya S.', 'Inés R.', 'Maya O.', 'Jonas K.', 'Sam W.', 'Nkem A.', 'Hanna L.']
+      await seed(page, { name: 'Ski house, Jan', you: 'Aleks R.', others: names.slice(0, members - 1), spends: [] })
+      const header = page.locator('header')
+      await expect(header.getByText(words)).toBeVisible()
+      const stack = header.locator('[data-initials]')
+      await expect(stack).toHaveCount(circles)
+      const order = await page.evaluate(async () => (await window.tally?.members())?.filter((m) => m.name !== 'Aleks R.').map((m) => m.name.slice(0, 1)) ?? [])
+      await expect(stack).toHaveText(order.slice(0, circles))
+      if (more > 0) await expect(header.getByText(`+${more}`, { exact: true })).toBeVisible()
+      else await expect(header.getByText(/^\+\d/)).toHaveCount(0)
+      for (const circle of await header.locator('[aria-hidden] > span').all()) {
+        const box = await circle.boundingBox()
+        expect([box?.width, box?.height]).toEqual([30, 30])
+        await expect(circle).toHaveCSS('font-size', '12px')
+      }
+    })
+  }
+
+  test('a long name: Add becomes a plus, the name truncates, the amount stays whole (DESIGN §3 Long content)', async ({ page }) => {
+    await seed(page, {
+      name: 'Lisbon, March',
+      you: 'Aleks R.',
+      others: ['Anna-Katharina-Oyelaran-Whitfield'],
+      spends: [{ amountMinor: 256900, paidBy: 'Anna-Katharina-Oyelaran-Whitfield', description: 'Villa' }],
+    })
+    const add = page.getByRole('button', { name: 'Add', exact: true })
+    expect(await add.boundingBox()).toMatchObject({ width: 56, height: 56 })
+    const move = page.getByRole('button', { name: /^Pay Anna/ })
+    await expect(move).toContainText('1,284.50')
+    const [words, figure] = await move.locator('span').evaluateAll((els) => els.slice(0, 2).map((el) => ({ cut: el.scrollWidth > el.clientWidth, text: el.textContent })))
+    expect(words?.cut).toBe(true)
+    expect(figure).toEqual({ cut: false, text: '1,284.50' })
   })
 })
 
 test.describe('sync footer from real sync (states 01, 02, 04)', () => {
-  test('saved on this phone, held offline, then everyone up to date', async ({ page, context }) => {
+  test('saved on this phone, held offline, then up to date; hollow until up to date', async ({ page, context }) => {
     const network = await link(context)
     await seed(page, LISBON)
-    await expect(page.locator(footer)).toHaveText('EVERYONE’S UP TO DATE')
+    const dot = page.locator(`${footer} circle`)
+    await expect(page.locator(footer)).toHaveText('Up to date')
+    await expect(dot).toHaveAttribute('fill', 'currentColor')
     await network.cut()
-    await expect(page.locator(footer)).toHaveText('SAVED ON THIS PHONE · NOTHING WAITING')
+    await expect(page.locator(footer)).toHaveText('Saved on this phone')
+    await expect(dot).toHaveAttribute('fill', 'none')
     await page.evaluate(() => window.tally?.spend({ amountMinor: 1100, paidBy: 'Maya O.', description: 'Tram' }))
-    await expect(page.locator(footer)).toHaveText('1 HELD OFFLINE · THEY’LL SEND THEMSELVES')
+    await expect(page.locator(footer)).toHaveText('1 held offline')
+    await expect(page.locator(`${footer} .type-figure-plain`)).toHaveText('1')
     network.restore()
     // Reconnecting waits out the backoff (ADR-0013): up to 30 s.
-    await expect(page.locator(footer)).toHaveText('EVERYONE’S UP TO DATE', { timeout: 45_000 })
+    await expect(page.locator(footer)).toHaveText('Up to date', { timeout: 45_000 })
   })
 })
 
-test('two profiles: an expense added offline on one arrives on the other after reconnecting', async ({ browser }) => {
-  test.setTimeout(120_000)
+// Two phones in one group, through the real server.
+async function twoPhones(browser: import('@playwright/test').Browser) {
   const aleks = await browser.newContext()
   const theo = await browser.newContext()
   const a = await aleks.newPage()
   const t = await theo.newPage()
-  const network = await link(aleks)
-
+  const aNet = await link(aleks)
+  const tNet = await link(theo)
   await seed(a, { name: 'Lisbon, March', you: 'Aleks R.', others: ['Theo B.'], spends: [] })
-  await expect(a.locator(footer)).toHaveText('EVERYONE’S UP TO DATE')
+  await expect(a.locator(footer)).toHaveText('Up to date')
   const invite = await a.evaluate(() => window.tally?.invite('Theo B.'))
   if (invite === undefined) throw new Error('no invite')
   // The server learns the invite from the record before anyone can redeem it (ADR-0019).
-  await expect(a.locator(footer)).toHaveText('EVERYONE’S UP TO DATE')
-
+  await expect(a.locator(footer)).toHaveText('Up to date')
   await ready(t)
   expect(await t.evaluate(({ group, token }) => window.tally?.join(group, token), invite)).toBe('joined')
   await expect(t.locator('h1')).toHaveText('Lisbon, March')
-  await expect(t.getByText('Nobody’s spent anything yet.')).toBeVisible()
+  return { a, t, aNet, tNet, close: async () => Promise.all([aleks.close(), theo.close()]) }
+}
 
-  await network.cut()
-  await expect(a.locator(footer)).toHaveText('SAVED ON THIS PHONE · NOTHING WAITING')
+test('two profiles: an expense added offline on one arrives on the other after reconnecting', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { a, t, aNet, close } = await twoPhones(browser)
+  await expect(t.getByText('No expenses yet')).toBeVisible()
+
+  await aNet.cut()
+  await expect(a.locator(footer)).toHaveText('Saved on this phone')
   await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
-  await expect(a.locator(footer)).toHaveText('1 HELD OFFLINE · THEY’LL SEND THEMSELVES')
+  await expect(a.locator(footer)).toHaveText('1 held offline')
   await expect(a.locator('main section').first()).toContainText('18.00')
-  // Theo has not heard: still nothing added (screen 21).
-  await expect(t.getByText('Nobody’s spent anything yet.')).toBeVisible()
+  // Theo has not heard: still no expenses.
+  await expect(t.getByText('No expenses yet')).toBeVisible()
 
-  network.restore()
-  await expect(a.locator(footer)).toHaveText('EVERYONE’S UP TO DATE', { timeout: 45_000 })
-  await expect(t.getByRole('button', { name: 'PAY ALEKS 18.00' })).toBeVisible()
-  await expect(t.locator('main > ul > li').first()).toContainText('YOU OWE — YOUR MOVE')
-  await expect(t.locator('main section').first()).toContainText('YOU OWE, IN TOTAL')
-
-  await aleks.close()
-  await theo.close()
+  aNet.restore()
+  await expect(a.locator(footer)).toHaveText('Up to date', { timeout: 45_000 })
+  await expect(button(t, 'Pay Aleks 18.00')).toBeVisible()
+  await expect(section(t, 'You owe').locator('li')).toHaveText(['AAleks R.You owe Aleks18.00'])
+  await expect(t.locator('main section').first()).toContainText('You owe, in total')
+  await close()
 })
 
-test.describe('header chips: status, not tap targets (DESIGN §10.21)', () => {
-  const NAMES = ['Theo B.', 'Priya N.', 'Inés R.', 'Maya O.', 'Jonas K.', 'Nkem A.', 'Sam W.', 'Aline D.']
+test('two profiles: an expense changed on one and removed on the other, offline, is contested (assertion 07)', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const { a, t, aNet, tNet, close } = await twoPhones(browser)
+  await a.evaluate(() => window.tally?.spend({ amountMinor: 12000, paidBy: 'Aleks R.', description: 'Boat ticket' }))
+  await expect(button(t, 'Pay Aleks 60.00')).toBeVisible({ timeout: 45_000 })
 
-  for (const [members, more] of [
-    [4, 0],
-    [5, 1],
-    [9, 5],
-  ] as const) {
-    // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
-    test.fixme(`${members} members: ${more === 0 ? 'every other member' : `three and +${more}`}, YO last, 26px tall`, async ({ page }) => {
-      await seed(page, { name: 'Chips', you: 'Aleks R.', others: NAMES.slice(0, members - 1), spends: [] })
-      const order = await page.evaluate(async () => (await window.tally?.members())?.filter((m) => m.name !== 'Aleks R.').map((m) => m.name) ?? [])
-      const initials = order.map((name) => name.split(' ').map((w) => w[0]).join('').toUpperCase())
-      const expected = more === 0 ? [...initials, 'YO'] : [...initials.slice(0, 3), `${more}`, 'YO']
-      const chips = page.getByRole('list', { name: 'People' }).locator('li')
-      await expect(chips).toHaveText(expected)
-      if (more > 0) await expect(chips.nth(3).locator('svg')).toHaveCount(1)
-      for (const box of await chips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(box).toBe(26)
-      await expect(page.locator('h1')).toHaveText('Chips')
-    })
+  await aNet.cut()
+  await tNet.cut()
+  await a.evaluate(() => window.tally?.change('Boat ticket', 15000))
+  await t.evaluate(() => window.tally?.remove('Boat ticket'))
+  aNet.restore()
+  tNet.restore()
+
+  // The sides are in dot order, the same on both phones; which comes first depends on the replica ids.
+  const told = async (phone: Page, aleks: string, theo: string) => {
+    const text = (await phone.locator('[data-attend] p').textContent()) ?? ''
+    const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+    const tail = ', both offline. Balances below count it as 120.00 until someone chooses.'
+    expect([`${cap(aleks)} and ${theo}${tail}`, `${cap(theo)} and ${aleks}${tail}`]).toContain(text)
   }
+  for (const [phone, aleks, theo] of [
+    [a, 'you changed it to 150.00', 'Theo removed it'],
+    [t, 'Aleks changed it to 150.00', 'you removed it'],
+  ] as const) {
+    const card = phone.locator('[data-attend]')
+    await expect(card).toBeVisible({ timeout: 45_000 })
+    await expect(card.getByRole('heading')).toHaveText('Boat ticket has two versions')
+    // Interim: the last state both had seen, 120.00 (ADR-0016).
+    await told(phone, aleks, theo)
+    expect(await darkCards(phone)).toEqual(['attend'])
+    await expect(card.locator('.type-figure-inline')).toHaveText(['150.00', '120.00'])
+    await expectScreenAssertions(phone)
+  }
+  // The dark card's ring is --page; the money move is still the only terracotta.
+  expect(await expectFocusRings(t, 3)).toEqual(['Groups', 'Choose a version', 'Add'])
+  expect((await moveElements(t)).map((p) => p.text)).toEqual(['AAleks R.You owe Aleks60.00', 'Pay Aleks 60.00'])
+  await close()
 })

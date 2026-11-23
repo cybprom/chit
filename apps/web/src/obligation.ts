@@ -13,20 +13,19 @@ export type Signal = ActionSignal | AttendSignal
 const ACTION = { colour: 'action' } as ActionSignal
 const ATTEND = { colour: 'attend' } as AttendSignal
 
-// DESIGN §4: above three rows, content yellow collapses to one summary row.
+// Above three rows, the wash moves to one summary row (assertion 03).
 const REGION_CAP = 3
 
 export type Command = { readonly words: string; readonly signal: ActionSignal }
 
 export type BalanceObligation = {
   readonly signal: ActionSignal
-  // The command button's words, which repeat the content region's (assertion 04).
+  // The button's words and amount, which repeat the content region's (assertion 04).
   readonly words: string
-  // The rows that carry the signal, in drawn order, or the summary row. Empty when the
-  // obligation is the command alone (adding the first expense, screen 21).
+  readonly amount: string
+  // The rows that carry the wash, in drawn order, or the summary row (assertion 03).
   readonly region: readonly MemberId[] | 'summary'
   readonly debts: readonly Debt[]
-  readonly totalMinor: number
 }
 
 // Largest first, then member id, so the order never depends on insertion.
@@ -34,25 +33,25 @@ export const byAmount = (a: Debt, b: Debt): number => b.amountMinor - a.amountMi
 
 export const isEmptyGroup = (view: View): boolean => !view.expenses.some((e) => e.status === 'live')
 
-// What I owe is my next move; what I am owed needs the other person (assertion 05). With
-// nothing added yet, adding the first expense is the next move (screen 21).
+// What I owe is my next move; what I am owed needs the other person (assertion 05). Adding
+// an expense is never a money move, even the first (DESIGN §4).
+// Rows are my direct debts until the settlement plan decides otherwise (DESIGN §10.34).
 export function balanceObligation(view: View, me: MemberId): BalanceObligation | null {
   if (view.group === null) return null
-  if (isEmptyGroup(view)) return { signal: ACTION, words: 'ADD THE FIRST ONE', region: [], debts: [], totalMinor: 0 }
   const debts = view.balances.pairwise.filter((d) => d.from === me).sort(byAmount)
   if (debts.length === 0) return null
   const { digits } = currencyOf(view.group.currency)
-  const totalMinor = debts.reduce((sum, d) => sum + d.amountMinor, 0)
-  const total = amount(totalMinor, digits)
+  const total = amount(
+    debts.reduce((sum, d) => sum + d.amountMinor, 0),
+    digits,
+  )
   const [only] = debts
   if (debts.length === 1 && only !== undefined) {
     const name = view.members.find((m) => m.id === only.to)?.name ?? ''
-    return { signal: ACTION, words: `PAY ${firstName(name).toUpperCase()} ${total}`, region: [only.to], debts, totalMinor }
+    return { signal: ACTION, words: `Pay ${firstName(name)}`, amount: total, region: [only.to], debts }
   }
-  if (debts.length <= REGION_CAP) {
-    return { signal: ACTION, words: `PAY ${debts.length} PEOPLE ${total}`, region: debts.map((d) => d.to), debts, totalMinor }
-  }
-  return { signal: ACTION, words: `SETTLE ${debts.length} DEBTS ${total}`, region: 'summary', debts, totalMinor }
+  const words = `Settle ${debts.length} debts`
+  return { signal: ACTION, words, amount: total, region: debts.length <= REGION_CAP ? debts.map((d) => d.to) : 'summary', debts }
 }
 
 // A command that needs input first is inactive and says what is missing (DESIGN §10.9, §10.36).

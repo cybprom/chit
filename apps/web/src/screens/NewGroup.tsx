@@ -5,7 +5,7 @@ import { createGroup } from '../ledger/device.ts'
 import { createCommand } from '../obligation.ts'
 import { groupPath, navigate } from '../route.ts'
 import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
-import { footerWords } from '../ui/footer-state.ts'
+import { SAVED } from '../ui/footer-state.ts'
 import { Header, HeaderAction } from '../ui/Header.tsx'
 import { Caret, Plus } from '../ui/marks.tsx'
 import { PRESS } from '../ui/press.ts'
@@ -18,7 +18,6 @@ import { RowField, TextField } from '../ui/TextField.tsx'
 // EUR until someone picks another on the sheet (DESIGN §10.42, decided 2026-11-22).
 const DEFAULT_CURRENCY = 'EUR'
 // The group does not exist yet, so nothing can be waiting: state 01 (DESIGN §10.39).
-const FOOTER = footerWords({ state: 'offline', held: 0 }, undefined, 0)
 
 // Two people may share a name, so a row's identity is a key given when it is added.
 type Person = { readonly key: number; readonly name: string }
@@ -65,7 +64,7 @@ export default function NewGroup({ me }: { me: string }) {
       header={<Header label="NEW GROUP" aside={<HeaderAction onClick={() => navigate('/', { replace: true })}>CLOSE</HeaderAction>} />}
       bottom={
         <>
-          <SyncFooter words={FOOTER} />
+          <SyncFooter line={SAVED} />
           <CommandBar
             action={
               <CommandButton {...('inactive' in command ? { inactive: true } : { signal: command.signal })} onClick={create}>

@@ -1,0 +1,39 @@
+// Money inside a sentence is a figure (DESIGN §6 ruling 1).
+export type Segment = string | { readonly figure: string }
+
+// A words-face line whose digits take the figures face at the line's size and weight
+// ("Settle 5 debts", "3 held offline"; assertion 25).
+export function Words({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\d[\d,.]*)/).map((part, i) =>
+        /^\d/.test(part) ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
+          <span key={i} className="type-figure-plain">
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  )
+}
+
+// A sentence with money in it: the amounts are figures (DESIGN §6 ruling 1).
+export function Sentence({ parts }: { parts: readonly Segment[] }) {
+  return (
+    <>
+      {parts.map((part, i) =>
+        typeof part === 'string' ? (
+          part
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed sentence
+          <span key={i} className="type-figure-inline">
+            {part.figure}
+          </span>
+        ),
+      )}
+    </>
+  )
+}

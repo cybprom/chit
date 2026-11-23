@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amount, currencies, currencyOf, firstName, initials } from './format.ts'
+import { amount, currencies, currencyOf, firstName, initial, initials } from './format.ts'
 
 describe('amount', () => {
   it('prints minor units with the currency’s digits and no sign (assertion 08)', () => {
@@ -7,8 +7,16 @@ describe('amount', () => {
     expect(amount(-1800, 2)).toBe('18.00')
     expect(amount(5, 2)).toBe('0.05')
     expect(amount(0, 2)).toBe('0.00')
-    expect(amount(1500, 0)).toBe('1500')
-    expect(amount(1234567, 3)).toBe('1234.567')
+    expect(amount(99999, 2)).toBe('999.99')
+  })
+
+  it('groups thousands with a comma above 999.99 (DESIGN §3 Long content)', () => {
+    expect(amount(128450, 2)).toBe('1,284.50')
+    expect(amount(12488050, 2)).toBe('124,880.50')
+    expect(amount(-100000000, 2)).toBe('1,000,000.00')
+    expect(amount(1500, 0)).toBe('1,500')
+    expect(amount(999, 0)).toBe('999')
+    expect(amount(1234567, 3)).toBe('1,234.567')
   })
 })
 
@@ -29,6 +37,13 @@ describe('names', () => {
     expect(initials('Inés Rodríguez')).toBe('IR')
     expect(initials('theo')).toBe('TH')
     expect(initials('  ')).toBe('')
+  })
+
+  it('takes one initial, the first letter, for an initials circle (DESIGN §1 Person colours)', () => {
+    expect(initial('Theo B.')).toBe('T')
+    expect(initial('inés')).toBe('I')
+    expect(initial('You')).toBe('Y')
+    expect(initial('  ')).toBe('')
   })
 
   it('takes the first word as the name in a command', () => {

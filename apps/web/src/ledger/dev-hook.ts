@@ -31,6 +31,12 @@ function memberOf(ledger: Ledger, who: string): MemberId {
   return found.id
 }
 
+function liveExpense(ledger: Ledger, description: string) {
+  const found = ledger.replica.getSnapshot().expenses.find((e) => e.status === 'live' && e.words.description === description)
+  if (found === undefined || found.status !== 'live') throw new Error(`tally: no expense ${description}`)
+  return found
+}
+
 const go = (group: GroupId) => navigate(groupPath(group))
 
 export const devHook = {
@@ -50,6 +56,26 @@ export const devHook = {
     const everyone = ledger.replica.getSnapshot().members.map((m) => m.id)
     const members = among === undefined ? everyone : among.map((who) => memberOf(ledger, who))
     return ledger.replica.addExpense({ amountMinor, payers: [{ member: memberOf(ledger, paidBy), amountMinor }], split: { kind: 'equal', members }, description, date })
+  },
+  // Until the expense screens exist: change the amount of the live expense with this
+  // description, same payer and people, or remove it. Two profiles doing this offline
+  // contest the expense.
+  async change(description: string, amountMinor: number): Promise<void> {
+    const ledger = await current()
+    const e = liveExpense(ledger, description)
+    const payer = e.money.payers[0]?.member
+    if (payer === undefined) throw new Error('tally: no payer')
+    await ledger.replica.editExpense(e.id, {
+      amountMinor,
+      payers: [{ member: payer, amountMinor }],
+      split: { kind: 'equal', members: e.money.split.shares.map((share) => share.member) },
+      description: e.words.description,
+      date: e.words.date,
+    })
+  },
+  async remove(description: string): Promise<void> {
+    const ledger = await current()
+    await ledger.replica.removeExpense(liveExpense(ledger, description).id)
   },
   // What was written, as the screen that shows it in full does not exist yet.
   async expenses(): Promise<readonly { description: string; date: string; amountMinor: number; payers: readonly string[] }[]> {

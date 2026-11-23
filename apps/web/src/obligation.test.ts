@@ -6,13 +6,11 @@ const ME = 'Aleks R.'
 // Each group its own seed, so each gets its own id.
 let seed = 100
 
-describe('balanceObligation: the balance screen’s one next action (assertion 01)', () => {
-  it('is adding the first expense in a group with none, with no content region (screen 21)', async () => {
+describe('balanceObligation: the balance screen’s one next money move (assertion 01)', () => {
+  it('is nothing in a group with no expenses: adding is not a money move (DESIGN §4)', async () => {
     const g = await testGroup(ME)
     await g.member('Theo B.')
-    const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(obligation?.words).toBe('ADD THE FIRST ONE')
-    expect(obligation?.region).toEqual([])
+    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toBeNull()
   })
 
   it('is nothing when money is only owed to me (assertion 05)', async () => {
@@ -35,31 +33,29 @@ describe('balanceObligation: the balance screen’s one next action (assertion 0
     await g.member('Theo B.')
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(obligation?.words).toBe('PAY THEO 18.00')
-    expect(obligation?.region).toEqual([g.id('Theo B.')])
+    expect(obligation).toMatchObject({ words: 'Pay Theo', amount: '18.00', region: [g.id('Theo B.')] })
   })
 
-  it('counts people, and totals, for two or three debts: one region of rows', async () => {
+  it('counts debts and sums them for two or three: one region of rows', async () => {
     const g = await testGroup(ME)
     for (const name of ['Theo B.', 'Priya N.', 'Jonas K.']) await g.member(name)
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     await g.spend('Priya N.', 12840, [ME, 'Priya N.'])
     const two = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(two?.words).toBe('PAY 2 PEOPLE 82.20')
+    expect(two).toMatchObject({ words: 'Settle 2 debts', amount: '82.20' })
     // Largest first, as the rows are drawn.
     expect(two?.region).toEqual([g.id('Priya N.'), g.id('Theo B.')])
     await g.spend('Jonas K.', 200, [ME, 'Jonas K.'])
-    expect(balanceObligation(g.replica.getSnapshot(), g.me)?.region).toHaveLength(3)
+    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toMatchObject({ words: 'Settle 3 debts', amount: '83.20' })
   })
 
-  it('moves up to one summary row at four debts (assertion 03)', async () => {
+  it('moves to one summary row at four debts (assertion 03)', async () => {
     const g = await testGroup(ME)
     const others = ['Theo B.', 'Priya N.', 'Jonas K.', 'Nkem A.']
     for (const name of others) await g.member(name)
     for (const name of others) await g.spend(name, 1000, [ME, name])
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(obligation?.region).toBe('summary')
-    expect(obligation?.words).toBe('SETTLE 4 DEBTS 20.00')
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 4 debts', amount: '20.00' })
   })
 
   it('nets two people’s expenses against each other before deciding', async () => {

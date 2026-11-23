@@ -12,10 +12,13 @@ export function currencyOf(code: string): Currency {
   }
 }
 
-// No grouping separator and no sign: direction is a word (DESIGN §10.20, assertion 08).
+// Thousands grouped with a comma (DESIGN §3 Long content); no sign, as direction is a word
+// (assertion 08). The decimal mark by locale is still open (DESIGN §10.27).
 export function amount(minor: number, digits: number): string {
   const text = String(Math.abs(minor)).padStart(digits + 1, '0')
-  return digits === 0 ? text : `${text.slice(0, -digits)}.${text.slice(-digits)}`
+  const whole = digits === 0 ? text : text.slice(0, -digits)
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ',')
+  return digits === 0 ? grouped : `${grouped}.${text.slice(-digits)}`
 }
 
 const words = (name: string): string[] => name.trim().split(/\s+/).filter(Boolean)
@@ -23,6 +26,11 @@ const words = (name: string): string[] => name.trim().split(/\s+/).filter(Boolea
 export function initials(name: string): string {
   const [first = '', second] = words(name)
   return (second === undefined ? first.slice(0, 2) : `${first.slice(0, 1)}${second.slice(0, 1)}`).toUpperCase()
+}
+
+// The one letter in an initials circle (DESIGN §1 Person colours).
+export function initial(name: string): string {
+  return (Array.from(name.trim())[0] ?? '').toUpperCase()
 }
 
 export function firstName(name: string): string {

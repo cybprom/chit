@@ -1,82 +1,128 @@
-// Screen 03, the reference implementation. The obligation is derived once, here, and
-// everything signal-coloured receives it as data (ADR-0015).
+// The balance screen (05-balance-*), the reference implementation: later screens copy its
+// pieces. The obligation is derived once, here; everything signal-coloured receives it as
+// data (ADR-0015, DESIGN §10.1).
 import type { GroupId } from 'chit-ledger'
+import { useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
-import { useLedger, useNow, useSync, useView } from '../ledger/hooks.ts'
+import { useLedger, useSync, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
 import { addPath, navigate } from '../route.ts'
-import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
-import { footerWords } from '../ui/footer-state.ts'
-import { Header, HeaderBack, HeaderChips } from '../ui/Header.tsx'
-import { HeroBand } from '../ui/HeroBand.tsx'
-import { ListRow } from '../ui/ListRow.tsx'
-import { PersonRow } from '../ui/PersonRow.tsx'
-import { Screen } from '../ui/Screen.tsx'
+import { Actions } from '../ui/Actions.tsx'
+import { AttendCard } from '../ui/AttendCard.tsx'
+import { EmptyState } from '../ui/EmptyState.tsx'
+import { footerLine } from '../ui/footer-state.ts'
+import { GroupHeader } from '../ui/GroupHeader.tsx'
+import { Hero } from '../ui/Hero.tsx'
+import { ListSection, ListSheet } from '../ui/ListSection.tsx'
+import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
+import { Page } from '../ui/Page.tsx'
+import { SettledLine } from '../ui/SettledLine.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
-import { balanceScreen } from './balance-model.ts'
+import { TopBar } from '../ui/TopBar.tsx'
+import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
 
-const EMPTY = 'Nobody’s spent anything yet. Add what you paid for and Tally works out who owes what — you don’t have to tell it anything else.'
-const SQUARE = 'Everyone’s square — nothing owed in either direction. The group stays here in case someone buys the next round.'
+const EMPTY_TITLE = 'No expenses yet'
+const EMPTY_BODY = 'Add the first one. Everyone sees it on their own phone once they’re online.'
+// Not the frame's "Fold into one payment": until the settlement plan exists the summary is
+// a sum of debts, not one payment (DESIGN §10.34).
+const FOLD = 'Fold into one row'
 
-// Often enough that a minute boundary shows within a quarter of a minute.
-const AGE_TICK_MS = 15_000
+function Owe({ owe }: { owe: OweSection }) {
+  const [open, setOpen] = useState(false)
+  const { summary } = owe
+  return (
+    <ListSection label={owe.label} aside={owe.aside}>
+      <ListSheet move>
+        {summary === null ? (
+          <ul className="flex flex-col gap-6">
+            {owe.rows.map((row) => (
+              <PersonRow key={row.member} face={row.face} name={row.name} line={row.line} amount={row.amount} signal={row.signal} />
+            ))}
+          </ul>
+        ) : (
+          <>
+            <ul>
+              <SummaryRow title={summary.title} line={summary.line} amount={summary.amount} signal={summary.signal} />
+            </ul>
+            <div>
+              {/* Expanded, only the summary row keeps the wash (assertion 03). */}
+              <Expand open={open}>
+                <ul>
+                  {owe.rows.map((row) => (
+                    <PersonRow key={row.member} face={row.face} name={row.name} line={row.line} amount={row.amount} />
+                  ))}
+                </ul>
+              </Expand>
+              <Disclosure open={open} onToggle={() => setOpen(!open)} closed={owe.showAll ?? ''} opened={FOLD} />
+            </div>
+          </>
+        )}
+      </ListSheet>
+    </ListSection>
+  )
+}
+
+function Owed({ owed }: { owed: OwedSection }) {
+  return (
+    <ListSection label="Owe you" aside={owed.aside}>
+      <ListSheet>
+        <ul>
+          {owed.rows.map((row) =>
+            owed.compact ? (
+              <CompactRow key={row.member} face={row.face} name={row.name} line={row.line} amount={row.amount} />
+            ) : (
+              <PersonRow key={row.member} face={row.face} name={row.name} line={row.line} amount={row.amount} />
+            ),
+          )}
+        </ul>
+      </ListSheet>
+    </ListSection>
+  )
+}
 
 function BalanceOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const sync = useSync(ledger)
-  const now = useNow(AGE_TICK_MS)
   const me = ledger.replica.member
   const screen = balanceScreen(view, me, balanceObligation(view, me))
-  const { command } = screen
   const add = () => navigate(addPath(ledger.replica.group))
 
   return (
-    <Screen
-      header={<Header label={<HeaderBack href="/">ALL GROUPS</HeaderBack>} title={screen.title} aside={<HeaderChips chips={screen.chips} />} />}
+    <Page
       bottom={
         <>
-          <SyncFooter words={footerWords(sync.status, sync.movedAt, now)} />
-          {/* Payments are not built yet: PAY and SETTLE do nothing. */}
-          <CommandBar
-            action={
-              command && (
-                <CommandButton signal={command.signal} onClick={screen.state === 'empty' ? add : undefined}>
-                  {command.words}
-                </CommandButton>
-              )
-            }
-            rest={screen.add && <CommandButton onClick={add}>{screen.add}</CommandButton>}
-          />
+          {/* Paying and choosing a version are not built: those buttons do nothing yet. */}
+          <Actions add={screen.add} onAdd={add} move={screen.move} />
+          <SyncFooter line={footerLine(sync.status)} />
         </>
       }
     >
-      {screen.state === 'empty' ? (
-        <p className="px-6 pt-6 type-sentence text-ink">{EMPTY}</p>
-      ) : (
-        <HeroBand {...screen.hero} />
-      )}
-      {screen.state === 'square' && <p className="px-6 pt-6 pb-6 type-sentence text-ink">{SQUARE}</p>}
-      <ul>
-        {screen.summary && <PersonRow {...screen.summary} />}
-        {screen.rows.map((row) => (
-          <PersonRow key={row.member} name={row.name} meta={row.meta} amount={row.amount} signal={row.signal} />
-        ))}
-      </ul>
+      <TopBar href="/" label="Groups" />
+      <GroupHeader title={screen.title} members={screen.members} />
+      {screen.contested.map((card) => (
+        <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} />
+      ))}
+      {screen.state === 'empty' && <EmptyState title={EMPTY_TITLE} body={EMPTY_BODY} />}
+      {screen.hero && <Hero hero={screen.hero} />}
+      {screen.owe && <Owe owe={screen.owe} />}
+      {screen.owed && <Owed owed={screen.owed} />}
+      {screen.settled && <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />}
       {screen.recent.length > 0 && (
-        <section className="flex flex-col gap-3 border-t-2 border-line px-6 pt-5 pb-6">
-          <h2 className="type-label text-ink-meta">RECENT</h2>
-          <ul className="flex flex-col gap-2">
-            {screen.recent.map((row) => (
-              <ListRow key={row.id} name={row.description} by={row.payer} amount={row.amount} />
-            ))}
-          </ul>
-        </section>
+        <ListSection label="Recent">
+          <ListSheet>
+            <ul>
+              {screen.recent.map((row) => (
+                <PersonRow key={row.id} face={row.face} name={row.title} line={row.line} amount={row.amount} size="dense" />
+              ))}
+            </ul>
+          </ListSheet>
+        </ListSection>
       )}
-    </Screen>
+    </Page>
   )
 }
 
-// Until storage is open, or for a group this device is not in: --field only (DESIGN §10.8).
+// Until storage is open, or for a group this device is not in: --page only (DESIGN §10.10).
 export default function Balance({ group }: { group: GroupId }) {
   const ledger = useLedger(group)
   return ledger ? <BalanceOf ledger={ledger} /> : null

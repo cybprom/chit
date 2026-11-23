@@ -30,16 +30,6 @@ export function useSync(ledger: Ledger): SyncSnapshot {
   return useSyncExternalStore(ledger.sync.subscribe, ledger.sync.getSnapshot)
 }
 
-// A wall clock for display only, re-read on an interval (DESIGN §10.25).
-export function useNow(everyMs: number): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs)
-    return () => clearInterval(timer)
-  }, [everyMs])
-  return now
-}
-
 // Undefined until storage is open (DESIGN §10.8).
 export function useDevice(): DeviceSnapshot | undefined {
   return useSyncExternalStore(deviceStore.subscribe, deviceStore.getSnapshot)

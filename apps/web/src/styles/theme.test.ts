@@ -83,6 +83,23 @@ describe('theme', () => {
     for (const property of ['font-size', 'font-weight', 'line-height']) expect(out).not.toContain(property)
   })
 
+  it('type-initials is the words face at 600 and the 12px floor (DESIGN §1 Person colours, assertion 20)', async () => {
+    const out = rule(await build(['type-initials']), '.type-initials')
+    expect(out).toContain('font-family: var(--font-words)')
+    expect(out).toContain('font-weight: 600')
+    expect(out).toContain('font-size: var(--text-caption)')
+  })
+
+  it('expand animates height only, 220ms ease-out, 120ms under reduced motion (DESIGN §3 Motion)', async () => {
+    const all = await build(['expand'])
+    const out = all.slice(all.indexOf('.expand {'), all.indexOf('@font-face'))
+    expect(out).toContain('grid-template-rows: 0fr')
+    expect(out).toContain('grid-template-rows: 1fr')
+    expect(out).toContain('var(--duration-expand)')
+    expect(out).toContain('var(--duration-reduced)')
+    expect(out).not.toContain('opacity')
+  })
+
   it.each([
     ['initials-3', 'var(--person-3)'],
     ['initials-3', 'var(--initials-ink)'],

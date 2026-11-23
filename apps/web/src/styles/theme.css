@@ -196,6 +196,26 @@
   color: var(--initials-ink);
 }
 
+/* Initials: Bricolage 600 (DESIGN §1 Person colours). 40% of a 30px circle is 12px, the
+   floor; the frames draw every initial at 12px or more, so one size serves every circle. */
+@utility type-initials {
+  font-family: var(--font-words);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: normal;
+  letter-spacing: 0;
+}
+
+/* Summary row expand: height only (DESIGN §3 Motion). The rows' fade needs opacity, which
+   is reserved for behind-sheet; not built. The child takes min-h-0 and overflow-hidden. */
+@utility expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--duration-expand) var(--ease-release);
+  &[data-open] { grid-template-rows: 1fr; }
+  @media (prefers-reduced-motion: reduce) { transition-duration: var(--duration-reduced); }
+}
+
 /* The one sanctioned opacity (DESIGN §3 Surface). */
 @utility behind-sheet { opacity: 0.45; }
 

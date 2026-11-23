@@ -30,7 +30,7 @@ async function groupOf(page: Page, name: string, others: readonly string[]) {
 
 async function addScreen(page: Page, others: readonly string[] = ['Maya O.', 'Theo B.']) {
   await groupOf(page, 'Lisbon, March', others)
-  await tap(page, button(page, 'ADD THE FIRST ONE'))
+  await tap(page, button(page, 'Add the first expense'))
   await expect(page).toHaveURL(/\/g\/[0-9a-f]+\/add$/)
   // The keypad has finished entering.
   await expect(keypad(page)).toHaveCSS('translate', 'none')
@@ -40,7 +40,8 @@ const keys = async (page: Page, typed: string) => {
   for (const key of typed) await tap(page, button(page, key === '.' ? 'Decimal point' : key))
 }
 
-const recent = (page: Page) => page.locator('main section li')
+const listUnder = (page: Page, label: string) => page.locator('section', { has: page.getByRole('heading', { name: label, exact: true }) }).locator('li')
+const recent = (page: Page) => listUnder(page, 'Recent')
 
 test.describe('add expense, equal split (screen 01)', () => {
   // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
@@ -147,8 +148,7 @@ test.describe('add expense, equal split (screen 01)', () => {
     await expect(button(page, 'PICK WHO SHARED')).toHaveAttribute('aria-disabled', 'true')
     await tap(page, button(page, 'Theo'))
     await tap(page, button(page, 'ADD 30.00'))
-    await expect(page.getByText('OWES YOU · 1 ENTRY')).toBeVisible()
-    await expect(page.locator('main > ul > li')).toHaveText([/Theo B\..*30\.00/])
+    await expect(listUnder(page, 'Owe you')).toHaveText(['TTheo B.Owes you30.00'])
   })
 
   // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
@@ -214,7 +214,7 @@ test.describe('add expense, equal split (screen 01)', () => {
     await addScreen(page)
     await keys(page, '5')
     await tap(page, button(page, 'CLOSE'))
-    await expect(button(page, 'ADD THE FIRST ONE')).toBeVisible()
+    await expect(button(page, 'Add the first expense')).toBeVisible()
   })
 })
 
@@ -224,7 +224,7 @@ test('add expense: every digit-only element is set in Roboto Flex, typing and af
   await expect(page.getByText('14.17 each, three of you')).toBeVisible()
   await expectFiguresFace(page)
   await page.getByRole('button', { name: 'ADD 42.50' }).click()
-  await expect(recent(page)).toHaveText(['you42.50'])
+  await expect(recent(page)).toHaveText(['YYou paid42.50'])
   await expectFiguresFace(page)
 })
 

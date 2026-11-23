@@ -1,0 +1,81 @@
+// The frames' icons, copied from Lucide 1.43.0 (ISC licence) as inline SVG (DESIGN §10.4).
+// currentColor, sized by the caller to the text beside them. A new icon needs the owner.
+import type { ReactNode } from 'react'
+
+function Icon({ size, children }: { size: number; children: ReactNode }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      {children}
+    </svg>
+  )
+}
+
+type IconProps = { size: number }
+
+export const ChevronLeft = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="m15 18-6-6 6-6" />
+  </Icon>
+)
+
+export const ChevronRight = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="m9 18 6-6-6-6" />
+  </Icon>
+)
+
+export const ChevronDown = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+)
+
+export const ChevronUp = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="m18 15-6-6-6 6" />
+  </Icon>
+)
+
+export const Plus = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </Icon>
+)
+
+export const ArrowRightLeft = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="m16 3 4 4-4 4" />
+    <path d="M20 7H4" />
+    <path d="m8 21-4-4 4-4" />
+    <path d="M4 17h16" />
+  </Icon>
+)
+
+export const Split = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M16 3h5v5" />
+    <path d="M8 3H3v5" />
+    <path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3" />
+    <path d="m15 9 6-6" />
+  </Icon>
+)
+
+export const Receipt = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M12 17V7" />
+    <path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8" />
+    <path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z" />
+  </Icon>
+)
