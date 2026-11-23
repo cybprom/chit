@@ -3,28 +3,72 @@
 import type { ReactNode } from 'react'
 import type { ActionSignal } from '../obligation.ts'
 import type { Face } from '../people.ts'
-import { ArrowRightLeft, ChevronDown, ChevronUp } from './icons.tsx'
-import { Initials, type InitialsSize } from './Initials.tsx'
+import { ArrowRightLeft, ChevronDown, ChevronRight, ChevronUp } from './icons.tsx'
+import { Initials, type InitialsSize, InitialsStack } from './Initials.tsx'
+import { Link } from './Link.tsx'
 import { signalWash } from './signal.ts'
 import { Words } from './Words.tsx'
 
 // Neutral rows are divided by 1px --line, the last with none; washed rows are cards
 // 6 apart (DESIGN §3 Surface).
-const NEUTRAL = 'flex items-center gap-12 border-b border-line p-12 last:border-b-0'
+const DIVIDED = 'border-b border-line last:border-b-0'
+const NEUTRAL = `flex items-center gap-12 p-12 ${DIVIDED}`
 const WASHED = 'flex items-center gap-12 rounded-row px-12 py-14'
+const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
+// A row that opens something: the row states of DESIGN §3 States, the ring outside it.
+// The radius is the selected row's, so the fill keeps inside the list's corners.
+const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile p-12 ${RELEASE} hover:bg-field active:bg-selected`
 
-type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string; signal: ActionSignal | undefined }
+type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode }
 
-function Row({ lead, title, line, amount, signal }: RowProps) {
-  return (
-    <li className={signal ? `${WASHED} ${signalWash(signal)}` : NEUTRAL}>
+function Row({ lead, title, line, amount, signal, href, trail }: RowProps) {
+  const content = (
+    <>
       {lead}
       <div className="flex min-w-0 flex-1 flex-col">
         <span className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} text-ink`}>{title}</span>
         {line !== null && <span className={`truncate type-secondary ${signal ? 'text-ink' : 'text-ink-secondary'}`}>{line}</span>}
       </div>
-      <span className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} text-ink`}>{amount}</span>
+      {amount !== null && <span className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} text-ink`}>{amount}</span>}
+      {trail}
+    </>
+  )
+  if (href === undefined) return <li className={signal ? `${WASHED} ${signalWash(signal)}` : NEUTRAL}>{content}</li>
+  // A washed row keeps its wash under the pointer: the signal does not flicker (DESIGN §10, local).
+  return (
+    <li className={signal ? '' : DIVIDED}>
+      <Link href={href} className={signal ? `focus-ring ${WASHED} ${signalWash(signal)}` : NEUTRAL_LINK}>
+        {content}
+      </Link>
     </li>
+  )
+}
+
+// A group on the list (02-groups-*): who is in it, a line saying which way the money goes
+// (assertion 08), the figure if one means anything, and a chevron: the row opens the group.
+export function GroupRow({
+  href,
+  name,
+  faces,
+  more,
+  line,
+  amount,
+  signal,
+}: { href: string; name: string; faces: readonly Face[]; more: number; line: string; amount: string | null; signal?: ActionSignal | undefined }) {
+  return (
+    <Row
+      href={href}
+      lead={<InitialsStack faces={faces} more={more} size="inline" on={signal ? 'wash' : 'surface'} />}
+      title={name}
+      line={line}
+      amount={amount}
+      signal={signal}
+      trail={
+        <span className={signal ? 'text-ink' : 'text-ink-secondary'}>
+          <ChevronRight size={16} />
+        </span>
+      }
+    />
   )
 }
 
@@ -41,7 +85,7 @@ export function PersonRow({
 }
 
 // Four or more of your moves, as one washed row (assertion 03).
-export function SummaryRow({ title, line, amount, signal }: { title: string; line: string; amount: string; signal: ActionSignal }) {
+export function SummaryRow({ title, line, amount, signal }: { title: string; line: string; amount: string | null; signal: ActionSignal }) {
   return (
     <Row
       lead={

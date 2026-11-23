@@ -1,6 +1,7 @@
 // Screen 01 and the create-group currency sheet, driven only by taps on what is visible
 // (touch.ts). The one console call reads the stored date, which no screen shows yet.
 import { expect, type Page, test } from '@playwright/test'
+import { expectScreenAssertions, SCRIM } from './assertions.ts'
 import { expectFiguresFace } from './figures.ts'
 import { ACTION, actionElements, link } from './seed.ts'
 import { expectStill, tap, typeInto } from './touch.ts'
@@ -16,15 +17,15 @@ const sheet = (page: Page, name: string) => page.getByRole('dialog', { name })
 // First run, create group and its people, through the screens.
 async function groupOf(page: Page, name: string, others: readonly string[]) {
   await page.goto('/')
-  await typeInto(page, page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?'), ME)
-  await tap(page, button(page, 'START'))
-  await tap(page, button(page, 'MAKE A GROUP'))
+  await typeInto(page, page.getByLabel('What should people call you?'), ME)
+  await tap(page, button(page, `Continue as ${ME}`))
+  await tap(page, button(page, 'Start a group'))
   await typeInto(page, page.getByLabel('Group name'), name)
   for (const other of others) {
-    await typeInto(page, page.getByLabel('Add someone'), other)
+    await typeInto(page, page.getByRole('textbox', { name: 'People', exact: true }), other)
     await tap(page, button(page, 'Add'))
   }
-  await tap(page, button(page, `CREATE ${name.toUpperCase()}`))
+  await tap(page, button(page, `Create ${name}`))
   await expect(page.locator('h1')).toHaveText(name)
 }
 
@@ -228,27 +229,51 @@ test('add expense: every digit-only element is set in Roboto Flex, typing and af
   await expectFiguresFace(page)
 })
 
-test.describe('create group picks its currency on the sheet (DESIGN §10.42)', () => {
-  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
-  test.fixme('the sheet opens, stays open, and the group is created in the currency picked', async ({ page }) => {
+test.describe('create group picks its currency on the sheet (03-create-group-currency)', () => {
+  test('the sheet opens over the dimmed screen on the current currency; search finds one; the group is created in it', async ({ page }) => {
     await page.goto('/')
-    await typeInto(page, page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?'), ME)
-    await tap(page, button(page, 'START'))
-    await tap(page, button(page, 'MAKE A GROUP'))
+    await typeInto(page, page.getByLabel('What should people call you?'), ME)
+    await tap(page, button(page, `Continue as ${ME}`))
+    await tap(page, button(page, 'Start a group'))
     await typeInto(page, page.getByLabel('Group name'), 'Kyoto')
+    await typeInto(page, page.getByRole('textbox', { name: 'People', exact: true }), 'Mika T.')
+    await tap(page, button(page, 'Add'))
+    await expect(button(page, 'Currency, EUR')).toContainText('Euro')
     await tap(page, button(page, 'Currency, EUR'))
-    const currencies = sheet(page, 'EVERYTHING IN')
+    const currencies = sheet(page, 'Group currency')
     await expect(currencies).toHaveCSS('translate', 'none')
-    await expect(currencies.getByRole('button', { name: /EUR/ })).toBeFocused()
-    // A person scrolls the list to reach it.
-    await currencies.getByRole('button', { name: /JPY/ }).scrollIntoViewIfNeeded()
-    await tap(page, currencies.getByRole('button', { name: /JPY/ }))
-    await expect(button(page, 'Currency, JPY')).toContainText('¥')
-    await tap(page, button(page, 'CREATE KYOTO'))
+    await expect(currencies.getByRole('button', { name: /^EUR/ })).toBeFocused()
+    await expect(currencies.getByRole('button', { name: /^EUR/ })).toHaveAttribute('aria-current', 'true')
+    // The scrim behind, the screen at behind-sheet on it (DESIGN §3 Surface).
+    await expect(page.locator('#root')).toHaveClass(/behind-sheet/)
+    await expect(page.locator('html')).toHaveCSS('background-color', SCRIM)
+    await expectScreenAssertions(page)
+
+    await typeInto(page, currencies.getByRole('searchbox', { name: 'Group currency' }), 'yen')
+    await expect(currencies.getByRole('button', { name: /^JPY/ })).toBeVisible()
+    await expect(currencies.getByRole('button', { name: /^EUR/ })).toHaveCount(0)
+    await tap(page, currencies.getByRole('button', { name: /^JPY/ }))
+    await expect(currencies).toHaveCount(0)
+    await expect(page.locator('#root')).not.toHaveClass(/behind-sheet/)
+    await expect(button(page, 'Currency, JPY')).toBeFocused()
+    await expect(button(page, 'Currency, JPY')).toContainText(/Japanese yen/i)
+
+    await tap(page, button(page, 'Create Kyoto'))
     await expect(page.locator('h1')).toHaveText('Kyoto')
     // The yen has no minor unit: the glyph beside the amount, and no decimal key.
-    await tap(page, button(page, 'ADD THE FIRST ONE'))
+    await tap(page, button(page, 'Add the first expense'))
     await expect(amount(page)).toHaveText(/^Amount¥0$/)
     await expect(button(page, 'Decimal point')).toHaveCount(0)
+  })
+
+  test('Cancel closes the sheet and keeps the currency', async ({ page }) => {
+    await page.goto('/')
+    await typeInto(page, page.getByLabel('What should people call you?'), ME)
+    await tap(page, button(page, `Continue as ${ME}`))
+    await tap(page, button(page, 'Start a group'))
+    await tap(page, button(page, 'Currency, EUR'))
+    await tap(page, sheet(page, 'Group currency').getByRole('button', { name: 'Cancel' }))
+    await expect(sheet(page, 'Group currency')).toHaveCount(0)
+    await expect(button(page, 'Currency, EUR')).toBeFocused()
   })
 })

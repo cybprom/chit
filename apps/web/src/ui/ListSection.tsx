@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 import { Words } from './Words.tsx'
 
 // A section label, an optional note on the right, then its list, 10 apart (DESIGN §3).
-export function ListSection({ label, aside, children }: { label: string; aside?: string | null | undefined; children: ReactNode }) {
+export function ListSection({ label, labelId, aside, children }: { label: string; labelId?: string; aside?: string | null | undefined; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-10">
       <div className="flex items-baseline justify-between gap-12">
-        <h2 className="type-section-label text-ink-secondary">{label}</h2>
+        <h2 id={labelId} className="type-section-label text-ink-secondary">
+          {label}
+        </h2>
         {aside && (
           <span className="type-secondary text-ink-secondary">
             <Words text={aside} />

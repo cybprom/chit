@@ -54,14 +54,8 @@ export function balanceObligation(view: View, me: MemberId): BalanceObligation |
   return { signal: ACTION, words, amount: total, region: debts.length <= REGION_CAP ? debts.map((d) => d.to) : 'summary', debts }
 }
 
-// A command that needs input first is inactive and says what is missing (DESIGN §10.9, §10.36).
+// A command that needs input first is inactive and says what is missing (DESIGN §3 States).
 export type Pending = { readonly words: string; readonly inactive: true }
-
-export const startCommand = (name: string): Command | Pending =>
-  name.trim() === '' ? { words: 'TYPE A NAME', inactive: true } : { words: 'START', signal: ACTION }
-
-export const createCommand = (name: string): Command | Pending =>
-  name.trim() === '' ? { words: 'NAME THE GROUP', inactive: true } : { words: `CREATE ${name.trim().toUpperCase()}`, signal: ACTION }
 
 // Adding is screen 01's one action; the button repeats the amount (assertion 04).
 export function addCommand(amountMinor: number, sharing: number, digits: number): Command | Pending {
@@ -73,9 +67,6 @@ export function addCommand(amountMinor: number, sharing: number, digits: number)
 // The field taking keypad input carries the rail as a cursor while the keypad is open:
 // the same next action mid-flight (DESIGN §4, assertion 06).
 export const keypadCursor = (): ActionSignal => ACTION
-
-// With no groups, making one is the only thing to do (screen 21, left).
-export const firstGroupCommand = (): Command => ({ words: 'MAKE A GROUP', signal: ACTION })
 
 export type GroupEntry = { readonly group: GroupId; readonly view: View; readonly me: MemberId }
 

@@ -3,7 +3,7 @@
 import { compareText, type CountedExpenseView, type Debt, type MemberId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
 import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup } from '../obligation.ts'
-import { type Face, faceOf as faceIn } from '../people.ts'
+import { type Face, faceOf as faceIn, stack } from '../people.ts'
 import type { Segment } from '../ui/Words.tsx'
 
 export type Members = { readonly faces: readonly Face[]; readonly more: number; readonly words: string }
@@ -48,23 +48,18 @@ export type BalanceScreen = {
 }
 
 const RECENT = 3
-// Circles before +N (DESIGN §3 Spacing: header circles, max four then +N).
-const STACK = 4
 // Local choices (DESIGN §10): count the people who owe me from three, list them compactly
 // from four, as 05-balance-nine-people-expanded and 06-add-expense-saved-2 draw.
 const OWED_COUNT_FROM = 3
 const OWED_COMPACT_FROM = 4
 
 const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
-const inWords = (n: number): string => NUMBER_WORDS[n] ?? String(n)
+export const inWords = (n: number): string => NUMBER_WORDS[n] ?? String(n)
 
 // "A", "A and B", "A, B and C".
-const listOf = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+export const listOf = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
 const counted = (view: View): CountedExpenseView[] => view.expenses.filter((e) => e.status === 'live' && e.uncounted === undefined)
-
-const stack = (faces: readonly Face[]): { faces: readonly Face[]; more: number } =>
-  faces.length > STACK ? { faces: faces.slice(0, STACK), more: faces.length - STACK } : { faces, more: 0 }
 
 function membersWords(others: number): string {
   if (others === 0) return 'Just you'
@@ -149,9 +144,11 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
       return [{ id: e.id, face: faceOf(payer), title: described ? e.words.description : paid, line: described ? paid : null, amount: money(e.money.amountMinor) }]
     })
 
-  // Mid-sentence, I am "you".
-  const who = (id: MemberId, start: boolean): string => (id === me && !start ? 'you' : first(id))
-  const contested: ContestedCard[] = view.expenses.filter((e) => e.contested.length > 0).map((e) => contestedCard(e, who, money))
+  const contested = contestedCards(view, me, (e) =>
+    e.money === null
+      ? ['Balances below leave it out until someone chooses.']
+      : ['Balances below count it as ', { figure: money(e.money.amountMinor) }, ' until someone chooses.'],
+  )
 
   return {
     title: view.group?.name ?? '',
@@ -168,10 +165,17 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
   }
 }
 
-// 05-balance-four-people-conflict. More than two sides, or a clash on the words alone,
-// follow the same sentence (DESIGN §10.13).
-// Sides in dot order, so both phones tell it in the same order.
-function contestedCard(e: CountedExpenseView, name: (id: MemberId, start: boolean) => string, money: (minor: number) => string): ContestedCard {
+// 05-balance-four-people-conflict: one card per contested expense; each screen ends the
+// sentence its own way. More than two sides, or a clash on the words alone, follow the same
+// sentence (DESIGN §10.13). Sides in dot order, so both phones tell it in the same order.
+export function contestedCards(view: View, me: MemberId, after: (e: CountedExpenseView) => readonly Segment[]): ContestedCard[] {
+  const { digits } = currencyOf(view.group?.currency ?? '')
+  // Mid-sentence, I am "you".
+  const name = (id: MemberId, start: boolean): string => (id === me ? (start ? 'You' : 'you') : firstName(view.members.find((m) => m.id === id)?.name ?? ''))
+  return view.expenses.filter((e) => e.contested.length > 0).map((e) => contestedCard(e, name, (minor) => amount(minor, digits), after(e)))
+}
+
+function contestedCard(e: CountedExpenseView, name: (id: MemberId, start: boolean) => string, money: (minor: number) => string, after: readonly Segment[]): ContestedCard {
   const described = (e.words?.description ?? e.sides.find((s) => s.words !== null)?.words?.description ?? '').trim()
   const body: Segment[] = []
   e.sides.forEach((side, i) => {
@@ -181,9 +185,7 @@ function contestedCard(e: CountedExpenseView, name: (id: MemberId, start: boolea
     else if (e.money === null || side.money.amountMinor !== e.money.amountMinor) body.push(`${who} changed it to `, { figure: money(side.money.amountMinor) })
     else body.push(`${who} changed it`)
   })
-  body.push(`, ${e.sides.length === 2 ? 'both' : 'all'} offline. Balances below `)
-  if (e.money === null) body.push('leave it out until someone chooses.')
-  else body.push('count it as ', { figure: money(e.money.amountMinor) }, ' until someone chooses.')
+  body.push(`, ${e.sides.length === 2 ? 'both' : 'all'} offline. `, ...after)
   const merged = body.reduce<Segment[]>((out, part) => {
     const last = out[out.length - 1]
     if (typeof part === 'string' && typeof last === 'string') out[out.length - 1] = last + part

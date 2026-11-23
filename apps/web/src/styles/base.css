@@ -18,9 +18,24 @@
     border-radius: 0;
   }
 
-  /* The sheet composes the scrim and the dimmed screen itself (DESIGN §3 Surface). */
+  /* The sheet composes the scrim and the dimmed screen itself (DESIGN §3 Surface): the root
+     takes the scrim and #root sits at behind-sheet on it while one is open. Both fade 200ms. */
   dialog::backdrop {
     background: transparent;
+  }
+  /* Only while open: on :root itself the first paint would fade in from transparent. */
+  :root[data-sheet] {
+    background-color: var(--color-scrim);
+    transition: background-color var(--duration-scrim) var(--ease-release);
+  }
+  #root {
+    transition: opacity var(--duration-scrim) var(--ease-release);
+  }
+  /* DESIGN §10.31: hidden rather than dimmed. */
+  @media (prefers-reduced-transparency: reduce) {
+    .behind-sheet {
+      visibility: hidden;
+    }
   }
 
   /* At rest too, so transition-colors has no colour to fade the ring in from. */

@@ -184,6 +184,8 @@
 }
 @utility move-wash { background-color: var(--terracotta-wash); }
 @utility rule-move-wash { border-color: var(--terracotta-wash-line); }
+/* Initials overlapping on a washed row are ringed in the row's own fill (owner, 2026-11-23). */
+@utility edge-wash { border-color: var(--terracotta-wash); }
 
 /* The dark card. There is no bg-ink (assertion 07). */
 /* An --ink ring would vanish on the card; it is --page there (DESIGN §3 Focus). */
@@ -228,6 +230,15 @@
 
 @utility focus-ring {
   &:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
+}
+/* A field's box around its input and anything sharing the row (an icon, a chip): typing turns
+   the border 1.5px --ink and the ring goes round the box, so it follows the field's radius
+   (DESIGN §3 States, Focus). Only the input counts: a focused chip has its own ring. */
+@utility field-typing {
+  &:has(input:focus) { border: 1.5px solid var(--ink); }
+}
+@utility field-ring {
+  &:has(input:focus-visible) { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
 }
 
 /* One per role: face, size, weight, line height, tracking (ADR-0012, DESIGN §2). */

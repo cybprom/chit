@@ -4,9 +4,9 @@ import { useDevice } from './ledger/hooks.ts'
 import { onNavigate, routeOf } from './route.ts'
 import AddExpense from './screens/AddExpense.tsx'
 import Balance from './screens/Balance.tsx'
+import CreateGroup from './screens/CreateGroup.tsx'
 import FirstRun from './screens/FirstRun.tsx'
 import Groups from './screens/Groups.tsx'
-import NewGroup from './screens/NewGroup.tsx'
 
 const Specimen = lazy(() => import('./specimen/Specimen.tsx'))
 
@@ -16,7 +16,7 @@ function Named({ screen }: { screen: 'groups' | 'new-group' }) {
   if (device === undefined) return null
   const { name } = device
   if (name === undefined) return <FirstRun onName={setDeviceName} />
-  return screen === 'groups' ? <Groups device={{ ...device, name }} /> : <NewGroup me={name} />
+  return screen === 'groups' ? <Groups device={device} /> : <CreateGroup me={name} />
 }
 
 export function App() {

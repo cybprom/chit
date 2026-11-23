@@ -1,93 +1,117 @@
-// What screen 04 shows, as data. Signal colour comes only from the obligation passed in.
-import type { GroupId } from 'chit-ledger'
+// What the group list shows, as data (02-groups-*). Signal colour comes only from the
+// obligation passed in (DESIGN §10.1).
+import type { GroupId, View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
-import { byAmount, byGroupName, type GroupEntry, type GroupsObligation, groupNeed, owedBy, type Signal } from '../obligation.ts'
+import { type ActionSignal, byAmount, byGroupName, type GroupEntry, type GroupsObligation, groupNeed } from '../obligation.ts'
+import { type Face, faceOf, stack } from '../people.ts'
+import { type ContestedCard, contestedCards, inWords, listOf } from './balance-model.ts'
 
-export type GroupRowModel = {
+export type GroupRow = {
   readonly group: GroupId
   readonly name: string
-  readonly meta: string
-  readonly amount: string
-  readonly signal: Signal | undefined
-  // A 0.00 that means nothing (DESIGN §1, --ink-disabled).
-  readonly zero: boolean
+  readonly faces: readonly Face[]
+  readonly more: number
+  readonly line: string
+  // Null where no figure means anything: square for me, nothing added, settled.
+  readonly amount: string | null
+  readonly signal: ActionSignal | undefined
+}
+
+export type GroupsSummary = {
+  readonly title: string
+  readonly line: string
+  readonly lineOpen: string
+  readonly amount: string | null
+  readonly signal: ActionSignal
+  readonly showAll: string
 }
 
 export type GroupsScreen = {
-  readonly needs: {
-    readonly label: string
-    readonly labelSignal: Signal | undefined
-    readonly summary: { readonly name: string; readonly meta: string; readonly signal: Signal } | null
-    readonly rows: readonly GroupRowModel[]
-  } | null
-  readonly ticking: readonly GroupRowModel[]
-  readonly settled: readonly { readonly group: GroupId; readonly name: string }[]
+  readonly needs: { readonly aside: string | null; readonly rows: readonly GroupRow[]; readonly summary: GroupsSummary | null } | null
+  readonly contested: readonly (ContestedCard & { readonly group: GroupId })[]
+  readonly ticking: readonly GroupRow[]
+  readonly settled: { readonly words: string; readonly rows: readonly GroupRow[] } | null
 }
 
+const nameOf = (e: GroupEntry): string => e.view.group?.name ?? ''
+const currencyCode = (e: GroupEntry): string => e.view.group?.currency ?? ''
+const money = (e: GroupEntry, minor: number): string => amount(minor, currencyOf(currencyCode(e)).digits)
+const firstOf = (view: View, id: string): string => firstName(view.members.find((m) => m.id === id)?.name ?? '')
+const owes = (e: GroupEntry) => e.view.balances.pairwise.filter((d) => d.from === e.me).sort(byAmount)
+const owedTo = (e: GroupEntry) => e.view.balances.pairwise.filter((d) => d.to === e.me).sort(byAmount)
+const sum = (debts: readonly { amountMinor: number }[]): number => debts.reduce((total, d) => total + d.amountMinor, 0)
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
-const people = (entry: GroupEntry): string => plural(entry.view.members.length, 'PERSON', 'PEOPLE')
-const nameOf = (entry: GroupEntry): string => entry.view.group?.name ?? ''
-const digitsOf = (entry: GroupEntry): number => currencyOf(entry.view.group?.currency ?? '').digits
-const netOf = (entry: GroupEntry): number => entry.view.balances.net.find((b) => b.member === entry.me)?.amountMinor ?? 0
 
-function oweMeta(entry: GroupEntry): string {
-  const debts = entry.view.balances.pairwise.filter((d) => d.from === entry.me).sort(byAmount)
-  const [only] = debts
-  const whom = debts.length === 1 && only !== undefined ? firstName(entry.view.members.find((m) => m.id === only.to)?.name ?? '').toUpperCase() : `${debts.length} PEOPLE`
-  return `YOU OWE ${whom} · ${people(entry)}`
+function rowOf(e: GroupEntry, line: string, minor: number | null, signal: ActionSignal | undefined): GroupRow {
+  const others = e.view.members.filter((m) => m.id !== e.me).map((m) => faceOf(e.view, m.id, m.name))
+  return { group: e.group, name: nameOf(e), ...stack(others), line, amount: minor === null ? null : money(e, minor), signal }
 }
 
-function contestedMeta(entry: GroupEntry): string {
-  const n = entry.view.expenses.filter((e) => e.contested.length > 0).length
-  return n === 1 ? 'ONE EXPENSE NEEDS A DECISION' : `${n} EXPENSES NEED A DECISION`
+// Local copy choices (owner, 2026-11-23): a third creditor is counted, not named, and the
+// plan's "one payment settles it" waits for the plan (DESIGN §10.34).
+function oweLine(e: GroupEntry): string {
+  const names = owes(e).map((d) => firstOf(e.view, d.to))
+  return names.length > 2 ? `You owe ${names.length} people` : `You owe ${listOf(names)}`
+}
+
+function owedLine(e: GroupEntry): string {
+  const debts = owedTo(e)
+  const [only] = debts
+  return debts.length === 1 && only !== undefined ? `${firstOf(e.view, only.from)} owes you` : `Owed to you, ${debts.length} people`
+}
+
+// One card per group, however many of its expenses are contested (DESIGN §10.19).
+function contestedOf(e: GroupEntry): ContestedCard & { readonly group: GroupId } {
+  const cards = contestedCards(e.view, e.me, () => ['It needs someone to choose.'])
+  const [only] = cards
+  if (cards.length === 1 && only !== undefined) return { ...only, group: e.group, title: `${nameOf(e)}: ${only.title}` }
+  return {
+    group: e.group,
+    id: e.group,
+    title: `${nameOf(e)}: ${inWords(cards.length)} expenses have more than one version`,
+    body: ['They need someone to choose.'],
+    action: 'Choose a version',
+  }
 }
 
 export function groupsScreen(entries: readonly GroupEntry[], obligation: GroupsObligation): GroupsScreen {
   const byId = new Map(entries.map((e) => [e.group, e]))
-  const entryOf = (group: GroupId): GroupEntry[] => {
-    const found = byId.get(group)
-    return found === undefined ? [] : [found]
-  }
-  const yellow = obligation.region === 'summary' ? [] : obligation.region
+  const entriesOf = (groups: readonly GroupId[]): GroupEntry[] => groups.flatMap((g) => byId.get(g) ?? [])
+  const washed = obligation.region === 'summary' ? [] : obligation.region
 
-  const owe: GroupRowModel[] = obligation.owe.flatMap(entryOf).map((e) => ({
-    group: e.group,
-    name: nameOf(e),
-    meta: oweMeta(e),
-    amount: amount(owedBy(e.view, e.me), digitsOf(e)),
-    signal: yellow.includes(e.group) ? obligation.action : undefined,
-    zero: false,
-  }))
-  const contested: GroupRowModel[] = obligation.contested.flatMap(entryOf).map((e) => ({
-    group: e.group,
-    name: nameOf(e),
-    meta: contestedMeta(e),
-    amount: amount(netOf(e), digitsOf(e)),
-    signal: obligation.attend,
-    zero: false,
-  }))
+  const oweEntries = entriesOf(obligation.owe)
+  const rows = oweEntries.map((e) => rowOf(e, oweLine(e), sum(owes(e)), washed.includes(e.group) ? obligation.action : undefined))
+  const currencies = new Set(oweEntries.map(currencyCode))
+  const [first] = oweEntries
+  const summary: GroupsSummary | null =
+    obligation.region !== 'summary'
+      ? null
+      : {
+          title: `${oweEntries.length} groups need you`,
+          line: listOf(oweEntries.map(nameOf)),
+          lineOpen: 'Tap a group to open it',
+          // Minor units of two currencies do not add.
+          amount: currencies.size === 1 && first !== undefined ? money(first, oweEntries.reduce((total, e) => total + sum(owes(e)), 0)) : null,
+          signal: obligation.action,
+          showAll: `Show all ${oweEntries.length}`,
+        }
 
-  const rows = [...owe, ...contested]
-  const summary = obligation.region === 'summary' ? { name: `${obligation.owe.length} GROUPS NEED YOU`, meta: 'YOU OWE — YOUR MOVE', signal: obligation.action } : null
-  const lit = summary !== null || owe.some((r) => r.signal !== undefined)
-
-  const owed = entries
-    .filter((e) => groupNeed(e.view, e.me) === 'owed')
-    .sort((a, b) => netOf(b) - netOf(a) || byGroupName(a, b))
-    .map((e) => ({ group: e.group, name: nameOf(e), meta: `OWED TO YOU · ${people(e)}`, amount: amount(netOf(e), digitsOf(e)), signal: undefined, zero: false }))
-  const empty = entries
-    .filter((e) => groupNeed(e.view, e.me) === 'empty')
+  const need = (kind: ReturnType<typeof groupNeed>) => entries.filter((e) => groupNeed(e.view, e.me) === kind)
+  const square = need('square').sort(byGroupName)
+  const owed = need('owed')
+    .sort((a, b) => sum(owedTo(b)) - sum(owedTo(a)) || byGroupName(a, b))
+    .map((e) => rowOf(e, owedLine(e), sum(owedTo(e)), undefined))
+  // Square for me while others still owe each other: ticking along, with no figure.
+  const squareHere = square.filter((e) => e.view.balances.pairwise.length > 0).map((e) => rowOf(e, 'You’re square here', null, undefined))
+  const empty = need('empty')
     .sort(byGroupName)
-    .map((e) => ({ group: e.group, name: nameOf(e), meta: `NOTHING ADDED YET · ${people(e)}`, amount: amount(0, digitsOf(e)), signal: undefined, zero: true }))
-  const settled = entries
-    .filter((e) => groupNeed(e.view, e.me) === 'square')
-    .sort(byGroupName)
-    .map((e) => ({ group: e.group, name: nameOf(e) }))
+    .map((e) => rowOf(e, 'Nothing added yet', null, undefined))
+  const settled = square.filter((e) => e.view.balances.pairwise.length === 0).map((e) => rowOf(e, 'Everyone is square', null, undefined))
 
   return {
-    needs: rows.length === 0 ? null : { label: `NEEDS YOU · ${rows.length}`, labelSignal: lit ? obligation.action : undefined, summary, rows },
-    ticking: [...owed, ...empty],
-    settled,
+    needs: rows.length === 0 ? null : { aside: summary === null ? plural(rows.length, 'group', 'groups') : null, rows, summary },
+    contested: entriesOf(obligation.contested).map(contestedOf),
+    ticking: [...owed, ...squareHere, ...empty],
+    settled: settled.length === 0 ? null : { words: plural(settled.length, 'settled group', 'settled groups'), rows: settled },
   }
 }
-

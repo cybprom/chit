@@ -14,8 +14,11 @@ export const PAGE = rgb('#E8ECE3')
 export const SURFACE = rgb('#FFFFFF')
 export const TERRACOTTA = [rgb('#A94B25'), rgb('#8E3D1D'), rgb('#B65A33')]
 export const WASH = rgb('#F7E7DD')
+export const INACTIVE = rgb('#D9DFD3')
+export const LINE = rgb('#E3E7DF')
+export const SCRIM = rgb('#B6BDAF')
 export const PERSON = ['#E4E0D8', '#F3DE9A', '#F6C3A6', '#F1C6CF', '#CFE0BE', '#C7DCEB', '#D9E6A6', '#BFE3D6', '#E6D7C3'].map(rgb)
-const PLACEHOLDER = rgb('#738177')
+export const PLACEHOLDER = rgb('#738177')
 
 // Every colour the token system has (DESIGN §1); anything else is off-system (assertion 14).
 const PALETTE = [
@@ -235,8 +238,25 @@ async function expectFloorAndTargets(page: Page) {
   expect(targets, 'a control under 44px (assertion 20)').toEqual([])
 }
 
+// 24: a placeholder is never a field's only label. A field with one is named by visible
+// text, a <label> or aria-labelledby, and that name is not the placeholder.
+async function expectPlaceholdersLabelled(page: Page) {
+  const offenders = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].flatMap((el) => {
+      const placeholder = el.getAttribute('placeholder')
+      if (placeholder === null || placeholder === '') return []
+      const shown = (n: Element | null): n is Element => n !== null && n.getClientRects().length > 0 && (n.textContent ?? '').trim() !== ''
+      const ids = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
+      const candidates: (Element | null)[] = [...(el.labels ?? []), ...ids.map((id) => document.getElementById(id))]
+      const names = candidates.filter(shown).map((n) => (n.textContent ?? '').trim())
+      return names.length > 0 && !names.includes(placeholder) ? [] : [el.outerHTML.slice(0, 80)]
+    }),
+  )
+  expect(offenders, 'a field named only by its placeholder (assertion 24)').toEqual([])
+}
+
 // Every assertion that reads off the rendered screen as it stands: 06, 08–11, 13–15, 20,
-// 23, 25. The action rule (01–05) and the attend rule (07) depend on the screen's data, so
+// 23–25. The action rule (01–05) and the attend rule (07) depend on the screen's data, so
 // each screen's own tests make them.
 export async function expectScreenAssertions(page: Page) {
   await expectTerracottaOnlyAsFill(page)
@@ -249,6 +269,7 @@ export async function expectScreenAssertions(page: Page) {
   await expectPalette(page)
   await expectNoClock(page)
   await expectFloorAndTargets(page)
+  await expectPlaceholdersLabelled(page)
   await expectFiguresFace(page)
 }
 
@@ -259,11 +280,13 @@ export async function expectFocusRings(page: Page, count: number): Promise<strin
   for (let i = 0; i < count; i++) {
     await tabToNext(page)
     const ring = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement
+      const focused = document.activeElement as HTMLElement
+      // A field's ring is on its box, so it follows the field's radius (DESIGN §3 Focus).
+      const el = focused.closest<HTMLElement>('[data-ring]') ?? focused
       const s = getComputedStyle(el)
       let behind = 'rgba(0, 0, 0, 0)'
       for (let at = el.parentElement; at !== null && behind === 'rgba(0, 0, 0, 0)'; at = at.parentElement) behind = getComputedStyle(at).backgroundColor
-      return { text: el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName, onCard: el.closest('[data-attend]') !== null, style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset, behind }
+      return { text: focused.getAttribute('aria-label') ?? (focused.textContent?.trim() || focused.tagName), onCard: el.closest('[data-attend]') !== null, style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset, behind }
     })
     seen.push(ring.text)
     expect(ring.style, ring.text).toBe('solid')

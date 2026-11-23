@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceObligation, createCommand, type GroupEntry, groupNeed, groupsObligation, startCommand } from './obligation.ts'
+import { balanceObligation, type GroupEntry, groupNeed, groupsObligation } from './obligation.ts'
 import { testGroup, withContested } from './testing/group.ts'
 
 const ME = 'Aleks R.'
@@ -123,14 +123,5 @@ describe('groupsObligation: yellow and clay at group level (DESIGN §10.32–34)
     const groups = await Promise.all(['A', 'B', 'C', 'D'].map((n, i) => owing(n, 100 + i)))
     expect(groupsObligation(groups.slice(0, 3)).region).toHaveLength(3)
     expect(groupsObligation(groups).region).toBe('summary')
-  })
-})
-
-describe('commands that need input first are inactive and say what is missing (DESIGN §10.36)', () => {
-  it('START and CREATE', () => {
-    expect(startCommand('  ')).toEqual({ words: 'TYPE A NAME', inactive: true })
-    expect(startCommand('Aleks R.')).toEqual({ words: 'START', signal: expect.objectContaining({ colour: 'action' }) })
-    expect(createCommand('')).toEqual({ words: 'NAME THE GROUP', inactive: true })
-    expect(createCommand(' Ski house, Jan ')).toEqual({ words: 'CREATE SKI HOUSE, JAN', signal: expect.objectContaining({ colour: 'action' }) })
   })
 })

@@ -1,49 +1,41 @@
-// Screen 22: one question. The device key exists once storage opens; the name is all we ask.
+// 01-first-run-name-*: one question. The device key exists once storage opens; the name is
+// all we ask. The question is the field's visible label (assertion 24).
 import { type FormEvent, useState } from 'react'
-import { startCommand } from '../obligation.ts'
-import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
-import { Header } from '../ui/Header.tsx'
-import { Screen } from '../ui/Screen.tsx'
-import { TextField } from '../ui/TextField.tsx'
+import { continueCommand } from '../commands.ts'
+import { Command } from '../ui/Command.tsx'
+import { FieldBox, Input } from '../ui/Field.tsx'
+import { Page } from '../ui/Page.tsx'
 
 const FORM = 'first-run'
 const FIELD = 'first-run-name'
+const QUESTION = 'first-run-question'
 
 export default function FirstRun({ onName }: { onName: (name: string) => Promise<void> }) {
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
-  const command = startCommand(name)
+  const command = continueCommand(name)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if ('inactive' in command || saving) return
+    if (!command.ready || saving) return
     setSaving(true)
     onName(name.trim()).catch(() => setSaving(false))
   }
 
   return (
-    <Screen
-      header={<Header title="TALLY" />}
-      bottom={
-        <>
-          <p className="type-sentence-sm text-ink-meta">No email, no password, no account. Your phone is your identity here, and it stays on your phone.</p>
-          <CommandBar
-            action={
-              <CommandButton type="submit" form={FORM} {...('inactive' in command ? { inactive: true } : { signal: command.signal })}>
-                {command.words}
-              </CommandButton>
-            }
-          />
-        </>
-      }
-    >
-      <form id={FORM} onSubmit={submit} className="flex flex-col gap-3 px-6 pt-5">
-        <label htmlFor={FIELD} className="type-label text-ink-meta">
-          WHAT SHOULD PEOPLE CALL YOU?
-        </label>
-        <TextField id={FIELD} placeholder="Your name" value={name} onChange={setName} autoComplete="nickname" autoFocus />
-        <p className="pt-3 type-sentence text-ink">This is the name your friends will see next to amounts. You can change it whenever.</p>
+    <Page form bare bottom={<Command command={command} submit={FORM} />}>
+      <form id={FORM} onSubmit={submit} className="flex flex-col gap-16">
+        {/* The frame's 15/600 wordmark has no role (DESIGN §9); the nearest is the section label. */}
+        <p className="type-section-label text-ink-secondary">Tally</p>
+        <h1 id={QUESTION} className="type-title text-ink">
+          What should people call you?
+        </h1>
+        <p className="type-body text-ink-secondary">Your friends see this next to everything you add. You can change it later.</p>
+        <FieldBox>
+          <Input id={FIELD} labelledBy={QUESTION} placeholder="Your first name" value={name} onChange={setName} autoComplete="given-name" autoFocus />
+        </FieldBox>
+        <p className="type-secondary text-ink-secondary">No account and no email. Tally works offline from the first tap.</p>
       </form>
-    </Screen>
+    </Page>
   )
 }

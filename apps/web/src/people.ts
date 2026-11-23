@@ -11,3 +11,12 @@ export function faceOf(view: View, id: MemberId, name: string): Face {
   const index = Math.max(0, view.members.findIndex((m) => m.id === id))
   return { key: id, initial: initial(name), colour: ((index % 9) + 1) as PersonColour }
 }
+
+// The colour a row has before its member exists: by row order, as faceOf is by member order.
+export const faceAt = (index: number, key: string, name: string): Face => ({ key, initial: initial(name), colour: ((index % 9) + 1) as PersonColour })
+
+// Circles before +N (DESIGN §3 Spacing: header circles, max four then +N).
+const STACK = 4
+
+export const stack = (faces: readonly Face[]): { faces: readonly Face[]; more: number } =>
+  faces.length > STACK ? { faces: faces.slice(0, STACK), more: faces.length - STACK } : { faces, more: 0 }

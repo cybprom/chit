@@ -1,88 +1,139 @@
-// Screen 04, and 21's "no groups yet". Which groups need me is derived once, here, and
-// every signal-coloured row receives it as data (ADR-0015, DESIGN §10.32).
+// The group list (02-groups-*). Which groups need me is derived once, here; every
+// signal-coloured row receives it as data (ADR-0015, DESIGN §10.1).
+import { useState } from 'react'
 import type { DeviceSnapshot } from '../ledger/device.ts'
 import { useGroups } from '../ledger/hooks.ts'
-import { firstGroupCommand, groupsObligation } from '../obligation.ts'
+import { groupsObligation } from '../obligation.ts'
 import { groupPath, navigate } from '../route.ts'
-import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
-import { groupsFooterLine } from '../ui/footer-state.ts'
-import { Header, HeaderName } from '../ui/Header.tsx'
-import { PersonRow } from '../ui/PersonRow.tsx'
-import { Screen } from '../ui/Screen.tsx'
-import { Section } from '../ui/Section.tsx'
-import { SettledRow } from '../ui/SettledRow.tsx'
+import { AttendCard } from '../ui/AttendCard.tsx'
+import { Command } from '../ui/Command.tsx'
+import { EmptyState } from '../ui/EmptyState.tsx'
+import { groupsFooterLine, SAVED } from '../ui/footer-state.ts'
+import { Plus, Users } from '../ui/icons.tsx'
+import { Link } from '../ui/Link.tsx'
+import { ListSection, ListSheet } from '../ui/ListSection.tsx'
+import { Disclosure, Expand, GroupRow, SummaryRow } from '../ui/MoneyRow.tsx'
+import { Page } from '../ui/Page.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
-import { groupsScreen } from './groups-model.ts'
+import { type GroupRow as GroupRowModel, type GroupsScreen, groupsScreen } from './groups-model.ts'
 
 const NEW_GROUP = '/new'
+const START = { words: 'Start a group', ready: true } as const
+// As on the balance screen (Balance.tsx).
+const FOLD = 'Fold into one row'
 
-function NoGroups({ name }: { name: string }) {
-  const command = firstGroupCommand()
+const Row = ({ row }: { row: GroupRowModel }) => (
+  <GroupRow href={groupPath(row.group)} name={row.name} faces={row.faces} more={row.more} line={row.line} amount={row.amount} signal={row.signal} />
+)
+
+// "I have an invite link" leads nowhere drawn and joining is not built: omitted (DESIGN §10.3).
+function NoGroups() {
   return (
-    <Screen
-      header={<Header title="TALLY" aside={<HeaderName name={name} />} />}
-      // Nothing exists to sync, so there is no footer (screen 21).
-      bottom={
-        <CommandBar
-          action={
-            <CommandButton signal={command.signal} onClick={() => navigate(NEW_GROUP)}>
-              {command.words}
-            </CommandButton>
-          }
-        />
-      }
-    >
-      <p className="border-t-2 border-line px-6 pt-6 type-sentence text-ink">
-        Nothing here yet. A group is just a name and the people in it — a flat, a trip, a job. You can make one now and invite anyone later.
-      </p>
-    </Screen>
-  )
-}
-
-export default function Groups({ device }: { device: DeviceSnapshot & { readonly name: string } }) {
-  const groups = useGroups(device.groups)
-  if (groups.length === 0) return <NoGroups name={device.name} />
-  const screen = groupsScreen(groups, groupsObligation(groups))
-  const { needs } = screen
-
-  return (
-    <Screen
-      header={<Header title="TALLY" aside={<HeaderName name={device.name} />} />}
+    <Page
+      bare
       bottom={
         <>
-          <SyncFooter line={groupsFooterLine(groups.map((g) => g.sync))} />
-          <CommandBar rest={<CommandButton onClick={() => navigate(NEW_GROUP)}>NEW GROUP</CommandButton>} />
+          <Command command={START} onClick={() => navigate(NEW_GROUP)} />
+          <SyncFooter line={SAVED} />
         </>
       }
     >
-      {needs && (
-        <Section label={needs.label} signal={needs.labelSignal}>
-          <ul>
-            {needs.summary && <PersonRow {...needs.summary} />}
+      <EmptyState
+        icon={<Users size={24} />}
+        title="No groups yet"
+        body="A group is everyone sharing costs: a flat, a trip, a crew on a job. Start one, or open the invite link a friend sent you."
+      />
+    </Page>
+  )
+}
+
+function Needs({ needs }: { needs: NonNullable<GroupsScreen['needs']> }) {
+  const [open, setOpen] = useState(false)
+  const { summary } = needs
+  return (
+    <ListSection label="Needs you" aside={needs.aside}>
+      <ListSheet move>
+        {summary === null ? (
+          <ul className="flex flex-col gap-6">
             {needs.rows.map((row) => (
-              <PersonRow key={row.group} {...row} href={groupPath(row.group)} />
+              <Row key={row.group} row={row} />
             ))}
           </ul>
-        </Section>
-      )}
+        ) : (
+          <>
+            <ul>
+              <SummaryRow title={summary.title} line={open ? summary.lineOpen : summary.line} amount={summary.amount} signal={summary.signal} />
+            </ul>
+            <div>
+              {/* Expanded, only the summary row keeps the wash: the model gives these rows no signal (assertion 03, DESIGN §10.20). */}
+              <Expand open={open}>
+                <ul>
+                  {needs.rows.map((row) => (
+                    <Row key={row.group} row={row} />
+                  ))}
+                </ul>
+              </Expand>
+              <Disclosure open={open} onToggle={() => setOpen(!open)} closed={summary.showAll} opened={FOLD} />
+            </div>
+          </>
+        )}
+      </ListSheet>
+    </ListSection>
+  )
+}
+
+// Settled groups folded into one row (02-groups-list-default); open, the groups behind it.
+function Settled({ settled }: { settled: NonNullable<GroupsScreen['settled']> }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <ListSheet>
+      <Expand open={open}>
+        <ul>
+          {settled.rows.map((row) => (
+            <Row key={row.group} row={row} />
+          ))}
+        </ul>
+      </Expand>
+      <Disclosure open={open} onToggle={() => setOpen(!open)} closed={settled.words} opened={settled.words} />
+    </ListSheet>
+  )
+}
+
+export default function Groups({ device }: { device: DeviceSnapshot }) {
+  const groups = useGroups(device.groups)
+  if (groups.length === 0) return <NoGroups />
+  const screen = groupsScreen(groups, groupsObligation(groups))
+
+  return (
+    <Page bare bottom={<SyncFooter line={groupsFooterLine(groups.map((g) => g.sync))} />}>
+      <header className="flex items-center justify-between gap-12">
+        <h1 className="type-title text-ink">Groups</h1>
+        {/* Secondary (DESIGN §3 States). The frame's 14px label is the button role, as on the dark card. */}
+        <Link
+          href={NEW_GROUP}
+          className="focus-ring flex min-h-tap items-center gap-6 rounded-pill bg-surface px-14 type-button text-ink transition-colors duration-(--duration-release) ease-release hover:bg-field active:bg-selected"
+        >
+          <Plus size={16} />
+          New group
+        </Link>
+      </header>
+      {screen.needs && <Needs needs={screen.needs} />}
+      {screen.contested.map((card) => (
+        // Choosing happens on the group's own screen (owner, 2026-11-23).
+        <AttendCard key={card.group} title={card.title} body={card.body} action={card.action} onAction={() => navigate(groupPath(card.group))} />
+      ))}
       {screen.ticking.length > 0 && (
-        <Section label="TICKING ALONG">
-          <ul>
-            {screen.ticking.map((row) => (
-              <PersonRow key={row.group} {...row} href={groupPath(row.group)} />
-            ))}
-          </ul>
-        </Section>
+        <ListSection label="Ticking along">
+          <ListSheet>
+            <ul>
+              {screen.ticking.map((row) => (
+                <Row key={row.group} row={row} />
+              ))}
+            </ul>
+          </ListSheet>
+        </ListSection>
       )}
-      {screen.settled.length > 0 && (
-        <Section label="SETTLED">
-          <ul className="pb-6">
-            {screen.settled.map((row) => (
-              <SettledRow key={row.group} name={row.name} href={groupPath(row.group)} />
-            ))}
-          </ul>
-        </Section>
-      )}
-    </Screen>
+      {screen.settled && <Settled settled={screen.settled} />}
+    </Page>
   )
 }

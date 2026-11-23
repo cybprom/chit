@@ -13,6 +13,7 @@ import { EmptyState } from '../ui/EmptyState.tsx'
 import { footerLine } from '../ui/footer-state.ts'
 import { GroupHeader } from '../ui/GroupHeader.tsx'
 import { Hero } from '../ui/Hero.tsx'
+import { Receipt } from '../ui/icons.tsx'
 import { ListSection, ListSheet } from '../ui/ListSection.tsx'
 import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -102,7 +103,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       {screen.contested.map((card) => (
         <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} />
       ))}
-      {screen.state === 'empty' && <EmptyState title={EMPTY_TITLE} body={EMPTY_BODY} />}
+      {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}
       {screen.hero && <Hero hero={screen.hero} />}
       {screen.owe && <Owe owe={screen.owe} />}
       {screen.owed && <Owed owed={screen.owed} />}

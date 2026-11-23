@@ -33,10 +33,12 @@ export function Initials({ face, size }: { face: Face; size: InitialsSize }) {
   )
 }
 
+const RING = { page: 'border-page', surface: 'border-surface', wash: 'edge-wash' } as const
+
 // Overlapping by 8, each ringed in the surface it sits on; four at most, then +N
 // (DESIGN §3 Spacing). +N is a figure (DESIGN §6 ruling 5).
-export function InitialsStack({ faces, more, size }: { faces: readonly Face[]; more: number; size: 'header' | 'inline' }) {
-  const circle = `flex ${SIZE[size]} shrink-0 items-center justify-center rounded-pill border-2 border-page type-initials`
+export function InitialsStack({ faces, more, size, on = 'page' }: { faces: readonly Face[]; more: number; size: 'header' | 'inline'; on?: keyof typeof RING }) {
+  const circle = `flex ${SIZE[size]} shrink-0 items-center justify-center rounded-pill border-2 ${RING[on]} type-initials`
   return (
     <span aria-hidden="true" className="flex shrink-0">
       {faces.map((face, i) => (

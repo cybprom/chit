@@ -315,5 +315,22 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   // The dark card's ring is --page; the money move is still the only terracotta.
   expect(await expectFocusRings(t, 3)).toEqual(['Groups', 'Choose a version', 'Add'])
   expect((await moveElements(t)).map((p) => p.text)).toEqual(['AAleks R.You owe Aleks60.00', 'Pay Aleks 60.00'])
+
+  // On the list the group is the dark card and nothing else, though Theo owes there (DESIGN §10.19).
+  // Theo joined through the console, so the list asks first run's one question first.
+  await t.getByRole('link', { name: 'Groups' }).click()
+  await t.getByLabel('What should people call you?').fill('Theo B.')
+  await t.getByRole('button', { name: 'Continue as Theo B.' }).click()
+  await expect(t.locator('h1')).toHaveText('Groups')
+  const listed = t.locator('[data-attend]')
+  await expect(listed.getByRole('heading')).toHaveText('Lisbon, March: Boat ticket has two versions')
+  await expect(listed.locator('p')).toContainText(', both offline. It needs someone to choose.')
+  expect(await darkCards(t)).toEqual(['attend'])
+  expect(await moveElements(t)).toEqual([])
+  await expect(t.locator('main li')).toHaveCount(0)
+  await expectScreenAssertions(t)
+  // Choosing happens on the group's own screen.
+  await t.getByRole('button', { name: 'Choose a version' }).click()
+  await expect(t.locator('h1')).toHaveText('Lisbon, March')
   await close()
 })
