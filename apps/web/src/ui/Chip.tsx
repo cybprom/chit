@@ -7,7 +7,7 @@ export function ToggleChip({ name, on, onToggle }: { name: string; on: boolean; 
       type="button"
       aria-pressed={on}
       onClick={onToggle}
-      className={`min-h-tap max-w-full truncate border px-4 type-row transition-colors duration-(--duration-flip) ease-standard focus-ring ${on ? 'border-ink bg-ink text-on-ink' : 'border-line-strong text-ink-disabled line-through'}`}
+      className={`min-h-tap max-w-full truncate border px-4 type-row transition-colors duration-(--duration-release) ease-release focus-ring ${on ? 'border-ink bg-selected text-ink' : 'border-line-strong text-ink-disabled line-through'}`}
     >
       {name}
     </button>

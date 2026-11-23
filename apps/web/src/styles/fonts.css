@@ -1,18 +1,18 @@
-/* Self-hosted, DESIGN §8. Latin subsets; licence text beside each file. */
+/* Self-hosted, DESIGN §8: instanced to wght 400–600 and opsz, Latin subset.
+   Served from public/fonts so each OFL.txt ships beside its woff2. */
 
 @font-face {
-  font-family: "Archivo";
+  font-family: "Bricolage Grotesque";
   font-style: normal;
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
+  font-weight: 400 600;
   font-display: swap;
-  src: url("../fonts/archivo/archivo-latin-wdth-normal.woff2") format("woff2");
+  src: url("/fonts/bricolage-grotesque/bricolage-grotesque-latin-opsz-wght.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Spline Sans Mono";
+  font-family: "Roboto Flex";
   font-style: normal;
-  font-weight: 300 700;
+  font-weight: 400 600;
   font-display: swap;
-  src: url("../fonts/spline-sans-mono/spline-sans-mono-latin-wght-normal.woff2") format("woff2");
+  src: url("/fonts/roboto-flex/roboto-flex-latin-opsz-wght.woff2") format("woff2");
 }

@@ -9,7 +9,7 @@ function Chip({ chip }: { chip: HeaderChip }) {
   const me = 'me' in chip && chip.me
   return (
     <li
-      className={`inline-flex h-header-chip items-center border px-2 type-status ${me ? 'border-ink bg-ink text-on-ink' : 'border-line-strong text-ink-meta'}`}
+      className={`inline-flex h-header-chip items-center border px-2 type-status ${me ? 'border-ink bg-selected text-ink' : 'border-line-strong text-ink-meta'}`}
     >
       {'more' in chip ? (
         <>

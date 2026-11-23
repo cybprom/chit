@@ -1,99 +1,165 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CommandButton } from '../ui/CommandBar.tsx'
-import { PRESS } from '../ui/press.ts'
-import { TextField } from '../ui/TextField.tsx'
 
 // Every token in DESIGN.md §1–§3, drawn with the utilities app code will use.
 // Values are read back from the computed style, so a missing token prints nothing.
 
-const fills = [
-  ['--color-field', 'bg-field border border-line-strong'],
-  ['--color-field-raised', 'bg-field-raised'],
-  ['--color-line', 'bg-line'],
-  ['--color-line-strong', 'bg-line-strong'],
-  ['--color-ink', 'bg-ink'],
-  ['--color-ink-quiet', 'bg-ink-quiet'],
-  ['--color-ink-meta', 'bg-ink-meta'],
-  ['--color-ink-disabled', 'bg-ink-disabled'],
-  ['--nontext', 'dot-nontext'],
-  ['--color-action', 'bg-action'],
-  ['--attend', 'dot-attend'],
-  ['--color-attend-text', 'bg-attend-text'],
-  ['--color-focus', 'bg-focus'],
+const surfaces = ['page', 'surface', 'field', 'selected', 'inactive', 'field-inactive', 'key-pressed', 'chip-hover', 'line', 'progress-track', 'scrim'] as const
+const bg: Record<(typeof surfaces)[number], string> = {
+  page: 'bg-page',
+  surface: 'bg-surface',
+  field: 'bg-field',
+  selected: 'bg-selected',
+  inactive: 'bg-inactive',
+  'field-inactive': 'bg-field-inactive',
+  'key-pressed': 'bg-key-pressed',
+  'chip-hover': 'bg-chip-hover',
+  line: 'bg-line',
+  'progress-track': 'bg-progress-track',
+  scrim: 'bg-scrim',
+}
+
+const people = [
+  ['--person-1', 'initials-1', 'A'],
+  ['--person-2', 'initials-2', 'T'],
+  ['--person-3', 'initials-3', 'P'],
+  ['--person-4', 'initials-4', 'I'],
+  ['--person-5', 'initials-5', 'M'],
+  ['--person-6', 'initials-6', 'J'],
+  ['--person-7', 'initials-7', 'S'],
+  ['--person-8', 'initials-8', 'N'],
+  ['--person-9', 'initials-9', 'H'],
 ] as const
 
-const inks = [
-  ['--color-ink', 'text-ink'],
-  ['--color-ink-quiet', 'text-ink-quiet'],
-  ['--color-ink-meta', 'text-ink-meta'],
-  ['--color-ink-disabled', 'text-ink-disabled'],
-  ['--color-action', 'text-action'],
-  ['--color-attend-text', 'text-attend-text'],
+const figureTypes = [
+  ['entry', 'type-entry', '42.50'],
+  ['display', 'type-display', '128.40'],
+  ['move', 'type-move', '82.20'],
+  ['share', 'type-share', '50.00'],
+  ['keypad', 'type-keypad', '7 8 9'],
+  ['row-figure-move', 'type-row-figure-move', '22.20'],
+  ['row-figure', 'type-row-figure', '1,284.50'],
+  ['figure-button', 'type-figure-button', '18.00'],
+  ['symbol-entry', 'type-symbol-entry', '€'],
+  ['symbol-display', 'type-symbol-display', '€'],
+  ['symbol-move', 'type-symbol-move', 'Fr'],
 ] as const
 
-const onFills = [
-  ['--on-action', 'bg-action text-on-action'],
-  ['--on-ink', 'bg-ink text-on-ink'],
-] as const
-
-const types = [
-  ['hero', 'type-hero', '128.40'],
-  ['entry', 'type-entry', '82.20'],
-  ['field', 'type-field', 'Aleks R.'],
-  ['count', 'type-count', '9'],
-  ['amount', 'type-amount', '36.20'],
-  ['amount-sm', 'type-amount-sm', '14.17'],
-  ['title', 'type-title', 'LISBON, MARCH'],
-  ['figure', 'type-figure', 'Tram tickets 11.00'],
-  ['row', 'type-row', 'Inés R. 18.00'],
-  ['row-caps', 'type-row-caps', 'THEO B. 18.00'],
-  ['body', 'type-body', 'A transfer between banks is still moving.'],
-  ['list', 'type-list', 'Dinner at Ramiro 150.00'],
-  ['button', 'type-button', 'PAY THEO 18.00'],
-  ['button-sm', 'type-button-sm', 'KEEP THIS ONE'],
-  ['sentence', 'type-sentence', 'Your share would be 50.00.'],
-  ['sentence-sm', 'type-sentence-sm', 'She noted: return tickets, not one way.'],
-  ['meta', 'type-meta', 'OWES YOU · 12 ENTRIES'],
-  ['label', 'type-label', 'OWED TO YOU, IN TOTAL'],
-  ['status', 'type-status', 'CATCHING UP · 3 OF 7'],
+const wordTypes = [
+  ['title', 'type-title', 'Your groups'],
+  ['group-name', 'type-group-name', 'Ski house, Jan'],
+  ['sheet-title', 'type-sheet-title', 'Who paid?'],
+  ['card-title-lg', 'type-card-title-lg', 'Maya and Theo both changed it'],
+  ['card-title', 'type-card-title', 'Two versions of Boat'],
+  ['row-name', 'type-row-name', 'Theo B.'],
+  ['row-name-move', 'type-row-name-move', 'Nkem A.'],
+  ['button', 'type-button', 'Settle up'],
+  ['body', 'type-body', 'Maya and Theo both changed it while offline. Pick the one that happened.'],
+  ['section-label', 'type-section-label', 'You owe'],
+  ['secondary', 'type-secondary', 'Inés paid · Sat 23 Jan'],
+  ['caption', 'type-caption', 'Only the people in this group see it'],
 ] as const
 
 const spacing = [
   ['--spacing-0', 'w-0'],
-  ['--spacing-1', 'w-1'],
-  ['--spacing-2', 'w-2'],
-  ['--spacing-3', 'w-3'],
   ['--spacing-4', 'w-4'],
-  ['--spacing-5', 'w-5'],
   ['--spacing-6', 'w-6'],
-  ['--spacing-7', 'w-7'],
   ['--spacing-8', 'w-8'],
-  ['--spacing-9', 'w-9'],
+  ['--spacing-10', 'w-10'],
+  ['--spacing-12', 'w-12'],
+  ['--spacing-14', 'w-14'],
+  ['--spacing-15', 'w-15'],
+  ['--spacing-16', 'w-16'],
+  ['--spacing-18', 'w-18'],
+  ['--spacing-20', 'w-20'],
+  ['--spacing-24', 'w-24'],
+  ['--spacing-28', 'w-28'],
   ['--spacing-tap', 'w-tap'],
-  ['--spacing-command', 'w-command'],
-  ['--spacing-row', 'w-row'],
+  ['--spacing-key', 'w-key'],
+  ['--spacing-button', 'w-button'],
+  ['--spacing-initials-row', 'w-initials-row'],
+  ['--spacing-initials-dense', 'w-initials-dense'],
+  ['--spacing-initials-header', 'w-initials-header'],
+  ['--spacing-initials-inline', 'w-initials-inline'],
+  ['--spacing-initials-value', 'w-initials-value'],
 ] as const
 
-const rules = [
-  ['HAIRLINE 1PX --LINE', 'border-t border-line'],
-  ['SECTION RULE 2PX --LINE', 'border-t-2 border-line'],
-  ['PANEL BORDER 1PX --LINE-STRONG', 'border border-line-strong h-tap'],
-  ['SIGNAL RAIL 3PX --ACTION', 'border-l-3 border-l-action h-tap'],
-  ['SIGNAL RAIL 3PX --ATTEND', 'border-l-3 rail-attend h-tap'],
-  ['BARRIER RULE 1PX --INK', 'border-t border-ink'],
-  ['RULE --NONTEXT', 'border-t rule-nontext'],
-  ['RULE --ATTEND', 'border-t rule-attend'],
+const radii = [
+  ['--radius-pill', 'rounded-pill'],
+  ['--radius-sheet', 'rounded-t-sheet'],
+  ['--radius-move-card', 'rounded-move-card'],
+  ['--radius-list', 'rounded-list'],
+  ['--radius-card', 'rounded-card'],
+  ['--radius-row', 'rounded-row'],
+  ['--radius-field', 'rounded-field'],
+  ['--radius-tile', 'rounded-tile'],
+  ['--radius-key', 'rounded-key'],
+  ['--radius-input-sm', 'rounded-input-sm'],
+  ['--radius-toggle', 'rounded-toggle'],
+  ['--radius-check', 'rounded-check'],
+  ['--radius-grabber', 'rounded-grabber'],
+  ['--radius-caret', 'rounded-caret'],
 ] as const
 
-const motion = [
-  ['--duration-flip', ''],
-  ['--duration-sheet', ''],
-  ['--duration-sync', ''],
-  ['--ease-standard', 'ease-standard'],
-  ['--ease-exit', 'ease-exit'],
+const durations = ['--duration-release', '--duration-sheet-open', '--duration-sheet-close', '--duration-scrim', '--duration-expand', '--duration-expand-rows', '--duration-arrive', '--duration-reduced'] as const
+const eases = [
+  ['--ease-sheet', 'ease-sheet'],
+  ['--ease-release', 'ease-release'],
+  ['--ease-close', 'ease-close'],
 ] as const
 
-const focusTokens = ['--focus', '--focus-on-action', '--focus-width', '--focus-offset', '--focus-offset-in'] as const
+// DESIGN §3 States. The live control takes its pressed and hover fills from the pointer;
+// the other cells hold each fill still so it can be seen.
+const PRESS = 'transition-colors duration-(--duration-release) ease-release'
+const states = [
+  {
+    name: 'Money move',
+    live: `move ${PRESS} h-button rounded-pill px-24 type-button`,
+    pressed: null,
+    hover: null,
+    inactive: 'bg-inactive text-placeholder h-button rounded-pill px-24 type-button',
+    label: 'Pay Theo',
+  },
+  {
+    name: 'Confirm',
+    live: `bg-surface border-ink hover:bg-field active:bg-selected ${PRESS} h-button rounded-pill px-24 type-button`,
+    pressed: 'bg-selected border-ink h-button rounded-pill px-24 type-button',
+    hover: 'bg-field border-ink h-button rounded-pill px-24 type-button',
+    inactive: 'bg-inactive text-placeholder h-button rounded-pill px-24 type-button',
+    label: 'Add',
+  },
+  {
+    name: 'Secondary',
+    live: `bg-surface hover:bg-field active:bg-selected ${PRESS} h-button rounded-pill px-24 type-button`,
+    pressed: 'bg-selected h-button rounded-pill px-24 type-button',
+    hover: 'bg-field h-button rounded-pill px-24 type-button',
+    inactive: 'bg-inactive text-placeholder h-button rounded-pill px-24 type-button',
+    label: 'Not yet',
+  },
+  {
+    name: 'Row',
+    live: `bg-surface hover:bg-field active:bg-selected ${PRESS} min-h-tap rounded-tile px-12 type-row-name`,
+    pressed: 'bg-selected min-h-tap rounded-tile px-12 type-row-name',
+    hover: 'bg-field min-h-tap rounded-tile px-12 type-row-name',
+    inactive: 'bg-surface text-placeholder min-h-tap rounded-tile px-12 type-row-name',
+    label: 'Theo B.',
+  },
+  {
+    name: 'Chip',
+    live: `bg-field hover:bg-chip-hover active:bg-selected ${PRESS} min-h-tap rounded-pill px-16 type-row-name`,
+    pressed: 'bg-selected min-h-tap rounded-pill px-16 type-row-name',
+    hover: 'bg-chip-hover min-h-tap rounded-pill px-16 type-row-name',
+    inactive: 'bg-field text-placeholder min-h-tap rounded-pill px-16 type-row-name',
+    label: 'Copy',
+  },
+  {
+    name: 'Keypad key',
+    live: `bg-page hover:bg-selected active:bg-key-pressed ${PRESS} h-key min-w-button rounded-key type-keypad`,
+    pressed: 'bg-key-pressed h-key min-w-button rounded-key type-keypad',
+    hover: 'bg-selected h-key min-w-button rounded-key type-keypad',
+    inactive: 'bg-page text-placeholder h-key min-w-button rounded-key type-keypad',
+    label: '7',
+  },
+] as const
 
 function useTokens(): (name: string) => string {
   const [style, setStyle] = useState<CSSStyleDeclaration | null>(null)
@@ -103,8 +169,8 @@ function useTokens(): (name: string) => string {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="type-label text-ink-meta">{title}</h2>
+    <section className="flex flex-col gap-10">
+      <h2 className="type-section-label text-ink-secondary">{title}</h2>
       {children}
     </section>
   )
@@ -112,7 +178,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Name({ token, value }: { token: string; value: string }) {
   return (
-    <span className="type-meta text-ink-meta" data-token={token}>
+    <span className="type-secondary text-ink-secondary" data-token={token}>
       {token} {value}
     </span>
   )
@@ -127,9 +193,11 @@ function TypeSample({ name, className, sample }: { name: string; className: stri
     setComputed(`${s.fontFamily.split(',')[0]} ${s.fontSize} ${s.fontWeight} ${s.lineHeight} ${s.letterSpacing}`)
   }, [])
   return (
-    <div className="flex flex-col gap-1">
-      <Name token={name} value={computed} />
-      <span ref={ref} className={className}>
+    <div className="flex flex-col gap-4">
+      <span className="type-secondary text-ink-secondary" data-type={name}>
+        type-{name} {computed}
+      </span>
+      <span ref={ref} className={`text-ink ${className}`}>
         {sample}
       </span>
     </div>
@@ -138,158 +206,172 @@ function TypeSample({ name, className, sample }: { name: string; className: stri
 
 export default function Specimen() {
   const token = useTokens()
-  const [chip, setChip] = useState(false)
+  const [amount, setAmount] = useState('')
 
   return (
-    <main className="flex min-h-dvh flex-col gap-9 bg-field px-6 py-8 text-ink">
-      <h1 className="type-title">SPECIMEN</h1>
+    <main className="flex min-h-dvh flex-col gap-24 bg-page px-20 pt-8 pb-28 text-ink">
+      <h1 className="type-title">Specimen</h1>
 
-      <Section title="COLOUR">
-        <div className="flex flex-col gap-2">
-          {fills.map(([name, className]) => (
-            <div key={name} className="flex items-center gap-3">
-              <span className={`h-tap w-command ${className}`} />
-              <Name token={name} value={token(name)} />
-            </div>
-          ))}
-        </div>
-        <div className="flex flex-col gap-2">
-          {inks.map(([name, className]) => (
-            <div key={name} className="flex items-baseline gap-3">
-              <span className={`type-row ${className}`}>Maya 36.20</span>
-              <Name token={name} value={token(name)} />
-            </div>
-          ))}
-          {onFills.map(([name, className]) => (
-            <div key={name} className="flex items-center gap-3">
-              <span className={`type-button-sm px-3 py-2 ${className}`}>ADD 12.00</span>
-              <Name token={name} value={token(name)} />
+      <Section title="Surfaces">
+        <div className="flex flex-col gap-8">
+          {surfaces.map((name) => (
+            <div key={name} className="flex items-center gap-12">
+              <span className={`h-tap w-button rounded-tile border border-line ${bg[name]}`} />
+              <Name token={`--color-${name}`} value={token(`--color-${name}`)} />
             </div>
           ))}
         </div>
       </Section>
 
-      <Section title="TYPE">
-        {types.map(([name, className, sample]) => (
+      <Section title="Text">
+        <div className="flex flex-col gap-8 rounded-list bg-surface p-16">
+          <span className="type-row-name text-ink">Theo B.</span>
+          <Name token="--ink" value={token('--ink')} />
+          <span className="type-secondary text-ink-secondary">Owes you</span>
+          <Name token="--ink-secondary" value={token('--ink-secondary')} />
+          <span className="type-body text-placeholder">Type an amount</span>
+          <Name token="--placeholder" value={token('--placeholder')} />
+        </div>
+      </Section>
+
+      <Section title="The money signal">
+        <div className="flex flex-col gap-6 rounded-list bg-surface p-4">
+          <div className="flex items-center justify-between rounded-row move-wash px-14 py-12">
+            <span className="type-row-name-move">Nkem A.</span>
+            <span className="type-row-figure-move">22.20</span>
+          </div>
+          <div className="border-b rule-move-wash" />
+        </div>
+        <button type="button" className={`focus-ring move ${PRESS} h-button rounded-pill px-24 type-button`}>
+          Pay Nkem <span className="type-figure-button">22.20</span>
+        </button>
+        <Name token="--terracotta" value={token('--terracotta')} />
+        <Name token="--terracotta-pressed" value={token('--terracotta-pressed')} />
+        <Name token="--terracotta-hover" value={token('--terracotta-hover')} />
+        <Name token="--terracotta-wash" value={token('--terracotta-wash')} />
+        <Name token="--terracotta-wash-line" value={token('--terracotta-wash-line')} />
+        <Name token="--on-terracotta" value={token('--on-terracotta')} />
+      </Section>
+
+      <Section title="The dark card">
+        <div className="flex flex-col gap-10 rounded-card card-attend p-18">
+          <span className="type-card-title">Maya and Theo both changed it</span>
+          <span className="type-secondary text-attend-quiet">
+            Your share would be <span className="type-figure-inline">50.00</span> or <span className="type-figure-inline">40.00</span>.
+          </span>
+          <button type="button" className="focus-ring attend-button h-tap self-start rounded-pill px-16 type-button">
+            Decide
+          </button>
+        </div>
+        <Name token="--cream" value={token('--cream')} />
+        <Name token="--cream-dim" value={token('--cream-dim')} />
+      </Section>
+
+      <Section title="People">
+        <div className="flex flex-col gap-8">
+          {people.map(([name, className, initial]) => (
+            <div key={name} className="flex items-center gap-12">
+              <span className={`flex size-initials-row items-center justify-center rounded-pill type-caption ${className}`}>{initial}</span>
+              <Name token={name} value={token(name)} />
+            </div>
+          ))}
+          <Name token="--initials-ink" value={token('--initials-ink')} />
+        </div>
+      </Section>
+
+      <Section title="Type">
+        {[...figureTypes, ...wordTypes].map(([name, className, sample]) => (
           <TypeSample key={name} name={name} className={className} sample={sample} />
         ))}
+        <p className="type-body" data-type="figure-inline">
+          <span className="type-figure-inline">4.72</span> each. The extra <span className="type-figure-inline">0.02</span> goes on Theo.
+        </p>
       </Section>
 
-      <Section title="SPACING">
+      <Section title="Spacing">
         {spacing.map(([name, className]) => (
-          <div key={name} className="flex items-center gap-3">
-            <span className={`h-2 bar-nontext ${className}`} />
+          <div key={name} className="flex items-center gap-12">
+            <span className={`h-8 bg-progress-track ${className}`} />
             <Name token={name} value={token(name)} />
           </div>
         ))}
       </Section>
 
-      <Section title="SURFACE">
-        {rules.map(([name, className]) => (
-          <div key={name} className="flex flex-col gap-2">
-            <span className="type-meta text-ink-meta">{name}</span>
-            <div className={className} />
+      <Section title="Radius">
+        {radii.map(([name, className]) => (
+          <div key={name} className="flex items-center gap-12">
+            <span className={`h-button w-button border border-line bg-surface ${className}`} />
+            <Name token={name} value={token(name)} />
           </div>
         ))}
-        <div className="flex flex-col gap-2 bg-field-raised p-4">
-          <span className="type-meta text-ink-meta">LINE ON --FIELD-RAISED 1PX --LINE-STRONG</span>
-          <div className="border-t border-line-strong" />
-          <span className="type-meta text-ink-meta">--LINE ON --FIELD-RAISED, INVISIBLE BY DESIGN</span>
-          <div className="border-t border-line" />
+      </Section>
+
+      <Section title="Surface">
+        <div className="flex flex-col rounded-list bg-surface p-4">
+          {['Theo B.', 'Inés R.', 'Maya K.'].map((name, i) => (
+            <div key={name} className={`flex min-h-tap items-center justify-between px-12 ${i < 2 ? 'border-b border-line' : ''}`}>
+              <span className="type-row-name">{name}</span>
+              <span className="type-row-figure">18.00</span>
+            </div>
+          ))}
+        </div>
+        <div className="relative overflow-hidden rounded-card bg-scrim">
+          <div className="behind-sheet flex flex-col gap-8 bg-page p-16">
+            <span className="type-row-name">The screen behind a sheet</span>
+          </div>
+          <div className="flex flex-col items-center gap-10 rounded-t-sheet bg-surface px-20 pt-10 pb-28">
+            <span className="type-sheet-title">Who paid?</span>
+          </div>
+        </div>
+        <div className="h-4 w-button rounded-caret bg-progress-track">
+          <div className="h-4 w-20 rounded-caret fill-progress" />
         </div>
       </Section>
 
-      <Section title="SIZE">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex min-h-tap items-center border border-line-strong px-4 type-status">IR</span>
-          <span className="type-meta text-ink-meta">CHIP MIN-H --SPACING-TAP, PX --SPACING-4</span>
-        </div>
-        <div className="flex items-center gap-3 text-ink-meta">
-          <span className="size-status-square bg-current" />
-          <Name token="--spacing-status-square" value={token('--spacing-status-square')} />
-        </div>
-        <div className="flex flex-col gap-2">
-          <span className="h-audit-bar w-command bar-nontext" />
-          <Name token="--spacing-audit-bar" value={token('--spacing-audit-bar')} />
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="inline-flex h-header-chip items-center border border-line-strong px-2 type-status text-ink-meta">MO</span>
-          <Name token="--spacing-header-chip" value={token('--spacing-header-chip')} />
+      <Section title="States">
+        <div className="flex flex-col gap-16" data-states>
+          {states.map((s) => (
+            <div key={s.name} className="flex flex-col gap-8">
+              <span className="type-secondary text-ink-secondary">{s.name}: default, pressed, hover, inactive</span>
+              <div className="flex flex-wrap items-center gap-8 rounded-tile bg-surface p-8">
+                <button type="button" className={`focus-ring ${s.live}`}>
+                  {s.label}
+                </button>
+                {s.pressed && <span className={`inline-flex items-center ${s.pressed}`}>{s.label}</span>}
+                {s.hover && <span className={`inline-flex items-center ${s.hover}`}>{s.label}</span>}
+                <button type="button" aria-disabled="true" className={`focus-ring ${s.inactive}`}>
+                  {s.label}
+                </button>
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-col gap-8">
+            <label htmlFor="specimen-amount" className="type-section-label text-ink-secondary">
+              Amount
+            </label>
+            <input
+              id="specimen-amount"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className={`focus-ring h-button rounded-field border border-line bg-surface px-18 type-row-figure placeholder-quiet hover:border-key-pressed ${amount ? 'border-ink' : ''}`}
+            />
+            <span className="flex h-button items-center rounded-field bg-field-inactive px-18 type-body text-placeholder">Inactive field</span>
+          </div>
         </div>
       </Section>
 
-      <Section title="MOTION">
-        {motion.map(([name, className]) => (
+      <Section title="Motion">
+        {durations.map((name) => (
+          <Name key={name} token={name} value={token(name)} />
+        ))}
+        {eases.map(([name, className]) => (
           <span key={name} className={className}>
             <Name token={name} value={token(name)} />
           </span>
         ))}
-        <button
-          type="button"
-          aria-pressed={chip}
-          onClick={() => setChip(!chip)}
-          className={`focus-ring min-h-tap border border-line-strong px-4 type-status transition-colors duration-(--duration-flip) ease-standard ${chip ? 'bg-ink text-on-ink' : 'text-ink'}`}
-        >
-          MO
-        </button>
-      </Section>
-
-      <Section title="FOCUS">
-        {focusTokens.map((name) => (
-          <Name key={name} token={name} value={token(name)} />
-        ))}
-        <div className="flex flex-col gap-4" data-focus-specimen>
-          <button type="button" className={`focus-ring h-command border border-ink type-button ${PRESS}`}>
-            BACK TO GROUP
-          </button>
-          <CommandButton inactive>TYPE A NAME</CommandButton>
-          <button
-            type="button"
-            className="focus-ring focus-on-action h-command bg-action text-on-action type-button"
-          >
-            PAY THEO 18.00
-          </button>
-          <div className="flex gap-2">
-            {['MO', 'IR', 'TB'].map((initials) => (
-              <button
-                key={initials}
-                type="button"
-                className="focus-ring min-h-tap border border-line-strong px-4 type-status"
-              >
-                {initials}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className={`focus-ring-in flex h-command items-center justify-between border-t border-line type-row ${PRESS}`}
-          >
-            <span>THEO B.</span>
-            <span className="type-amount">18.00</span>
-          </button>
-          <div className="grid grid-cols-3 gap-px bg-field-raised">
-            {['1', '2', '3'].map((digit) => (
-              <button key={digit} type="button" className="focus-ring-in h-command bg-field type-amount">
-                {digit}
-              </button>
-            ))}
-          </div>
-          <SpecimenField />
-        </div>
       </Section>
     </main>
-  )
-}
-
-// A text field shows focus as its hairline at 2px --focus, never a ring (DESIGN §3).
-function SpecimenField() {
-  const [name, setName] = useState('')
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="specimen-name" className="type-label text-ink-meta">
-        YOUR NAME
-      </label>
-      <TextField id="specimen-name" placeholder="Your name" value={name} onChange={setName} />
-    </div>
   )
 }

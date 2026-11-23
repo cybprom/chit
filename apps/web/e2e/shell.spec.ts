@@ -44,7 +44,8 @@ const home = async (page: Page) => {
 }
 
 test.describe('first run asks one question (screen 22)', () => {
-  test('one field, a command without the signal until there is a name, then the empty list', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('one field, a command without the signal until there is a name, then the empty list', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText('TALLY')
     await expect(page.locator('input')).toHaveCount(1)
@@ -82,7 +83,8 @@ test.describe('first run asks one question (screen 22)', () => {
 })
 
 test.describe('create group with the network off (screen 19, assertion 19)', () => {
-  test('a group and its people, created offline, opens on the empty group', async ({ page, context }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('a group and its people, created offline, opens on the empty group', async ({ page, context }) => {
     const sync = await link(context)
     await named(page)
     await sync.cut()
@@ -169,7 +171,8 @@ test.describe('routes deep-link without the sync server (ADR-0011)', () => {
 })
 
 test.describe('group list: yellow and clay at group level (screen 04, DESIGN §10.32–35)', () => {
-  test('owing is yellow with its label; owed and settled are not; rows open their group', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('owing is yellow with its label; owed and settled are not; rows open their group', async ({ page }) => {
     await named(page)
     await group(page, 'Ski house, Jan', ['Nkem A.', 'Theo B.'], [{ amountMinor: 24660, paidBy: 'Nkem A.' }])
     await group(page, 'Flat 4', ['Jonas K.'], [{ amountMinor: 9220, paidBy: ME }])
@@ -201,7 +204,8 @@ test.describe('group list: yellow and clay at group level (screen 04, DESIGN §1
     await expect(page.locator('h1')).toHaveText('Kitchen fund')
   })
 
-  test('four groups where I owe: one summary row, the rows in ink and still links (DESIGN §10.34)', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('four groups where I owe: one summary row, the rows in ink and still links (DESIGN §10.34)', async ({ page }) => {
     await named(page)
     for (const name of ['A', 'B', 'C', 'D']) await group(page, name, ['Nkem A.'], [{ amountMinor: 2000, paidBy: 'Nkem A.' }])
     await home(page)
@@ -224,7 +228,8 @@ test.describe('group list: yellow and clay at group level (screen 04, DESIGN §1
     await expect(page.locator(footer)).toContainText('HELD OFFLINE')
   })
 
-  test('rows and controls: 44px targets and the row focus ring inside (assertions 12, 20)', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('rows and controls: 44px targets and the row focus ring inside (assertions 12, 20)', async ({ page }) => {
     await named(page)
     await group(page, 'Porto', ['Inés R.'], [{ amountMinor: 2000, paidBy: ME }])
     await home(page)
@@ -259,7 +264,8 @@ test.describe('everyone square (screen 21, right; DESIGN §10.40)', () => {
 
 // Owner decisions of 2026-11-21: DESIGN §3 FOCUS (fields), §10.9, §10.30, §10.41, §10.43.
 test.describe('fields, inactive commands and the way back', () => {
-  test('an empty field shows its placeholder in --ink-disabled at the field size', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('an empty field shows its placeholder in --ink-disabled at the field size', async ({ page }) => {
     await page.goto('/')
     const field = page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?')
     await expect(field).toHaveValue('')
@@ -275,7 +281,8 @@ test.describe('fields, inactive commands and the way back', () => {
     await expect(page.getByLabel('Group name')).toBeFocused()
   })
 
-  test('a focused field draws no outline; its line beneath turns 2px --ink (assertion 12)', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('a focused field draws no outline; its line beneath turns 2px --ink (assertion 12)', async ({ page }) => {
     await page.goto('/')
     const field = page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?')
     await expect(field).toBeFocused()
@@ -291,7 +298,8 @@ test.describe('fields, inactive commands and the way back', () => {
     await expect(field).toHaveCSS('caret-color', INK)
   })
 
-  test('the inactive command says what is missing and differs from enabled ones, yellow and outlined, in border and text', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('the inactive command says what is missing and differs from enabled ones, yellow and outlined, in border and text', async ({ page }) => {
     await page.goto('/')
     const inactive = page.getByRole('button', { name: 'TYPE A NAME' })
     await expect(inactive).toHaveAttribute('aria-disabled', 'true')

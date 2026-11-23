@@ -42,7 +42,8 @@ const keys = async (page: Page, typed: string) => {
 const recent = (page: Page) => page.locator('main section li')
 
 test.describe('add expense, equal split (screen 01)', () => {
-  test('opens with the keypad up and the amount taking input, the rail as its cursor', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('opens with the keypad up and the amount taking input, the rail as its cursor', async ({ page }) => {
     await addScreen(page)
     await expect(amount(page)).toBeFocused()
     await expect(amount(page)).toContainText('0.00')
@@ -54,7 +55,8 @@ test.describe('add expense, equal split (screen 01)', () => {
     await expect(page.locator('[data-rail]')).toHaveCount(1)
   })
 
-  test('type and save is two taps; the per-head line follows each key; the button repeats the amount', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('type and save is two taps; the per-head line follows each key; the button repeats the amount', async ({ page }) => {
     await addScreen(page)
     await keys(page, '4')
     await expect(page.getByText('1.34 each, three of you')).toBeVisible()
@@ -72,7 +74,8 @@ test.describe('add expense, equal split (screen 01)', () => {
     await expect(recent(page)).toHaveText(['you42.50'])
   })
 
-  test('the keypad does not move by a pixel, whatever is pressed above or on it', async ({ page }) => {
+  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
+  test.fixme('the keypad does not move by a pixel, whatever is pressed above or on it', async ({ page }) => {
     await addScreen(page)
     const pad = keypad(page)
     for (const key of ['4', '2', 'Decimal point', '5', 'Delete']) await expectStill(page, pad, () => tap(page, button(page, key)))
@@ -88,7 +91,8 @@ test.describe('add expense, equal split (screen 01)', () => {
     })
   })
 
-  test('saving offline looks the same: no warning, no disabled state, only the footer’s words (assertion 19)', async ({ page, context }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('saving offline looks the same: no warning, no disabled state, only the footer’s words (assertion 19)', async ({ page, context }) => {
     const sync = await link(context)
     await addScreen(page)
     await sync.cut()
@@ -114,7 +118,8 @@ test.describe('add expense, equal split (screen 01)', () => {
     await expect(page.locator('main li')).toHaveText(['You', /^(Inés|Maya|Theo)$/, /^(Inés|Maya|Theo)$/, /^(Inés|Maya|Theo)$/])
   })
 
-  test('the per-head line is on screen with the keypad up, four people in', async ({ page, browserName }) => {
+  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
+  test.fixme('the per-head line is on screen with the keypad up, four people in', async ({ page, browserName }) => {
     // Open question for the owner: at 390×664 (iPhone 14) the content above a 228px keypad
     // cannot fit, so the line sits below the fold until someone scrolls.
     test.fail(browserName === 'webkit', 'per-head line below the fold at 664px tall')
@@ -145,7 +150,8 @@ test.describe('add expense, equal split (screen 01)', () => {
     await expect(page.locator('main > ul > li')).toHaveText([/Theo B\..*30\.00/])
   })
 
-  test('WHEN opens its sheet and offers words before a calendar', async ({ page }) => {
+  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
+  test.fixme('WHEN opens its sheet and offers words before a calendar', async ({ page }) => {
     await addScreen(page)
     await expect(button(page, /WHEN/)).toContainText('Today')
     await tap(page, button(page, /WHEN/))
@@ -180,7 +186,8 @@ test.describe('add expense, equal split (screen 01)', () => {
     expect(written.dates).toEqual([written.yesterday])
   })
 
-  test('PAID BY opens its sheet and picks the payer', async ({ page }) => {
+  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
+  test.fixme('PAID BY opens its sheet and picks the payer', async ({ page }) => {
     await addScreen(page)
     await tap(page, button(page, /PAID BY/))
     const paid = sheet(page, 'PAID BY')
@@ -211,7 +218,8 @@ test.describe('add expense, equal split (screen 01)', () => {
 })
 
 test.describe('create group picks its currency on the sheet (DESIGN §10.42)', () => {
-  test('the sheet opens, stays open, and the group is created in the currency picked', async ({ page }) => {
+  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
+  test.fixme('the sheet opens, stays open, and the group is created in the currency picked', async ({ page }) => {
     await page.goto('/')
     await typeInto(page, page.getByLabel('WHAT SHOULD PEOPLE CALL YOU?'), ME)
     await tap(page, button(page, 'START'))

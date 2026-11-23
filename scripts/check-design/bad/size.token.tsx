@@ -1,1 +1,1 @@
-export const a = `md:text-sentence ${'text-ink'}`
+export const a = `md:text-body ${'text-ink'}`

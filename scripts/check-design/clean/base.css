@@ -1,2 +1,2 @@
 button { appearance: none; border-radius: 0; box-shadow: none; }
-:focus-visible { outline: var(--focus-width) solid var(--focus); }
+:focus-visible { outline: 2px solid var(--ink); }

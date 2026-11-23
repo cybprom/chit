@@ -4,8 +4,8 @@ import type { ActionSignal, Signal } from '../obligation.ts'
 
 const TEXT = { action: 'text-action', attend: 'text-attend-text' } as const
 const RAIL = { action: 'border-l-action', attend: 'rail-attend' } as const
-// Pressed, the yellow command turns --ink (DESIGN §10.9). Never animated: --action is instant.
-const FILL = { action: 'bg-action text-on-action focus-on-action active:bg-ink active:text-on-ink' } as const
+// The money move: terracotta with its own pressed and hover fills (DESIGN §3 States).
+const FILL = { action: 'move' } as const
 
 export const signalText = (signal: Signal | undefined, otherwise: string): string => (signal ? TEXT[signal.colour] : otherwise)
 export const signalRail = (signal: Signal): string => RAIL[signal.colour]

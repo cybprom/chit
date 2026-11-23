@@ -1,1 +1,1 @@
-export const A = () => <div className="border-l-action/40" />
+export const A = () => <div className="border-l-line/40" />

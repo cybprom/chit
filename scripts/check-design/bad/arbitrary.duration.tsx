@@ -1,1 +1,1 @@
-export const A = () => <div className="duration-(--duration-slow)" />
+export const A = () => <div className="duration-(--duration-flip)" />

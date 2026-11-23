@@ -1,2 +1,6 @@
-@theme { --color-ink: #E8E3D6; --shadow-*: initial; --text-*: initial; }
-@utility type-row { font-family: var(--font-sans); font-size: var(--text-row); }
+@theme { --color-surface: #FFFFFF; --shadow-*: initial; --text-*: initial; --ease-close: ease-in; }
+:root { --terracotta: #A94B25; --on-terracotta: var(--color-surface); }
+@utility move { background-color: var(--terracotta); color: var(--on-terracotta); }
+@utility card-attend { background-color: var(--ink); color: var(--cream); }
+@utility initials-* { background-color: --value(--person-*); }
+@utility behind-sheet { opacity: 0.45; }

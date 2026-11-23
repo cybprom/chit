@@ -8,7 +8,7 @@ const KEYS: readonly Key[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', 
 
 export function Keypad({ onKey, decimal }: { onKey: (key: Key) => void; decimal: boolean }) {
   return (
-    <div data-keypad className="grid grid-cols-3 gap-px bg-field-raised pt-px transition-transform duration-(--duration-sheet) ease-standard starting:translate-y-full">
+    <div data-keypad className="grid grid-cols-3 gap-px bg-field-raised pt-px transition-transform duration-(--duration-sheet-open) ease-sheet starting:translate-y-full">
       {KEYS.map((key) => {
         // A currency with no minor unit has no decimal key; the slot stays, empty.
         if (key === '.' && !decimal) return <span key={key} className="bg-field" />

@@ -1,108 +1,155 @@
 import { expect, type Page, test } from '@playwright/test'
 import { tabToNext } from './touch.ts'
 
-const TYPES = ['hero', 'entry', 'count', 'amount', 'amount-sm', 'title', 'figure', 'row', 'row-caps', 'body', 'list', 'button', 'button-sm', 'sentence', 'sentence-sm', 'meta', 'label', 'status']
-const FOCUS = 'rgb(232, 227, 214)'
-const FOCUS_ON_ACTION = 'rgb(15, 42, 40)'
-const ACTION = 'rgb(242, 194, 48)'
+const PAGE = 'rgb(232, 236, 227)'
+const INK = 'rgb(29, 41, 32)'
+const TERRACOTTA = 'rgb(169, 75, 37)'
+const FACES = ['Bricolage Grotesque', 'Roboto Flex']
+
+// DESIGN §8: every figure role, at the weights used, with tabular-nums on and off.
+const FIGURES = ['entry', 'display', 'move', 'share', 'keypad', 'row-figure-move', 'row-figure', 'figure-button']
+const WORDS = ['title', 'group-name', 'sheet-title', 'card-title-lg', 'card-title', 'row-name', 'row-name-move', 'button', 'body', 'section-label', 'secondary', 'caption']
+const WEIGHTS = ['400', '500', '600']
+
+type Case = { role: string; weight: string; numeric: string }
+type Measured = Case & { size: string; digits: number[]; ones: number; eights: number; family: string }
 
 async function settleFonts(page: Page) {
   return page.evaluate(async () => {
     await Promise.allSettled([...document.fonts].map((face) => face.load()))
-    return [...document.fonts].map((face) => `${face.family} ${face.status}`)
+    return [...document.fonts].map((face) => `${face.family.replaceAll('"', '')} ${face.status}`)
   })
 }
 
-type Font = { familyName: string; isCustomFont: boolean }
-
-// Width of each digit run per type token, and the fonts the platform actually drew
-// each token's digits with (DevTools protocol), which a family name alone cannot tell.
-async function measureDigits(page: Page) {
-  const widths = await page.evaluate((types) => {
-    const out: Record<string, number[]> = {}
-    for (const t of types) {
-      out[t] = [...'0123456789'].map((d) => {
-        const span = document.createElement('span')
-        span.className = `type-${t}`
-        span.style.whiteSpace = 'pre'
-        span.textContent = d.repeat(8)
-        document.body.append(span)
-        const width = span.getBoundingClientRect().width
-        span.remove()
-        return width
-      })
-      const probe = document.createElement('span')
-      probe.className = `type-${t}`
-      probe.dataset.digitProbe = t
-      probe.textContent = '0123456789'
-      document.body.append(probe)
+// Widths of each digit run, and of 1111.11 against 8888.88, for every case.
+async function measure(page: Page, cases: Case[]): Promise<Measured[]> {
+  return page.evaluate((cases) => {
+    const width = (c: { role: string; weight: string; numeric: string }, text: string) => {
+      const span = document.createElement('span')
+      span.className = `type-${c.role}`
+      span.style.whiteSpace = 'pre'
+      span.style.fontWeight = c.weight
+      span.style.fontVariantNumeric = c.numeric
+      span.textContent = text
+      document.body.append(span)
+      const s = getComputedStyle(span)
+      const out = { w: span.getBoundingClientRect().width, size: s.fontSize, family: s.fontFamily.split(',')[0] ?? '' }
+      span.remove()
+      return out
     }
-    return out
-  }, TYPES)
-
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('DOM.enable')
-  await cdp.send('CSS.enable')
-  const { root } = await cdp.send('DOM.getDocument')
-  const fonts: Record<string, Font[]> = {}
-  for (const t of TYPES) {
-    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-digit-probe="${t}"]` })
-    fonts[t] = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts
-  }
-  return { widths, fonts }
+    return cases.map((c) => {
+      const ones = width(c, '1111.11')
+      return {
+        ...c,
+        size: ones.size,
+        family: ones.family,
+        digits: [...'0123456789'].map((d) => width(c, d.repeat(8)).w),
+        ones: ones.w,
+        eights: width(c, '8888.88').w,
+      }
+    })
+  }, cases)
 }
 
-function expectUniform({ widths, fonts }: Awaited<ReturnType<typeof measureDigits>>) {
-  const failures = Object.entries(widths)
-    .filter(([, list]) => Math.max(...list) - Math.min(...list) >= 0.01)
-    .map(([t, list]) => `type-${t} drawn in ${(fonts[t] ?? []).map((f) => f.familyName).join(' + ')}: ${list.join(', ')}`)
-  expect(failures).toEqual([])
+const uneven = (m: Measured) => Math.max(...m.digits) - Math.min(...m.digits) >= 0.01 || Math.abs(m.ones - m.eights) >= 0.01
+const describe = (m: Measured) =>
+  `type-${m.role} ${m.size}/${m.weight} ${m.numeric} in ${m.family}: digits ${m.digits.map((w) => w.toFixed(2)).join(' ')}; 1111.11 ${m.ones.toFixed(2)}, 8888.88 ${m.eights.toFixed(2)}`
+
+const figureCases = (numerics: string[]) => FIGURES.flatMap((role) => WEIGHTS.flatMap((weight) => numerics.map((numeric) => ({ role, weight, numeric }))))
+const wordCases = (numeric: string) => WORDS.map((role) => ({ role, weight: '', numeric }))
+
+function report(label: string, measured: Measured[]) {
+  if (process.env.DIGITS_REPORT) console.log(`${label}\n${measured.map(describe).join('\n')}`)
 }
 
-test('outside any route nothing renders but --field', async ({ page }) => {
+// The webfont, not a fallback, drew the glyphs: its width differs from the fallback stack's.
+async function drawnInWebfonts(page: Page) {
+  return page.evaluate((faces) => {
+    const fallback = '"Helvetica Neue", Helvetica, Arial, sans-serif'
+    const width = (family: string) => {
+      const span = document.createElement('span')
+      span.style.font = `500 48px ${family}`
+      span.style.whiteSpace = 'pre'
+      span.textContent = '1111.11 Ski house'
+      document.body.append(span)
+      const w = span.getBoundingClientRect().width
+      span.remove()
+      return w
+    }
+    return faces.map((face) => `${face} ${width(`"${face}", ${fallback}`) !== width(fallback) ? 'drawn' : 'not drawn'}`)
+  }, FACES)
+}
+
+test('outside any route nothing renders but --page', async ({ page }) => {
   await page.goto('/nowhere')
   await expect(page.locator('#root')).toBeEmpty()
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(15, 42, 40)')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(PAGE)
 })
 
-test('the specimen prints a value for every token', async ({ page }) => {
+test('the specimen prints a value for every token and every type role', async ({ page }) => {
   await page.goto('/specimen')
   const tokens = page.locator('[data-token]')
   await expect(tokens.first()).toBeVisible()
-  // 13 fills, 6 inks, 2 on-colours, 19 type, 13 spacing, 3 size, 5 motion, 5 focus.
-  await expect(tokens).toHaveCount(66)
+  // 11 surfaces, 3 text, 6 terracotta, 2 cream, 9 people + initials ink,
+  // 21 spacing, 14 radii, 8 durations, 3 eases.
+  await expect(tokens).toHaveCount(78)
   for (const text of await tokens.allTextContents()) {
     expect(text.trim().split(' ').length, text).toBeGreaterThan(1)
   }
+  // 11 figure roles, 12 word roles, and the inline figure.
+  await expect(page.locator('[data-type]')).toHaveCount(24)
+  await expect(page.locator('[data-states] > div')).toHaveCount(7)
 })
 
-test('digits are uniform in the real faces (assertion 09)', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'reads the fonts used per glyph over CDP, which only Chromium has')
-  await page.goto('/specimen')
-  expect(await settleFonts(page)).toEqual(['Archivo loaded', 'Spline Sans Mono loaded'])
-  await expect(page.locator('html')).not.toHaveAttribute('data-fonts')
-  const measured = await measureDigits(page)
-  const local = Object.values(measured.fonts).flat().filter((f) => !f.isCustomFont)
-  expect(local, 'digits drawn in an installed font, not the shipped woff2').toEqual([])
-  expectUniform(measured)
-})
+test.describe('digit widths (DESIGN §8, assertion 09)', () => {
+  test('with the webfonts loaded, every figure role at 400–600, tabular-nums on and off', async ({ page, browserName }) => {
+    await page.goto('/specimen')
+    await expect(page.locator('[data-states]')).toBeVisible()
+    expect(await settleFonts(page)).toEqual(FACES.map((f) => `${f} loaded`))
+    await expect(page.locator('html')).not.toHaveAttribute('data-fonts')
+    expect(await drawnInWebfonts(page)).toEqual(FACES.map((f) => `${f} drawn`))
+    if (browserName === 'chromium') {
+      // Over CDP, Chromium names the font each glyph came from.
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('DOM.enable')
+      await cdp.send('CSS.enable')
+      const { root } = await cdp.send('DOM.getDocument')
+      for (const selector of ['.type-display', '.type-body']) {
+        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+        const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
+        expect(fonts.filter((f) => !f.isCustomFont), `${selector} drawn in an installed font`).toEqual([])
+      }
+    }
+    const measured = await measure(page, figureCases(['tabular-nums', 'normal']))
+    report(`${browserName}, webfonts, Roboto Flex`, measured)
+    expect(measured.filter(uneven).map(describe)).toEqual([])
+  })
 
-test('digits stay uniform with webfonts blocked (DESIGN failure mode 2)', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'reads the fonts used per glyph over CDP, which only Chromium has')
-  await page.route('**/*.woff2', (route) => route.abort())
-  await page.goto('/specimen')
-  expect(await settleFonts(page)).toEqual(['Archivo error', 'Spline Sans Mono error'])
-  // Arial and Liberation Sans kern 1 against 1; the fallback turns kerning off (DESIGN §8).
-  await expect(page.locator('html')).toHaveAttribute('data-fonts', 'fallback')
-  expect(await page.evaluate(() => getComputedStyle(document.body).fontKerning)).toBe('none')
-  const measured = await measureDigits(page)
-  // A machine with Archivo or Spline Sans Mono installed draws them anyway; the fallback
-  // cannot be observed there, so say so rather than pass.
-  const installed = [...new Set(Object.values(measured.fonts).flat().map((f) => f.familyName))].filter((name) =>
-    /^(Archivo|Spline Sans Mono)/.test(name),
-  )
-  test.skip(installed.length > 0, `installed locally, fallback not observable: ${installed.join(', ')}`)
-  expectUniform(measured)
+  test('with the webfonts loaded, Bricolage digits are uniform only because of tabular-nums', async ({ page, browserName }) => {
+    await page.goto('/specimen')
+    expect(await settleFonts(page)).toEqual(FACES.map((f) => `${f} loaded`))
+    const on = await measure(page, wordCases('tabular-nums'))
+    const off = await measure(page, wordCases('normal'))
+    report(`${browserName}, webfonts, Bricolage`, [...on, ...off])
+    expect(on.filter(uneven).map(describe)).toEqual([])
+    // Its default figures are proportional: the setting on :root is load-bearing.
+    expect(off.filter(uneven).length).toBe(off.length)
+  })
+
+  test('with the webfonts blocked, every role still sets uniform digits in the fallback', async ({ page, browserName }) => {
+    await page.route('**/*.woff2', (route) => route.abort())
+    await page.goto('/specimen')
+    expect(await settleFonts(page)).toEqual(FACES.map((f) => `${f} error`))
+    // Arial and Liberation Sans kern 1 against 1; the fallback turns kerning off (DESIGN §8).
+    await expect(page.locator('html')).toHaveAttribute('data-fonts', 'fallback')
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontKerning)).toBe('none')
+    // A machine with either face installed draws it anyway; the fallback is not observable there.
+    const installed = (await drawnInWebfonts(page)).filter((f) => !f.endsWith(' not drawn'))
+    test.skip(installed.length > 0, `installed locally, fallback not observable: ${installed.join(', ')}`)
+    const measured = await measure(page, [...figureCases(['tabular-nums', 'normal']), ...wordCases('tabular-nums')])
+    report(`${browserName}, fallback`, measured)
+    expect(measured.filter(uneven).map(describe)).toEqual([])
+  })
 })
 
 test('every element holding a digit is tabular-nums (assertion 09)', async ({ page }) => {
@@ -117,30 +164,27 @@ test('every element holding a digit is tabular-nums (assertion 09)', async ({ pa
   expect(offenders).toEqual([])
 })
 
-test('keyboard focus is a 2px --focus outline on every control (assertion 12)', async ({ page }) => {
+test('keyboard focus is a 2px --ink outline 2px outside every control (assertion 12)', async ({ page }) => {
   await page.goto('/specimen')
-  await expect(page.locator('[data-focus-specimen]')).toBeVisible()
+  await expect(page.locator('[data-states]')).toBeVisible()
   const controls = page.locator('button, input')
   const count = await controls.count()
-  expect(count).toBe(12)
+  expect(count).toBe(15)
   const seen: string[] = []
+  const invisible: string[] = []
   for (let i = 0; i < count; i++) {
     await tabToNext(page)
     const ring = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement
       const s = getComputedStyle(el)
-      // The surface the ring is drawn on: the control itself when inset, else what is behind it.
-      let surface: Element | null = Number.parseFloat(s.outlineOffset) < 0 ? el : el.parentElement
+      let surface: Element | null = el.parentElement
       let behind = 'rgba(0, 0, 0, 0)'
       while (surface && behind === 'rgba(0, 0, 0, 0)') {
         behind = getComputedStyle(surface).backgroundColor
         surface = surface.parentElement
       }
-      if (behind === 'rgba(0, 0, 0, 0)') behind = getComputedStyle(document.documentElement).backgroundColor
       return {
         text: el.textContent?.trim() || el.tagName,
-        inset: el.className.includes('focus-ring-in') || el.className.includes('focus-on-action'),
-        onAction: el.className.includes('focus-on-action'),
         style: s.outlineStyle,
         width: s.outlineWidth,
         color: s.outlineColor,
@@ -149,26 +193,35 @@ test('keyboard focus is a 2px --focus outline on every control (assertion 12)', 
       }
     })
     seen.push(ring.text)
-    // A text field shows focus as its line, not a ring (DESIGN §3); checked below.
-    if (ring.text === 'INPUT') {
-      expect(ring.style).toBe('none')
-      continue
-    }
     expect(ring.style, ring.text).toBe('solid')
     expect(ring.width, ring.text).toBe('2px')
-    expect(ring.color, ring.text).not.toBe(ACTION)
-    expect(ring.color, ring.text).toBe(ring.onAction ? FOCUS_ON_ACTION : FOCUS)
-    expect(ring.offset, ring.text).toBe(ring.inset ? '-2px' : '2px')
-    expect(ring.color, `${ring.text}: ring drawn on its own colour`).not.toBe(ring.behind)
+    expect(ring.color, ring.text).not.toBe(TERRACOTTA)
+    expect(ring.color, ring.text).toBe(INK)
+    expect(ring.offset, ring.text).toBe('2px')
+    if (ring.color === ring.behind) invisible.push(ring.text)
   }
-  expect(seen).toEqual(['MO', 'BACK TO GROUP', 'TYPE A NAME', 'PAY THEO 18.00', 'MO', 'IR', 'TB', 'THEO B.18.00', '1', '2', '3', 'INPUT'])
-  const line = await page.locator('#specimen-name + span').evaluate((el) => [getComputedStyle(el).borderBottomWidth, getComputedStyle(el).borderBottomColor])
-  expect(line).toEqual(['2px', FOCUS])
+  expect(seen).toEqual([
+    'Pay Nkem 22.20', 'Decide',
+    'Pay Theo', 'Pay Theo', 'Add', 'Add', 'Not yet', 'Not yet', 'Theo B.', 'Theo B.', 'Copy', 'Copy', '7', '7',
+    'INPUT',
+  ])
+  // DESIGN §10.28: an --ink ring on the dark card is invisible. Open; this flips when it is closed.
+  expect(invisible).toEqual(['Decide'])
 })
 
 test('pointer focus on a button draws no ring', async ({ page }) => {
   await page.goto('/specimen')
-  const button = page.getByRole('button', { name: 'BACK TO GROUP' })
+  const button = page.getByRole('button', { name: 'Not yet' }).first()
   await button.click()
   expect(await button.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
+})
+
+test('typing turns the field border 1.5px --ink (DESIGN §3 States)', async ({ page }) => {
+  await page.goto('/specimen')
+  const field = page.getByLabel('Amount')
+  await field.fill('42.50')
+  await expect(field).toHaveCSS('border-top-color', INK)
+  const width = await field.evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth))
+  expect(width).toBeGreaterThanOrEqual(1)
+  expect(width).toBeLessThanOrEqual(1.5)
 })

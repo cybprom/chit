@@ -1,1 +1,1 @@
-export const A = () => <div className="p-4 rounded-lg" />
+export const A = () => <div className="p-16 rounded-lg" />

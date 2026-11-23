@@ -19,21 +19,32 @@ describe('check-design', () => {
     expect(rules).toEqual(expected(name))
   })
 
-  it('covers every rule ADR-0012 bans', () => {
+  it('covers every rule ADR-0012 and ADR-0020 ban', () => {
     const covered = new Set(names.flatMap(expected))
     expect([...covered].sort()).toEqual([
-      'arbitrary', 'dark', 'family', 'hex', 'motion', 'opacity', 'ring', 'rounded', 'shadow', 'size', 'type', 'variant',
+      'arbitrary', 'dark', 'family', 'hex', 'motion', 'opacity', 'restricted', 'ring', 'rounded', 'shadow', 'size',
+      'surface-text', 'type', 'variant',
     ])
   })
 
-  it('passes the near-misses, and hex only in styles/theme.css', () => {
+  it('passes the near-misses; hex, opacity and restricted colours only in styles/theme.css', () => {
     expect(checkTree(fixtures('clean'))).toEqual([])
-    expect(checkSource('styles/other.css', ':root { --x: #E8E3D6; }').map((v) => v.rule)).toEqual(['hex'])
+    const elsewhere = ':root { --x: #E8ECE3; } .a { opacity: 0.45; background-color: var(--ink); color: var(--cream); }'
+    expect(checkSource('styles/other.css', elsewhere).map((v) => v.rule).sort()).toEqual(['hex', 'opacity', 'restricted', 'restricted'])
   })
+
+  it.each(['pill', 'sheet', 'move-card', 'list', 'card', 'row', 'field', 'tile', 'key', 'input-sm', 'toggle', 'check', 'grabber', 'caret'])(
+    'allows rounded-%s on every side and corner',
+    (token) => {
+      for (const side of ['', 't-', 'b-', 'l-', 'r-', 's-', 'e-', 'tl-', 'tr-', 'br-', 'bl-']) {
+        expect(checkSource('a.tsx', `const a = 'rounded-${side}${token}'`), side + token).toEqual([])
+      }
+    },
+  )
 
   it('reports the line', () => {
     expect(checkSource('a.tsx', "const a = 1\nconst b = 'rounded-lg'\n")).toEqual([
-      { file: 'a.tsx', line: 2, rule: 'rounded', text: 'rounded' },
+      { file: 'a.tsx', line: 2, rule: 'rounded', text: 'rounded-lg' },
     ])
   })
 

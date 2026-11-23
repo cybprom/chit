@@ -1,4 +1,4 @@
-/* Token values are DESIGN.md §1 verbatim. Only exposure differs: ADR-0012.
+/* Token values are DESIGN.md §1–§3 verbatim; only exposure differs (ADR-0012, ADR-0020).
    The one file in apps/web/src allowed to hold hex literals. */
 
 @theme {
@@ -10,305 +10,364 @@
   --text-shadow-*: initial;
   --font-*: initial;
   --text-*: initial;
-  --breakpoint-*: initial;
   --spacing-*: initial;
+  --breakpoint-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
 
-  --color-field:        #0F2A28;
-  --color-field-raised: #17403C;
-  --color-line:         #17403C;
-  --color-line-strong:  #2A5652;
-  --color-ink:          #E8E3D6;
-  --color-ink-quiet:    #CFC9BB;
-  --color-ink-meta:     #9AAEA5;
-  --color-ink-disabled: #8CA39C;
-  --color-action:       #F2C230;
-  --color-attend-text:  #DF8A5C;
-  --color-focus:        #E8E3D6;
+  /* text-{surface} is banned by scripts/check-design.ts. */
+  --color-page:           #E8ECE3;
+  --color-surface:        #FFFFFF;
+  --color-field:          #F2F4EF;
+  --color-selected:       #DFE6D9;
+  --color-inactive:       #D9DFD3;
+  --color-field-inactive: #EEF1EA;
+  --color-key-pressed:    #D6DDD1;
+  --color-chip-hover:     #E9EDE5;
+  --color-line:           #E3E7DF;
+  --color-progress-track: #CBD3C6;
+  --color-scrim:          #B6BDAF;
 
-  --font-sans: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  /* DESIGN §8: the longer stack, with Consolas. */
-  --font-mono: "Spline Sans Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Not a Tailwind namespace: reached only through initials-*. */
+  --person-1: #E4E0D8;
+  --person-2: #F3DE9A;
+  --person-3: #F6C3A6;
+  --person-4: #F1C6CF;
+  --person-5: #CFE0BE;
+  --person-6: #C7DCEB;
+  --person-7: #D9E6A6;
+  --person-8: #BFE3D6;
+  --person-9: #E6D7C3;
 
-  /* Archivo */
-  --text-hero:        76px;
-  --text-hero--line-height: 0.9;
-  --text-hero--letter-spacing: -0.045em;
-  --text-hero--font-weight: 700;
-  --text-entry:       64px;
-  --text-entry--line-height: 1;
-  --text-entry--letter-spacing: -0.045em;
-  --text-entry--font-weight: 700;
-  --text-field:       44px;
-  --text-field--line-height: 1.1;
-  --text-field--letter-spacing: -0.03em;
-  --text-field--font-weight: 700;
-  --text-count:       62px;
-  --text-count--line-height: 0.9;
-  --text-count--letter-spacing: -0.045em;
-  --text-count--font-weight: 700;
-  --text-amount:      34px;
-  --text-amount--line-height: 1;
-  --text-amount--letter-spacing: -0.03em;
-  --text-amount--font-weight: 700;
-  --text-amount-sm:   24px;
-  --text-amount-sm--line-height: 1.1;
-  --text-amount-sm--letter-spacing: -0.02em;
-  --text-amount-sm--font-weight: 600;
-  --text-title:       22px;
-  --text-title--line-height: 1.15;
-  --text-title--letter-spacing: -0.01em;
-  --text-title--font-weight: 700;
-  --text-figure:      20px;
-  --text-figure--line-height: 1.1;
-  --text-figure--letter-spacing: -0.02em;
-  --text-figure--font-weight: 600;
-  --text-row:         19px;     /* person rows; 20px when set in caps */
-  --text-row--line-height: 1.2;
-  --text-row--letter-spacing: 0.01em;
-  --text-row--font-weight: 600;
-  --text-body:        17px;
-  --text-body--line-height: 1.4;
-  --text-list:        16px;
-  --text-list--line-height: 1.4;
-  --text-list--font-weight: 500;
-  --text-button:      17px;
-  --text-button--letter-spacing: 0.03em;
-  --text-button--font-weight: 700;
-  --text-button-sm:   15px;
-  --text-button-sm--letter-spacing: 0.03em;
-  --text-button-sm--font-weight: 700;
+  --font-words:   "Bricolage Grotesque", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-figures: "Roboto Flex", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* Preflight's html font; unset, it falls back to -apple-system (DESIGN §8). */
+  --default-font-family: var(--font-words);
 
-  /* Spline Sans Mono */
-  --text-sentence:    15px;
-  --text-sentence--line-height: 1.65;
-  --text-sentence-sm: 14px;
-  --text-sentence-sm--line-height: 1.6;
-  --text-meta:        13px;
-  --text-meta--line-height: 1.6;
-  --text-meta--letter-spacing: 0.06em;
-  --text-label:       12px;
-  --text-label--line-height: 1.5;
-  --text-label--letter-spacing: 0.2em;
-  --text-status:      12px;
-  --text-status--line-height: 1.5;
-  --text-status--letter-spacing: 0.1em;
+  /* Figures, Roboto Flex */
+  --text-entry: 68px;          --text-entry--line-height: normal;
+  --text-entry--letter-spacing: -2.04px;  --text-entry--font-weight: 500;
+  --text-display: 60px;        --text-display--line-height: normal;
+  --text-display--letter-spacing: -1.8px; --text-display--font-weight: 500;
+  --text-move: 48px;           --text-move--line-height: normal;
+  --text-move--letter-spacing: -1.44px;   --text-move--font-weight: 500;
+  --text-share: 32px;          --text-share--line-height: normal;
+  --text-share--letter-spacing: -1px;     --text-share--font-weight: 500;
+  --text-keypad: 24px;         --text-keypad--line-height: normal;
+  --text-keypad--font-weight: 400;
+  --text-row-figure-move: 22px; --text-row-figure-move--line-height: normal;
+  --text-row-figure-move--font-weight: 600;
+  --text-row-figure: 17px;     --text-row-figure--line-height: normal;
+  --text-row-figure--font-weight: 400;
+  --text-figure-button: 16px;  --text-figure-button--line-height: normal;
+  --text-figure-button--font-weight: 500;
+  --text-symbol-entry: 31px;   --text-symbol-entry--font-weight: 500;
+  --text-symbol-display: 27px; --text-symbol-display--font-weight: 500;
+  --text-symbol-move: 22px;    --text-symbol-move--font-weight: 500;
 
-  --spacing-0:   0px;
-  --spacing-1:   4px;
-  --spacing-2:   8px;
-  --spacing-3:  12px;
-  --spacing-4:  16px;
-  --spacing-5:  20px;
-  --spacing-6:  22px;   /* screen gutter */
-  --spacing-7:  26px;
-  --spacing-8:  32px;
-  --spacing-9:  40px;
-  --spacing-tap:     44px;
-  --spacing-command: 56px;
-  --spacing-row:     14px;   /* row padding, vertical */
+  /* Words, Bricolage Grotesque */
+  --text-title: 28px;          --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.5px;   --text-title--font-weight: 600;
+  --text-group-name: 24px;     --text-group-name--line-height: normal;
+  --text-group-name--letter-spacing: -0.3px; --text-group-name--font-weight: 600;
+  --text-sheet-title: 20px;    --text-sheet-title--line-height: normal;
+  --text-sheet-title--font-weight: 600;
+  --text-card-title-lg: 18px;  --text-card-title-lg--line-height: 1.25;
+  --text-card-title-lg--font-weight: 600;
+  --text-card-title: 16px;     --text-card-title--line-height: 1.25;
+  --text-card-title--font-weight: 600;
+  --text-row-name: 16px;       --text-row-name--line-height: normal;
+  --text-row-name--font-weight: 500;
+  --text-row-name-move: 16px;  --text-row-name-move--line-height: normal;
+  --text-row-name-move--font-weight: 600;
+  --text-button: 16px;         --text-button--line-height: normal;
+  --text-button--font-weight: 600;
+  --text-body: 15px;           --text-body--line-height: 1.45;
+  --text-body--font-weight: 400;
+  --text-section-label: 14px;  --text-section-label--line-height: normal;
+  --text-section-label--font-weight: 600;
+  --text-secondary: 13px;      --text-secondary--line-height: 1.45;
+  --text-secondary--font-weight: 400;
+  --text-caption: 12px;        --text-caption--line-height: normal;
+  --text-caption--font-weight: 400;
 
-  /* named sizes; in the spacing namespace because Tailwind sizes w-/h- from it */
-  --spacing-status-square: 8px;
-  --spacing-audit-bar:     4px;   /* height; --nontext fill */
-  --spacing-header-chip:  26px;   /* height; status, not a tap target (DESIGN §10.21) */
+  /* Named by value in px */
+  --spacing-0: 0px;
+  --spacing-4: 4px;
+  --spacing-6: 6px;
+  --spacing-8: 8px;
+  --spacing-10: 10px;
+  --spacing-12: 12px;
+  --spacing-14: 14px;
+  --spacing-15: 15px;
+  --spacing-16: 16px;
+  --spacing-18: 18px;
+  --spacing-20: 20px;
+  --spacing-24: 24px;
+  --spacing-28: 28px;
+  --spacing-tap: 44px;
+  --spacing-key: 50px;
+  --spacing-button: 56px;
+  --spacing-initials-row: 32px;
+  --spacing-initials-dense: 28px;
+  --spacing-initials-header: 30px;
+  --spacing-initials-inline: 24px;
+  --spacing-initials-value: 22px;
 
-  --radius-none: 0px;
+  --radius-pill: 999px;
+  --radius-sheet: 28px;
+  --radius-move-card: 26px;
+  --radius-list: 24px;
+  --radius-card: 22px;
+  --radius-row: 20px;
+  --radius-field: 18px;
+  --radius-tile: 16px;
+  --radius-key: 14px;
+  --radius-input-sm: 10px;
+  --radius-toggle: 11px;
+  --radius-check: 6px;
+  --radius-grabber: 3px;
+  --radius-caret: 2px;
 
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-exit:     cubic-bezier(0.4, 0, 1, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-release: ease-out;
+  --ease-close: ease-in;
 }
 
-/* Outside @theme so no text utility can exist for them (DESIGN failure mode 4). */
 :root {
-  --nontext:          #7C9089;
-  --attend:           #D4764A;
+  color-scheme: light;
+  font-variant-numeric: tabular-nums;
 
-  --on-action:        #0F2A28;
-  --on-ink:           #0F2A28;
+  /* Restricted: not in --color-*, so no text-, bg- or border- utility exists for them. */
+  --ink: #1D2920;
+  --ink-secondary: #4F5C54;
+  --placeholder: #738177;
+  --terracotta: #A94B25;
+  --terracotta-pressed: #8E3D1D;
+  --terracotta-hover: #B65A33;
+  --terracotta-wash: #F7E7DD;
+  --terracotta-wash-line: #EBCFC0;
+  --cream: #F4F1E8;
+  --cream-dim: #C3CDC4;
+  --initials-ink: #1F1D1A;
+  --on-terracotta: var(--color-surface);
 
-  --focus:            #E8E3D6;
-  --focus-on-action:  #0F2A28;
-  --focus-width:      2px;
-  --focus-offset:     2px;
-  --focus-offset-in: -2px;
-
-  /* Not a Tailwind namespace; used as duration-(--duration-flip). */
-  --duration-flip:  120ms;
-  --duration-sheet: 200ms;
-  --duration-sync:  320ms;
+  /* Not a Tailwind namespace (ADR-0012): duration-(--duration-*). */
+  --duration-release: 120ms;
+  --duration-sheet-open: 260ms;
+  --duration-sheet-close: 200ms;
+  --duration-scrim: 200ms;
+  --duration-expand: 220ms;
+  --duration-expand-rows: 150ms;
+  --duration-arrive: 180ms;
+  --duration-reduced: 120ms;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --duration-flip:  0ms;
-    --duration-sheet: 0ms;
-    --duration-sync:  0ms;
-  }
+@utility text-ink { color: var(--ink); }
+@utility text-ink-secondary { color: var(--ink-secondary); }
+@utility placeholder-quiet { &::placeholder { color: var(--placeholder); } }
+/* Inactive labels, future days, empty amounts: 3:1, assertion 24. Not text-inactive,
+   which --color-inactive already generates and would win. */
+@utility text-placeholder { color: var(--placeholder); }
+
+/* Its two jobs, the confirm outline and the typing field, are both 1.5px (DESIGN §3 States),
+   and Tailwind has no fractional border width. */
+@utility border-ink { border: 1.5px solid var(--ink); }
+@utility fill-progress { background-color: var(--ink-secondary); }
+
+/* The money signal. There is no text-terracotta (assertion 06). */
+@utility move {
+  background-color: var(--terracotta);
+  color: var(--on-terracotta);
+  @media (hover: hover) { &:hover { background-color: var(--terracotta-hover); } }
+  &:active { background-color: var(--terracotta-pressed); }
+}
+@utility move-wash { background-color: var(--terracotta-wash); }
+@utility rule-move-wash { border-color: var(--terracotta-wash-line); }
+
+/* The dark card. There is no bg-ink (assertion 07). */
+@utility card-attend { background-color: var(--ink); color: var(--cream); }
+@utility text-attend-quiet { color: var(--cream-dim); }
+@utility attend-button { background-color: var(--cream); color: var(--ink); }
+
+@utility initials-* {
+  background-color: --value(--person-*);
+  color: var(--initials-ink);
 }
 
-@utility rule-nontext { border-color: var(--nontext); }
-@utility rail-nontext { border-left-color: var(--nontext); }
-@utility dot-nontext  { background-color: var(--nontext); }
-@utility bar-nontext  { background-color: var(--nontext); }
-@utility rule-attend  { border-color: var(--attend); }
-@utility rail-attend  { border-left-color: var(--attend); }
-@utility dot-attend   { background-color: var(--attend); }
-
-@utility text-on-action { color: var(--on-action); }
-@utility text-on-ink    { color: var(--on-ink); }
+/* The one sanctioned opacity (DESIGN §3 Surface). */
+@utility behind-sheet { opacity: 0.45; }
 
 @utility focus-ring {
-  &:focus-visible {
-    outline: var(--focus-width) solid var(--focus-color, var(--focus));
-    outline-offset: var(--focus-offset-on, var(--focus-offset));
-  }
-}
-@utility focus-ring-in {
-  &:focus-visible {
-    outline: var(--focus-width) solid var(--focus-color, var(--focus));
-    outline-offset: var(--focus-offset-in);
-  }
-}
-/* DESIGN §3: on --action the ring flips and sits inside, on the yellow; outside it
-   would land on --field in the same colour. Set by whoever paints the --action fill. */
-@utility focus-on-action {
-  --focus-color: var(--focus-on-action);
-  --focus-offset-on: var(--focus-offset-in);
+  &:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 }
 
-/* One per type token: face, size, weight, line height, tracking (ADR-0012).
-   Values missing from the @theme block come from the DESIGN §2 table. */
-@utility type-hero {
-  font-family: var(--font-sans);
-  font-size: var(--text-hero);
-  font-weight: var(--text-hero--font-weight);
-  line-height: var(--text-hero--line-height);
-  letter-spacing: var(--text-hero--letter-spacing);
-}
+/* One per role: face, size, weight, line height, tracking (ADR-0012, DESIGN §2). */
 @utility type-entry {
-  font-family: var(--font-sans);
+  font-family: var(--font-figures);
   font-size: var(--text-entry);
   font-weight: var(--text-entry--font-weight);
   line-height: var(--text-entry--line-height);
   letter-spacing: var(--text-entry--letter-spacing);
 }
-@utility type-field {
-  font-family: var(--font-sans);
-  font-size: var(--text-field);
-  font-weight: var(--text-field--font-weight);
-  line-height: var(--text-field--line-height);
-  letter-spacing: var(--text-field--letter-spacing);
+@utility type-display {
+  font-family: var(--font-figures);
+  font-size: var(--text-display);
+  font-weight: var(--text-display--font-weight);
+  line-height: var(--text-display--line-height);
+  letter-spacing: var(--text-display--letter-spacing);
 }
-@utility type-count {
-  font-family: var(--font-sans);
-  font-size: var(--text-count);
-  font-weight: var(--text-count--font-weight);
-  line-height: var(--text-count--line-height);
-  letter-spacing: var(--text-count--letter-spacing);
+@utility type-move {
+  font-family: var(--font-figures);
+  font-size: var(--text-move);
+  font-weight: var(--text-move--font-weight);
+  line-height: var(--text-move--line-height);
+  letter-spacing: var(--text-move--letter-spacing);
 }
-@utility type-amount {
-  font-family: var(--font-sans);
-  font-size: var(--text-amount);
-  font-weight: var(--text-amount--font-weight);
-  line-height: var(--text-amount--line-height);
-  letter-spacing: var(--text-amount--letter-spacing);
+@utility type-share {
+  font-family: var(--font-figures);
+  font-size: var(--text-share);
+  font-weight: var(--text-share--font-weight);
+  line-height: var(--text-share--line-height);
+  letter-spacing: var(--text-share--letter-spacing);
 }
-@utility type-amount-sm {
-  font-family: var(--font-sans);
-  font-size: var(--text-amount-sm);
-  font-weight: var(--text-amount-sm--font-weight);
-  line-height: var(--text-amount-sm--line-height);
-  letter-spacing: var(--text-amount-sm--letter-spacing);
+@utility type-keypad {
+  font-family: var(--font-figures);
+  font-size: var(--text-keypad);
+  font-weight: var(--text-keypad--font-weight);
+  line-height: var(--text-keypad--line-height);
+  letter-spacing: 0;
 }
+@utility type-row-figure-move {
+  font-family: var(--font-figures);
+  font-size: var(--text-row-figure-move);
+  font-weight: var(--text-row-figure-move--font-weight);
+  line-height: var(--text-row-figure-move--line-height);
+  letter-spacing: 0;
+}
+@utility type-row-figure {
+  font-family: var(--font-figures);
+  font-size: var(--text-row-figure);
+  font-weight: var(--text-row-figure--font-weight);
+  line-height: var(--text-row-figure--line-height);
+  letter-spacing: 0;
+}
+@utility type-figure-button {
+  font-family: var(--font-figures);
+  font-size: var(--text-figure-button);
+  font-weight: var(--text-figure-button--font-weight);
+  line-height: var(--text-figure-button--line-height);
+  letter-spacing: 0;
+}
+/* Takes the size and line height of the sentence it sits in (DESIGN §2). */
+@utility type-figure-inline {
+  font-family: var(--font-figures);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+@utility type-symbol-entry {
+  font-family: var(--font-figures);
+  font-size: var(--text-symbol-entry);
+  font-weight: var(--text-symbol-entry--font-weight);
+  line-height: normal;
+  letter-spacing: 0;
+}
+@utility type-symbol-display {
+  font-family: var(--font-figures);
+  font-size: var(--text-symbol-display);
+  font-weight: var(--text-symbol-display--font-weight);
+  line-height: normal;
+  letter-spacing: 0;
+}
+@utility type-symbol-move {
+  font-family: var(--font-figures);
+  font-size: var(--text-symbol-move);
+  font-weight: var(--text-symbol-move--font-weight);
+  line-height: normal;
+  letter-spacing: 0;
+}
+
 @utility type-title {
-  font-family: var(--font-sans);
+  font-family: var(--font-words);
   font-size: var(--text-title);
   font-weight: var(--text-title--font-weight);
   line-height: var(--text-title--line-height);
   letter-spacing: var(--text-title--letter-spacing);
 }
-@utility type-figure {
-  font-family: var(--font-sans);
-  font-size: var(--text-figure);
-  font-weight: var(--text-figure--font-weight);
-  line-height: var(--text-figure--line-height);
-  letter-spacing: var(--text-figure--letter-spacing);
+@utility type-group-name {
+  font-family: var(--font-words);
+  font-size: var(--text-group-name);
+  font-weight: var(--text-group-name--font-weight);
+  line-height: var(--text-group-name--line-height);
+  letter-spacing: var(--text-group-name--letter-spacing);
 }
-@utility type-row {
-  font-family: var(--font-sans);
-  font-size: var(--text-row);
-  font-weight: var(--text-row--font-weight);
-  line-height: var(--text-row--line-height);
-  letter-spacing: var(--text-row--letter-spacing);
-}
-/* DESIGN §2: row is 20px when set in caps. */
-@utility type-row-caps {
-  font-family: var(--font-sans);
-  font-size: 20px;
-  font-weight: var(--text-row--font-weight);
-  line-height: var(--text-row--line-height);
-  letter-spacing: var(--text-row--letter-spacing);
-}
-@utility type-body {
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  font-weight: 400;
-  line-height: var(--text-body--line-height);
+@utility type-sheet-title {
+  font-family: var(--font-words);
+  font-size: var(--text-sheet-title);
+  font-weight: var(--text-sheet-title--font-weight);
+  line-height: var(--text-sheet-title--line-height);
   letter-spacing: 0;
 }
-@utility type-list {
-  font-family: var(--font-sans);
-  font-size: var(--text-list);
-  font-weight: var(--text-list--font-weight);
-  line-height: var(--text-list--line-height);
+@utility type-card-title-lg {
+  font-family: var(--font-words);
+  font-size: var(--text-card-title-lg);
+  font-weight: var(--text-card-title-lg--font-weight);
+  line-height: var(--text-card-title-lg--line-height);
+  letter-spacing: 0;
+}
+@utility type-card-title {
+  font-family: var(--font-words);
+  font-size: var(--text-card-title);
+  font-weight: var(--text-card-title--font-weight);
+  line-height: var(--text-card-title--line-height);
+  letter-spacing: 0;
+}
+@utility type-row-name {
+  font-family: var(--font-words);
+  font-size: var(--text-row-name);
+  font-weight: var(--text-row-name--font-weight);
+  line-height: var(--text-row-name--line-height);
+  letter-spacing: 0;
+}
+@utility type-row-name-move {
+  font-family: var(--font-words);
+  font-size: var(--text-row-name-move);
+  font-weight: var(--text-row-name-move--font-weight);
+  line-height: var(--text-row-name-move--line-height);
   letter-spacing: 0;
 }
 @utility type-button {
-  font-family: var(--font-sans);
+  font-family: var(--font-words);
   font-size: var(--text-button);
   font-weight: var(--text-button--font-weight);
-  line-height: 1;
-  letter-spacing: var(--text-button--letter-spacing);
-}
-@utility type-button-sm {
-  font-family: var(--font-sans);
-  font-size: var(--text-button-sm);
-  font-weight: var(--text-button-sm--font-weight);
-  line-height: 1;
-  letter-spacing: var(--text-button-sm--letter-spacing);
-}
-@utility type-sentence {
-  font-family: var(--font-mono);
-  font-size: var(--text-sentence);
-  font-weight: 400;
-  line-height: var(--text-sentence--line-height);
+  line-height: var(--text-button--line-height);
   letter-spacing: 0;
 }
-@utility type-sentence-sm {
-  font-family: var(--font-mono);
-  font-size: var(--text-sentence-sm);
-  font-weight: 400;
-  line-height: var(--text-sentence-sm--line-height);
+@utility type-body {
+  font-family: var(--font-words);
+  font-size: var(--text-body);
+  font-weight: var(--text-body--font-weight);
+  line-height: var(--text-body--line-height);
   letter-spacing: 0;
 }
-@utility type-meta {
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  font-weight: 400;
-  line-height: var(--text-meta--line-height);
-  letter-spacing: var(--text-meta--letter-spacing);
+@utility type-section-label {
+  font-family: var(--font-words);
+  font-size: var(--text-section-label);
+  font-weight: var(--text-section-label--font-weight);
+  line-height: var(--text-section-label--line-height);
+  letter-spacing: 0;
 }
-@utility type-label {
-  font-family: var(--font-mono);
-  font-size: var(--text-label);
-  font-weight: 400;
-  line-height: var(--text-label--line-height);
-  letter-spacing: var(--text-label--letter-spacing);
+@utility type-secondary {
+  font-family: var(--font-words);
+  font-size: var(--text-secondary);
+  font-weight: var(--text-secondary--font-weight);
+  line-height: var(--text-secondary--line-height);
+  letter-spacing: 0;
 }
-@utility type-status {
-  font-family: var(--font-mono);
-  font-size: var(--text-status);
-  font-weight: 400;
-  line-height: var(--text-status--line-height);
-  letter-spacing: var(--text-status--letter-spacing);
+@utility type-caption {
+  font-family: var(--font-words);
+  font-size: var(--text-caption);
+  font-weight: var(--text-caption--font-weight);
+  line-height: var(--text-caption--line-height);
+  letter-spacing: 0;
 }

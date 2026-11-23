@@ -1,1 +1,1 @@
-export const A = () => <div className="bg-field dark:bg-ink" />
+export const A = () => <div className="bg-surface dark:bg-page" />

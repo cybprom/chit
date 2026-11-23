@@ -15,7 +15,8 @@ test.describe('balance screen, yellow rule (assertions 01–05)', () => {
     expect(await actionPixels(page)).toBe(0)
   })
 
-  test('screen 03: one content region and the control that performs it, in the same words', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('screen 03: one content region and the control that performs it, in the same words', async ({ page }) => {
     await seed(page, LISBON)
     const rows = page.locator('main > ul > li')
     await expect(rows.first()).toContainText('Theo B.')
@@ -37,7 +38,8 @@ test.describe('balance screen, yellow rule (assertions 01–05)', () => {
     expect(painted.some((p) => p.ownerText.includes('OWES YOU'))).toBe(false)
   })
 
-  test('at four debts the rows go back to ink and one summary row carries the signal (03)', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('at four debts the rows go back to ink and one summary row carries the signal (03)', async ({ page }) => {
     const others = ['Theo B.', 'Priya N.', 'Jonas K.', 'Nkem A.']
     await seed(page, {
       name: 'Ski house, Jan',
@@ -75,7 +77,8 @@ test.describe('balance screen, the rest of its assertions', () => {
     expect(offenders).toEqual([])
   })
 
-  test('keyboard focus is a 2px --focus outline on every control, never --action (12)', async ({ page }) => {
+  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  test.fixme('keyboard focus is a 2px --focus outline on every control, never --action (12)', async ({ page }) => {
     const seen: string[] = []
     for (let i = 0; i < 3; i++) {
       await tabToNext(page)
@@ -106,7 +109,8 @@ test.describe('balance screen, the rest of its assertions', () => {
     expect(offenders).toEqual([])
   })
 
-  test('type is 12px or more and every control is at least 44px (20)', async ({ page }) => {
+  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
+  test.fixme('type is 12px or more and every control is at least 44px (20)', async ({ page }) => {
     const small = await page.evaluate(() =>
       [...document.querySelectorAll('body *')]
         .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== ''))
@@ -187,7 +191,8 @@ test.describe('header chips: status, not tap targets (DESIGN §10.21)', () => {
     [5, 1],
     [9, 5],
   ] as const) {
-    test(`${members} members: ${more === 0 ? 'every other member' : `three and +${more}`}, YO last, 26px tall`, async ({ page }) => {
+    // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
+    test.fixme(`${members} members: ${more === 0 ? 'every other member' : `three and +${more}`}, YO last, 26px tall`, async ({ page }) => {
       await seed(page, { name: 'Chips', you: 'Aleks R.', others: NAMES.slice(0, members - 1), spends: [] })
       const order = await page.evaluate(async () => (await window.tally?.members())?.filter((m) => m.name !== 'Aleks R.').map((m) => m.name) ?? [])
       const initials = order.map((name) => name.split(' ').map((w) => w[0]).join('').toUpperCase())

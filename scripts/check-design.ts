@@ -1,30 +1,44 @@
-// Fails on styling that escapes the token system (ADR-0012, DESIGN.md §5 and §7).
+// Fails on styling that escapes the token system (ADR-0012, ADR-0020, DESIGN.md §1, §5, §7).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export type Violation = { file: string; line: number; rule: string; text: string }
 
-const HEX_ALLOWED = 'styles/theme.css'
+const THEME = 'styles/theme.css'
 const BANNED_WORDS = new Set(['primary', 'muted', 'error', 'success', 'warning'])
 const SIZES =
-  'xs|sm|base|lg|xl|[2-9]xl|hero|entry|field|count|amount-sm|amount|title|figure|row-caps|row|body|list|button-sm|button|sentence-sm|sentence|meta|label|status'
-const SANCTIONED_VARIABLE = /^duration-\(--duration-(?:flip|sheet|sync)\)$/
+  'xs|sm|base|lg|xl|[2-9]xl|entry|display|move|share|keypad|row-figure-move|row-figure|figure-button|symbol-entry|symbol-display|symbol-move|title|group-name|sheet-title|card-title-lg|card-title|row-name-move|row-name|button|body|section-label|secondary|caption'
+const SURFACES = 'page|surface|field-inactive|field|selected|inactive|key-pressed|chip-hover|line|progress-track|scrim'
+const RADII = 'pill|sheet|move-card|list|card|row|field|tile|key|input-sm|toggle|check|grabber|caret'
+const RADIUS_TOKEN = new RegExp(`^rounded-(?:(?:[trblse]|tl|tr|br|bl|ss|se|es|ee)-)?(?:${RADII})$`)
+const SANCTIONED_VARIABLE =
+  /^duration-\(--duration-(?:release|sheet-open|sheet-close|scrim|expand|expand-rows|arrive|reduced)\)$/
+const COLOUR_PREFIX = 'text|bg|border(?:-[trblxyse])?|outline|fill|stroke|decoration|caret|accent|divide|placeholder|from|via|to|shadow|ring'
 
 const classRules: [string, RegExp][] = [
-  ['rounded', /(?<![\w-])rounded\b/g],
   ['shadow', /(?<![\w-])(?:inset-|drop-|text-)?shadow\b/g],
   ['ring', /(?<![\w-])(?:inset-)?ring\b/g],
   ['dark', /(?<![\w-])dark:/g],
   ['arbitrary', /(?<=\w)-\[[^\]]*\]/g],
   ['arbitrary', /(?<![^\s:!"'`{])\[[^\]\s]*[:&@][^\]\s]*\]/g],
   ['size', new RegExp(`(?<![\\w-])text-(?:${SIZES})(?![\\w-])`, 'g')],
-  ['family', /(?<![\w-])font-(?:sans|mono|serif)(?![\w-])/g],
-  // ADR-0012 amendment 2026-11-21: three more escape hatches the theme cannot close.
-  ['opacity', /(?<![\w-])(?:text|bg|border(?:-[trblxyse])?|outline|fill|stroke|decoration|caret|accent|divide|placeholder|from|via|to)-[a-z][\w-]*\/\d+/g],
+  ['family', /(?<![\w-])font-(?:sans|mono|serif|words|figures)(?![\w-])/g],
+  // ADR-0012 amendment 2026-11-21: escape hatches the theme cannot close.
+  ['opacity', new RegExp(`(?<![\\w-])(?:${COLOUR_PREFIX})-[a-z][\\w-]*\\/\\d+`, 'g')],
+  ['opacity', /(?<![\w-])opacity-[\w.]+/g],
   ['type', /(?<![\w-])(?:font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\d+)|leading-[\w.]+|tracking-[\w.]+)(?![\w-])/g],
   ['motion', /(?<![\w-])(?:duration-\d+|delay-\d+|ease-(?:in|out|in-out))(?![\w-])/g],
+  // ADR-0020: a surface is never a text colour; restricted colours only through their utilities.
+  ['surface-text', new RegExp(`(?<![\\w-])text-(?:${SURFACES})(?![\\w-])`, 'g')],
+  ['restricted', new RegExp(`(?<![\\w-])(?:${COLOUR_PREFIX})-(?:terracotta|on-terracotta|cream|person|initials-ink)(?![\\w])`, 'g')],
+  ['restricted', /(?<![\w-])(?:bg|fill|from|via|to|divide)-ink(?![\w-])/g],
 ]
+
+// Outside theme.css, the restricted colours are never read directly.
+const RESTRICTED_VAR = /var\(--(?:terracotta|on-terracotta|cream|person-|initials-ink)/g
+const INK_FILL = /background(?:-color)?\s*:\s*var\(--ink\)/g
+const OPACITY_PROPERTY = /(?<![\w-])opacity\s*:/g
 
 type Scanned = { code: string; strings: { start: number; text: string }[] }
 
@@ -71,6 +85,7 @@ function lineOf(source: string, offset: number): number {
 
 export function checkSource(file: string, source: string): Violation[] {
   const css = file.endsWith('.css')
+  const theme = file.split(sep).join('/').endsWith(THEME)
   const { code, strings } = scan(source, css)
   const found: Violation[] = []
   const add = (rule: string, offset: number, text: string) =>
@@ -81,7 +96,15 @@ export function checkSource(file: string, source: string): Violation[] {
 
   for (const region of regions) {
     for (const [rule, pattern] of classRules) {
+      // The theme defines --ease-release: ease-out, verbatim from DESIGN §1.
+      if (theme && rule === 'motion') continue
       for (const m of region.text.matchAll(pattern)) add(rule, region.start + m.index, m[0])
+    }
+    for (const m of region.text.matchAll(/(?<![\w-])rounded(?:-[\w-]+)?/g)) {
+      if (!RADIUS_TOKEN.test(m[0])) add('rounded', region.start + m.index, m[0])
+    }
+    if (!theme) {
+      for (const m of region.text.matchAll(RESTRICTED_VAR)) add('restricted', region.start + m.index, m[0])
     }
     for (const m of region.text.matchAll(/[\w-]+-\([^)]*\)/g)) {
       if (!SANCTIONED_VARIABLE.test(m[0])) add('arbitrary', region.start + m.index, m[0])
@@ -106,7 +129,9 @@ export function checkSource(file: string, source: string): Violation[] {
     }
   }
 
-  if (!file.split(sep).join('/').endsWith(HEX_ALLOWED)) {
+  if (!theme) {
+    for (const m of code.matchAll(OPACITY_PROPERTY)) add('opacity', m.index, m[0])
+    if (css) for (const m of code.matchAll(INK_FILL)) add('restricted', m.index, m[0])
     for (const m of code.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) {
       add('hex', m.index, m[0])
     }
@@ -133,7 +158,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const violations = checkTree(root)
   if (violations.length > 0) {
     for (const v of violations) console.error(`${join(root, v.file)}:${v.line}  ${v.rule}  ${v.text}`)
-    console.error(`\n${violations.length} off-system style(s). See ADR-0012 and DESIGN.md §7.`)
+    console.error(`\n${violations.length} off-system style(s). See ADR-0012, ADR-0020 and DESIGN.md §1, §7.`)
     process.exit(1)
   }
   console.log(`${relative(process.cwd(), root) || '.'} uses only the token system`)

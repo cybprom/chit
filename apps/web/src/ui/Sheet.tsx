@@ -6,7 +6,7 @@ import { HeaderAction } from './Header.tsx'
 import { Caret } from './marks.tsx'
 
 // On --field-raised the hover and press fill swaps back to --field (DESIGN §10.9).
-const PRESS_RAISED = 'transition-colors duration-(--duration-flip) ease-standard hover:bg-field active:bg-field'
+const PRESS_RAISED = 'transition-colors duration-(--duration-release) ease-release hover:bg-field active:bg-field'
 
 export type SheetRow = { readonly key: string; readonly name: string; readonly aside?: string }
 
@@ -44,7 +44,7 @@ export function Sheet({ label, rows, current, onPick, onClose, returnTo }: Sheet
       onClose={() => dialog.current?.open || onClose()}
       // A tap outside the sheet lands on the dialog itself, behind the panel.
       onClick={(event) => event.target === event.currentTarget && dialog.current?.close()}
-      className="inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-2/3 open:flex w-full max-w-md flex-col bg-field-raised text-ink transition-transform duration-(--duration-sheet) ease-standard starting:translate-y-full"
+      className="inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-2/3 open:flex w-full max-w-md flex-col bg-field-raised text-ink transition-transform duration-(--duration-sheet-open) ease-sheet starting:translate-y-full"
     >
       <div className="flex items-center justify-between gap-3 px-6 pt-3 pb-1">
         <h2 className="type-label text-ink-meta">{label}</h2>

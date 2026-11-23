@@ -1,1 +1,1 @@
-export const A = () => <p className="text-[#7C9089]">x</p>
+export const A = () => <p className="text-[#738177]">x</p>

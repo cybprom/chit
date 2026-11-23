@@ -1,9 +1,7 @@
 @layer base {
   :root {
-    color-scheme: dark;
-    font-variant-numeric: tabular-nums;
-    background-color: var(--color-field);
-    color: var(--color-ink);
+    background-color: var(--color-page);
+    color: var(--ink);
   }
 
   /* Set by main.tsx when a woff2 fails to load (DESIGN §8). */
@@ -20,14 +18,21 @@
     border-radius: 0;
   }
 
-  /* A sheet does not dim what is behind it: no scrim colour exists (DESIGN §10.6, §10.9). */
+  /* The sheet composes the scrim and the dimmed screen itself (DESIGN §3 Surface). */
   dialog::backdrop {
     background: transparent;
   }
 
+  /* At rest too, so transition-colors has no colour to fade the ring in from. */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--ink);
+  }
+
   /* A control without focus-ring still gets the DESIGN §3 ring, never the browser's. */
   :focus-visible {
-    outline: var(--focus-width) solid var(--focus-color, var(--focus));
-    outline-offset: var(--focus-offset-on, var(--focus-offset));
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
 }
