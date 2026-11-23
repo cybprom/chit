@@ -1,6 +1,6 @@
 # 0012 — Tailwind v4 with emptied namespaces and bound type utilities
 
-**Status:** Accepted, amended 2026-11-21
+**Status:** Accepted, amended 2026-11-21; visual parts superseded by [0020](0020-visual-redesign.md) 2026-11-23
 **Date:** 2026-11-14
 
 ## Context
@@ -136,3 +136,14 @@ close:
   browser's ring.
 - Hex literals are allowed in exactly one file, `apps/web/src/styles/theme.css`. The
   check skips `*.test.ts`, which names banned classes to prove they compile to nothing.
+
+## Amendment, 2026-11-23: visual parts superseded by ADR-0020
+
+The Kitchen Table redesign (ADR-0020) replaces the tokens this ADR was written around:
+the dark palette, zero radius, Archivo and Spline Sans Mono, `--nontext` and `--attend`.
+The decision stands: Tailwind v4, emptied namespaces, one bound utility per type role,
+restricted colours outside `--color-*`, and `scripts/check-design.ts`. What it now
+restricts is in DESIGN §1 ("Tailwind v4"). Changes to the check: `rounded-` is allowed
+with a radius token; `opacity` keeps its ban with one exception for the screen behind a
+sheet; `text-{surface}` is banned. `rounded-full` and `rounded-none` stay banned. The
+`dark:` ban stands, now because the app is light-only.

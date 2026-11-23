@@ -109,8 +109,9 @@ It is not trying to replace Splitwise, which is a mature product. The difference
 narrow: Tally treats several devices diverging for a long time as the normal case, and
 merges what they did, instead of queueing actions for a server to arbitrate.
 
-The interface is dark-only with no rounded corners, no shadows and two signal colours
-that each mean exactly one thing. The rules are in [DESIGN.md](docs/DESIGN.md).
+The interface is light, with no shadows and two signals that each mean exactly one
+thing: terracotta for your next money move, a dark card for what is contested or could
+be lost. The rules are in [DESIGN.md](docs/DESIGN.md).
 
 ## Limitations
 
@@ -152,4 +153,4 @@ pnpm bench
 
 ## Licence
 
-`TODO: MIT`. Fonts: Archivo and Spline Sans Mono, SIL Open Font License 1.1.
+`TODO: MIT`. Fonts: Bricolage Grotesque and Roboto Flex, SIL Open Font License 1.1.

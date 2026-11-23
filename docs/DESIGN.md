@@ -3,404 +3,741 @@
 The single authority for what Tally looks like. If the question is "what does this look
 like", the answer is here. If it is "how is this built", it is in ARCHITECTURE.md.
 
-The visual system is finished. This file formalises and enforces it. It does not improve it.
+This is the Kitchen Table design (ADR-0020). It replaces the earlier dark design in
+full. The rules in §4 are carried over from that design; the look is new.
 
 **Precedence, highest first:** tokens (§1–3) → rules and assertions (§4–5) → this file's
-other sections → reference screenshots. Where a screenshot disagrees with a token or a
-rule, the screenshot is wrong.
+other sections → `design-reference/tally-flows.md` → the `.pen` file → frame PNGs.
+Where a frame disagrees with a token or a rule, the frame is wrong.
+
+**Source of the tokens.** Every value in §1–§3 is copied from frame `13-tokens` in
+`design-reference/tally-design.pen`. Where this file and that frame disagree, this file
+has a copying error: fix the copy, do not change the value.
 
 ## Find it fast
 
 | I need to know... | Go to |
 |---|---|
 | A colour value, or what a colour is for | §1 Colour |
+| Whether a text colour is readable on a surface | §1 Contrast |
+| A person's initials colour | §1 Person colours |
 | A font size, weight or tracking | §2 Type |
-| Padding, gaps, borders, rails | §3 Spacing · Surface · Motion · Focus |
-| Whether yellow is allowed here | §4 The yellow rule, assertions 01–06 |
-| Whether clay is allowed here | §4 The clay rule, assertion 07 |
-| Archivo or mono for this text | §6 Register boundary |
+| Padding, gaps, radii | §3 Spacing · Radius |
+| What a pressed, hovered or inactive control looks like | §3 States |
 | Whether something may animate | §3 Motion |
 | What a focus ring looks like | §3 Focus |
-| Whether an action needs the other person | §4 The reversal rule, assertions 17–18 |
+| What the sync footer says | §3 Sync footer |
+| Whether terracotta is allowed here | §4 The action rule, assertions 01–06 |
+| Whether the dark card is allowed here | §4 The attend rule, assertion 07 |
+| Bricolage or Roboto Flex for this text | §6 Register boundary |
+| Whether an action needs the other person | §4 The reversal rule, assertions 17, 18, 21 |
 | Which fallback font and why | §8 Fonts |
-| What a given screen is meant to show | §9 Screen index |
+| What a given frame is meant to show | §9 Screen index |
 | Something this file does not answer | §10 What is not specified |
 
 ---
 
 ## 1. Colour
 
-Verbatim. Do not edit values here without an ADR.
+Verbatim from `13-tokens`. Each colour has one job. Do not edit values here without an ADR.
 
 ```css
 :root {
-  /* petrol ramp — ground to hairline */
-  --field:            #0F2A28;  /* app background, every screen  */
-  --field-raised:     #17403C;  /* hero band, sheets, keypad gaps */
-  --line:             #17403C;  /* 1px and 2px rules on --field   */
-  --line-strong:      #2A5652;  /* panel borders, inactive chips  */
+  /* ground and surfaces */
+  --page:                 #E8ECE3;  /* background of every screen */
+  --surface:              #FFFFFF;  /* lists, cards, sheets, keypad tray, secondary buttons */
+  --field:                #F2F4EF;  /* inputs inside sheets, segmented track, quiet tiles; hover on white */
+  --selected:             #DFE6D9;  /* selected row, segment, toggle; pressed on white */
+  --inactive:             #D9DFD3;  /* fill of an inactive button */
+  --field-inactive:       #EEF1EA;  /* fill of an inactive field */
+  --key-pressed:          #D6DDD1;  /* pressed keypad key; hovered field outline */
+  --chip-hover:           #E9EDE5;  /* chip under a pointer */
+  --line:                 #E3E7DF;  /* row dividers and hairlines */
+  --progress-track:       #CBD3C6;  /* track of the catching-up bar */
+  --scrim:                #B6BDAF;  /* behind an open sheet; the screen behind drops to 45% opacity */
 
-  /* ink — every value here clears the text floor */
-  --ink:              #E8E3D6;  /* primary text and numerals 13.20:1 */
-  --ink-quiet:        #CFC9BB;  /* secondary rows          10.09:1 */
-  --ink-meta:         #9AAEA5;  /* ALL mono metadata        6.40:1 */
-  --ink-disabled:     #8CA39C;  /* excluded people, 0.00    5.65:1 */
+  /* text */
+  --ink:                  #1D2920;  /* primary text and icons; fill of the dark card;
+                                       confirm-button outline; focus ring */
+  --ink-secondary:        #526057;  /* secondary text, section labels, sync footer,
+                                       quiet icons, progress fill */
+  --placeholder:          #8A968D;  /* placeholder text; labels of inactive controls.
+                                       Fails the contrast floor everywhere: see Contrast */
 
-  /* non-text — banned from text, see assertion 11 */
-  --nontext:          #7C9089;  /* dots, fills, borders     4.57:1 */
+  /* the money signal: your next money move, nothing else */
+  --terracotta:           #A94B25;  /* Pay, Settle up, I've sent, Yes it arrived */
+  --terracotta-pressed:   #8E3D1D;  /* terracotta on touch-down */
+  --terracotta-hover:     #B65A33;  /* terracotta under a pointer */
+  --terracotta-wash:      #F7E7DD;  /* rows that are your money move: what you owe,
+                                       Settle N debts, the payee's confirm card */
+  --terracotta-wash-line: #EBCFC0;  /* dividers inside the wash */
 
-  /* the two signals */
-  --action:           #F2C230;  /* my next move             9.04:1 */
-  --attend:           #D4764A;  /* contested or losable: rules,
-                                   rails and dots only      4.68:1 */
-  --attend-text:      #DF8A5C;  /* the same signal as text  5.71:1 */
-
-  /* on-colour */
-  --on-action:        #0F2A28;
-  --on-ink:           #0F2A28;
-
-  /* focus — never --action, never a rail */
-  --focus:            #E8E3D6;  /* on --field and --ink surfaces */
-  --focus-on-action:  #0F2A28;  /* on --action surfaces          */
-  --focus-width:      2px;
-  --focus-offset:     2px;      /* buttons, chips                */
-  --focus-offset-in: -2px;      /* rows, keypad keys, fields     */
+  /* the dark card: contested, or could be lost */
+  --cream:                #F4F1E8;  /* text and button fill on the dark card */
+  --cream-dim:            #C3CDC4;  /* secondary text on the dark card */
 }
 ```
-
-Tailwind v4 theme, verbatim:
-
-```css
-@theme {
-  --color-field:        #0F2A28;
-  --color-field-raised: #17403C;
-  --color-line:         #17403C;
-  --color-line-strong:  #2A5652;
-  --color-ink:          #E8E3D6;
-  --color-ink-quiet:    #CFC9BB;
-  --color-ink-meta:     #9AAEA5;
-  --color-ink-disabled: #8CA39C;
-  --color-nontext:      #7C9089;
-  --color-action:       #F2C230;
-  --color-attend:       #D4764A;
-  --color-attend-text:  #DF8A5C;
-  --color-focus:        #E8E3D6;
-
-  --font-sans: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-mono: "Spline Sans Mono", ui-monospace, "SF Mono", Menlo, monospace;
-
-  /* Archivo */
-  --text-hero:        76px;
-  --text-hero--line-height: 0.9;
-  --text-hero--letter-spacing: -0.045em;
-  --text-hero--font-weight: 700;
-  --text-entry:       64px;
-  --text-entry--line-height: 1;
-  --text-entry--letter-spacing: -0.045em;
-  --text-entry--font-weight: 700;
-  --text-field:       44px;     /* a name or title being typed (2026-11-21) */
-  --text-field--line-height: 1.1;
-  --text-field--letter-spacing: -0.03em;
-  --text-field--font-weight: 700;
-  --text-count:       62px;
-  --text-count--line-height: 0.9;
-  --text-count--letter-spacing: -0.045em;
-  --text-count--font-weight: 700;
-  --text-amount:      34px;
-  --text-amount--line-height: 1;
-  --text-amount--letter-spacing: -0.03em;
-  --text-amount--font-weight: 700;
-  --text-amount-sm:   24px;
-  --text-amount-sm--line-height: 1.1;
-  --text-amount-sm--letter-spacing: -0.02em;
-  --text-amount-sm--font-weight: 600;
-  --text-title:       22px;
-  --text-title--line-height: 1.15;
-  --text-title--letter-spacing: -0.01em;
-  --text-title--font-weight: 700;
-  --text-figure:      20px;
-  --text-figure--line-height: 1.1;
-  --text-figure--letter-spacing: -0.02em;
-  --text-figure--font-weight: 600;
-  --text-row:         19px;     /* person rows; 20px when set in caps */
-  --text-row--line-height: 1.2;
-  --text-row--letter-spacing: 0.01em;
-  --text-row--font-weight: 600;
-  --text-body:        17px;
-  --text-body--line-height: 1.4;
-  --text-list:        16px;
-  --text-list--line-height: 1.4;
-  --text-list--font-weight: 500;
-  --text-button:      17px;
-  --text-button--letter-spacing: 0.03em;
-  --text-button--font-weight: 700;
-  --text-button-sm:   15px;
-  --text-button-sm--letter-spacing: 0.03em;
-  --text-button-sm--font-weight: 700;
-
-  /* Spline Sans Mono */
-  --text-sentence:    15px;
-  --text-sentence--line-height: 1.65;
-  --text-sentence-sm: 14px;
-  --text-sentence-sm--line-height: 1.6;
-  --text-meta:        13px;
-  --text-meta--line-height: 1.6;
-  --text-meta--letter-spacing: 0.06em;
-  --text-label:       12px;
-  --text-label--line-height: 1.5;
-  --text-label--letter-spacing: 0.2em;
-  --text-status:      12px;
-  --text-status--line-height: 1.5;
-  --text-status--letter-spacing: 0.1em;
-
-  --spacing-0:   0px;
-  --spacing-1:   4px;
-  --spacing-2:   8px;
-  --spacing-3:  12px;
-  --spacing-4:  16px;
-  --spacing-5:  20px;
-  --spacing-6:  22px;   /* screen gutter */
-  --spacing-7:  26px;
-  --spacing-8:  32px;
-  --spacing-9:  40px;
-  --spacing-tap:     44px;
-  --spacing-command: 56px;
-  --spacing-row:     14px;   /* row padding, vertical */
-
-  /* named sizes; in the spacing namespace because Tailwind sizes w-/h- from it */
-  --spacing-status-square: 8px;
-  --spacing-audit-bar:     4px;   /* height; --nontext fill */
-  --spacing-header-chip:  26px;   /* height; status, not a tap target */
-
-  --radius-none: 0px;
-
-  --duration-flip:  120ms;
-  --duration-sheet: 200ms;
-  --duration-sync:  320ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-exit:     cubic-bezier(0.4, 0, 1, 1);
-}
-```
-
-> The values above are the specification. How the two blocks are wired into the build —
-> including the fact that `--color-nontext` and `--color-attend` must not be allowed to
-> generate text utilities — is ADR-0012. Values never change there; only exposure does.
 
 ### Colour by job
 
 | Job | Token |
 |---|---|
-| Every screen background | `--field` |
-| Hero band, sheets, the gaps of the keypad grid | `--field-raised` |
-| Hairlines and section rules on `--field` | `--line` |
-| Panel borders, inactive chips | `--line-strong` |
-| Primary text, all primary numerals | `--ink` |
-| Secondary rows | `--ink-quiet` |
-| All mono metadata | `--ink-meta` |
-| Excluded people, a 0.00 that means nothing | `--ink-disabled` |
-| Dots, bar fills, borders. Never text | `--nontext` |
-| My next move | `--action` |
-| Contested or losable, as rule, rail or dot | `--attend` |
-| Contested or losable, as a label | `--attend-text` |
-| Text on `--action` or `--ink` fills | `--on-action`, `--on-ink` |
+| Every screen background | `--page` |
+| Lists, cards, sheets, keypad tray, secondary buttons | `--surface` |
+| Inputs inside sheets, segmented track, quiet tiles; hover on `--surface` | `--field` |
+| Selected row, segment, toggle; pressed on `--surface` | `--selected` |
+| Fill of an inactive button | `--inactive` |
+| Fill of an inactive field | `--field-inactive` |
+| Pressed keypad key; hovered field outline | `--key-pressed` |
+| Chip under a pointer | `--chip-hover` |
+| Row dividers and hairlines | `--line` |
+| Track of the catching-up bar | `--progress-track` |
+| Behind an open sheet | `--scrim` |
+| Primary text and icons; confirm-button outline; focus ring | `--ink` |
+| Fill of the dark card | `--ink` (only there: §4 attend rule) |
+| Secondary text, section labels, sync footer, quiet icons, progress fill | `--ink-secondary` |
+| Placeholder text; labels of inactive controls | `--placeholder` |
+| Fill of the control that performs your next money move | `--terracotta` (and `-pressed`, `-hover`) |
+| Rows that are your money move | `--terracotta-wash` |
+| Dividers inside the wash | `--terracotta-wash-line` |
+| Text and button fill on the dark card | `--cream` |
+| Secondary text on the dark card | `--cream-dim` |
 
-There is no red, no green, no error, success or warning colour (assertion 14).
+There is no red, no green, and no error, success or warning colour (assertion 14).
+
+**Text on terracotta** is `#FFFFFF` in every frame. The token board names no token for
+it. It is exposed as `--on-terracotta`, defined as `var(--surface)`, so no new value
+enters the system (§10.28).
+
+### Person colours
+
+Verbatim from `13-tokens`. **Used only as the fill of a person's initials circle**, the
+same on every screen and every phone. Initials text is `#1F1D1A`, 40% of the circle size,
+weight 600.
+
+```css
+:root {
+  --person-1: #E4E0D8;  /* Ade (you) in the frames */
+  --person-2: #F3DE9A;  /* Theo  */
+  --person-3: #F6C3A6;  /* Priya */
+  --person-4: #F1C6CF;  /* Inés  */
+  --person-5: #CFE0BE;  /* Maya  */
+  --person-6: #C7DCEB;  /* Jonas */
+  --person-7: #D9E6A6;  /* Sam   */
+  --person-8: #BFE3D6;  /* Nkem  */
+  --person-9: #E6D7C3;  /* Hanna */
+  --initials-ink: #1F1D1A;
+}
+```
+
+A person colour never says anything about money, direction or status (assertion 23). How
+a member gets a colour, and what happens past nine members, is not specified (§10.28).
+
+### Contrast
+
+House floor, unchanged: text at **16px and above clears 4.5:1** against the surface it
+sits on; text **below 16px clears 5.5:1**. (WCAG AA asks 4.5:1 below 24px, or below
+18.66px at 700; the house floor is stricter on purpose. The app is read in sunlight at
+low brightness.)
+
+Ratios by WCAG 2 relative luminance, every text token on every surface the frames put
+it on, including the pressed and hover surfaces of frame `11-interaction-states`. Sizes
+are the ones the frames use.
+
+| Text | Surface | Ratio | Sizes used | Floor | Result |
+|---|---|---|---|---|---|
+| `--ink` | `--page` | 12.62 | 13–68 | 5.5 | pass |
+| `--ink` | `--surface` | 15.10 | 13–48 | 5.5 | pass |
+| `--ink` | `--field` | 13.64 | 13–16 | 5.5 | pass |
+| `--ink` | `--selected` | 11.84 | 13–24 | 5.5 | pass |
+| `--ink` | `--terracotta-wash` | 12.54 | 12–24 | 5.5 | pass |
+| `--ink` | `--chip-hover` | 12.74 | 13 | 5.5 | pass |
+| `--ink` | `--key-pressed` | 10.88 | 24 | 4.5 | pass |
+| `--ink` | `--cream` (button on dark card) | 13.37 | 14 | 5.5 | pass |
+| `--ink-secondary` | `--page` | 5.53 | 12–48 | 5.5 | pass, by 0.03 |
+| `--ink-secondary` | `--surface` | 6.63 | 11–22 | 5.5 | pass |
+| `--ink-secondary` | `--field` | 5.98 | 10–16 | 5.5 | pass |
+| `--ink-secondary` | `--selected` | **5.19** | 10, 12, 13 | 5.5 | **FAIL** |
+| `--ink-secondary` | `--inactive` | 4.87 | 16 | 4.5 | pass |
+| `--placeholder` | `--page` | **2.57** | 15, 24, 68 | 4.5 / 5.5 | **FAIL** |
+| `--placeholder` | `--surface` | **3.08** | 15, 16, 18 | 4.5 / 5.5 | **FAIL** |
+| `--placeholder` | `--field` | **2.78** | 13 | 5.5 | **FAIL** |
+| `--placeholder` | `--field-inactive` | **2.70** | 15 | 5.5 | **FAIL** |
+| `--cream` | `--ink` (dark card) | 13.37 | 13–18 | 5.5 | pass |
+| `--cream-dim` | `--ink` (dark card) | 9.24 | 13, 14 | 5.5 | pass |
+| `--on-terracotta` | `--terracotta` | 5.64 | 16 | 4.5 | pass |
+| `--on-terracotta` | `--terracotta-hover` | 4.67 | 16 | 4.5 | pass, by 0.17 |
+| `--on-terracotta` | `--terracotta-pressed` | 7.41 | 16 | 4.5 | pass |
+| `--initials-ink` | each person colour | 10.63 (Priya) to 12.77 (Ade) | 7–19 | 5.5 | pass |
+
+**Failing pairs, reported to the owner, not changed here:**
+
+1. `--placeholder` fails on every surface it appears on, at every size, including the
+   68px `0.00` of an empty amount (2.57:1, below even 3:1). Its job includes "labels of
+   inactive controls" (inactive rows, chips and keys in frame 11). WCAG exempts
+   placeholders and inactive controls; the house floor has no exemption.
+2. `--ink-secondary` on `--selected` (5.19:1) fails the small-text floor where a selected
+   row carries a 12–13px second line ("Your phone's region", "This group's currency")
+   and where a selected month tile carries its 10px year.
+
+Two off-token text colours in the frames also fail and are not to be built: `#A9B2A5`
+(days after today in the WHEN calendar, 2.19:1 on `--surface`) and `#9AA59C` (unfilled
+`0.00` in exact-amount fields, 2.30:1 on `--field`).
+
+Not text, recorded for completeness: `#9AA59C` as an unticked toggle's border is 2.55:1
+on `--surface` (WCAG's non-text minimum is 3:1); `--line` on `--surface` is 1.25:1 and is
+decorative.
+
+`--terracotta` itself is never text, so it has no text ratio.
+
+### Tailwind v4
+
+How the tokens are exposed, following ADR-0012: emptied namespaces, one bound utility
+per type role, and signal colours defined outside `--color-*` so that no utility can turn
+them into text or into a fill where the rules ban one. Values never change here; only
+exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.css`).
+
+```css
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --spacing-*: initial;
+  --breakpoint-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+
+  /* Neutral surfaces and lines. They generate bg-, border- and text- utilities;
+     text-{surface} is banned by scripts/check-design.ts. */
+  --color-page:           #E8ECE3;
+  --color-surface:        #FFFFFF;
+  --color-field:          #F2F4EF;
+  --color-selected:       #DFE6D9;
+  --color-inactive:       #D9DFD3;
+  --color-field-inactive: #EEF1EA;
+  --color-key-pressed:    #D6DDD1;
+  --color-chip-hover:     #E9EDE5;
+  --color-line:           #E3E7DF;
+  --color-progress-track: #CBD3C6;
+  --color-scrim:          #B6BDAF;
+
+  /* Person colours: a custom namespace, so they generate nothing on their own.
+     Reached only through initials-* below. */
+  --person-1: #E4E0D8;
+  --person-2: #F3DE9A;
+  --person-3: #F6C3A6;
+  --person-4: #F1C6CF;
+  --person-5: #CFE0BE;
+  --person-6: #C7DCEB;
+  --person-7: #D9E6A6;
+  --person-8: #BFE3D6;
+  --person-9: #E6D7C3;
+
+  --font-words:   "Bricolage Grotesque", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-figures: "Roboto Flex", "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  /* Figures, Roboto Flex. "font" line height on the board is `normal`. */
+  --text-entry: 68px;          --text-entry--line-height: normal;
+  --text-entry--letter-spacing: -2.04px;  --text-entry--font-weight: 500;
+  --text-display: 60px;        --text-display--line-height: normal;
+  --text-display--letter-spacing: -1.8px; --text-display--font-weight: 500;
+  --text-move: 48px;           --text-move--line-height: normal;
+  --text-move--letter-spacing: -1.44px;   --text-move--font-weight: 500;
+  --text-share: 32px;          --text-share--line-height: normal;
+  --text-share--letter-spacing: -1px;     --text-share--font-weight: 500;
+  --text-keypad: 24px;         --text-keypad--line-height: normal;
+  --text-keypad--font-weight: 400;
+  --text-row-figure-move: 22px; --text-row-figure-move--line-height: normal;
+  --text-row-figure-move--font-weight: 600;
+  --text-row-figure: 17px;     --text-row-figure--line-height: normal;
+  --text-row-figure--font-weight: 400;
+  --text-figure-button: 16px;  --text-figure-button--line-height: normal;
+  --text-figure-button--font-weight: 500;
+  /* currency symbols beside a figure, in --ink-secondary */
+  --text-symbol-entry: 31px;   --text-symbol-entry--font-weight: 500;
+  --text-symbol-display: 27px; --text-symbol-display--font-weight: 500;
+  --text-symbol-move: 22px;    --text-symbol-move--font-weight: 500;
+
+  /* Words, Bricolage Grotesque */
+  --text-title: 28px;          --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.5px;   --text-title--font-weight: 600;
+  --text-group-name: 24px;     --text-group-name--line-height: normal;
+  --text-group-name--letter-spacing: -0.3px; --text-group-name--font-weight: 600;
+  --text-sheet-title: 20px;    --text-sheet-title--line-height: normal;
+  --text-sheet-title--font-weight: 600;
+  --text-card-title-lg: 18px;  --text-card-title-lg--line-height: 1.25;
+  --text-card-title-lg--font-weight: 600;
+  --text-card-title: 16px;     --text-card-title--line-height: 1.25;
+  --text-card-title--font-weight: 600;
+  --text-row-name: 16px;       --text-row-name--line-height: normal;
+  --text-row-name--font-weight: 500;
+  --text-row-name-move: 16px;  --text-row-name-move--line-height: normal;
+  --text-row-name-move--font-weight: 600;
+  --text-button: 16px;         --text-button--line-height: normal;
+  --text-button--font-weight: 600;
+  --text-body: 15px;           --text-body--line-height: 1.45;
+  --text-body--font-weight: 400;
+  --text-section-label: 14px;  --text-section-label--line-height: normal;
+  --text-section-label--font-weight: 600;
+  --text-secondary: 13px;      --text-secondary--line-height: 1.45;
+  --text-secondary--font-weight: 400;
+  --text-caption: 12px;        --text-caption--line-height: normal;
+  --text-caption--font-weight: 400;
+
+  /* Spacing, named by value in px, only the values on the board (§3) */
+  --spacing-0: 0px;
+  --spacing-4: 4px;
+  --spacing-6: 6px;
+  --spacing-8: 8px;
+  --spacing-10: 10px;
+  --spacing-12: 12px;
+  --spacing-14: 14px;
+  --spacing-15: 15px;
+  --spacing-16: 16px;
+  --spacing-18: 18px;
+  --spacing-20: 20px;
+  --spacing-24: 24px;
+  --spacing-28: 28px;
+  --spacing-tap: 44px;
+  --spacing-key: 50px;
+  --spacing-button: 56px;
+  --spacing-initials-row: 32px;
+  --spacing-initials-dense: 28px;   /* also the header circles */
+  --spacing-initials-inline: 24px;
+  --spacing-initials-value: 22px;
+
+  /* Radii (§3) */
+  --radius-pill: 999px;
+  --radius-sheet: 28px;      /* top corners only */
+  --radius-move-card: 26px;
+  --radius-list: 24px;
+  --radius-card: 22px;
+  --radius-row: 20px;
+  --radius-field: 18px;
+  --radius-tile: 16px;
+  --radius-key: 14px;
+  --radius-input-sm: 10px;
+  --radius-toggle: 11px;
+  --radius-check: 6px;
+  --radius-grabber: 3px;
+  --radius-caret: 2px;
+
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-release: ease-out;
+  --ease-close: ease-in;
+}
+
+:root {
+  color-scheme: light;
+  font-variant-numeric: tabular-nums;
+
+  /* Restricted colours: not in --color-*, so no text-, bg- or border- utility exists
+     for them. Reached only through the purpose-named utilities below. */
+  --ink: #1D2920;
+  --ink-secondary: #526057;
+  --placeholder: #8A968D;
+  --terracotta: #A94B25;
+  --terracotta-pressed: #8E3D1D;
+  --terracotta-hover: #B65A33;
+  --terracotta-wash: #F7E7DD;
+  --terracotta-wash-line: #EBCFC0;
+  --cream: #F4F1E8;
+  --cream-dim: #C3CDC4;
+  --initials-ink: #1F1D1A;
+  --on-terracotta: var(--color-surface);
+
+  /* Durations are not a Tailwind namespace (ADR-0012); use duration-(--duration-*). */
+  --duration-release: 120ms;
+  --duration-sheet-open: 260ms;
+  --duration-sheet-close: 200ms;
+  --duration-scrim: 200ms;
+  --duration-expand: 220ms;
+  --duration-expand-rows: 150ms;
+  --duration-arrive: 180ms;
+  --duration-reduced: 120ms;
+}
+
+/* Text */
+@utility text-ink { color: var(--ink); }
+@utility text-ink-secondary { color: var(--ink-secondary); }
+@utility placeholder-quiet { &::placeholder { color: var(--placeholder); } }
+@utility text-inactive { color: var(--placeholder); }   /* inactive row, chip, key only */
+
+/* Lines */
+@utility border-ink { border-color: var(--ink); }        /* confirm outline, typing field */
+@utility fill-progress { background-color: var(--ink-secondary); }
+
+/* The money signal. One utility per job; there is no text-terracotta. */
+@utility move {
+  background-color: var(--terracotta);
+  color: var(--on-terracotta);
+  @media (hover: hover) { &:hover { background-color: var(--terracotta-hover); } }
+  &:active { background-color: var(--terracotta-pressed); }
+}
+@utility move-wash { background-color: var(--terracotta-wash); }
+@utility rule-move-wash { border-color: var(--terracotta-wash-line); }
+
+/* The dark card. There is no bg-ink. */
+@utility card-attend { background-color: var(--ink); color: var(--cream); }
+@utility text-attend-quiet { color: var(--cream-dim); }  /* inside card-attend only */
+@utility attend-button { background-color: var(--cream); color: var(--ink); }
+
+/* Initials circle: fill from the person namespace, text fixed. */
+@utility initials-* {
+  background-color: --value(--person-*);
+  color: var(--initials-ink);
+}
+
+/* Behind an open sheet. The one sanctioned opacity (§3 Surface). */
+@utility behind-sheet { opacity: 0.45; }
+
+/* Focus (§3 Focus) */
+@utility focus-ring {
+  &:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+}
+
+/* Type: one utility per role, binding face, size, weight, line height, tracking.
+   Example; the rest follow the same shape. */
+@utility type-display {
+  font-family: var(--font-figures);
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  letter-spacing: var(--text-display--letter-spacing);
+  font-weight: var(--text-display--font-weight);
+}
+/* type-entry, type-move, type-share, type-keypad, type-row-figure-move,
+   type-row-figure, type-figure-button, type-symbol-*: --font-figures.
+   type-title, type-group-name, type-sheet-title, type-card-title, type-card-title-lg,
+   type-row-name, type-row-name-move, type-button, type-body, type-section-label,
+   type-secondary, type-caption: --font-words.
+   type-figure-inline: --font-figures, font-weight 600, size and line height inherited
+   from the line it sits in (§2). */
+```
+
+What changes in `scripts/check-design.ts` from ADR-0012's list, recorded in ADR-0020:
+`rounded-` is allowed only with a radius token (`rounded-pill`, `rounded-t-sheet` …);
+`rounded-full` and `rounded-none` stay banned; `opacity-*` stays banned and
+`behind-sheet` is the one exception; `text-page`, `text-surface` and every other
+`text-{surface}` are banned; `dark:` stays banned. `shadow-`, `ring-`, arbitrary values,
+hex literals outside `theme.css`, raw size and family utilities, and the words `primary`,
+`muted`, `error`, `success`, `warning` as class or variant names stay banned. The
+`initials-*` utility and the `behind-sheet` opacity must be verified against Tailwind
+when the theme is built, as ADR-0012's amendment did for the first theme.
 
 ---
 
 ## 2. Type
 
-```
-TOKEN         SIZE  WGT  LH    TRACKING   FACE     USED FOR
-hero          76    700  0.9   -0.045em   Archivo  balance total
-entry         64    700  1.0   -0.045em   Archivo  amount being typed
-field         44    700  1.1   -0.03em    Archivo  name or title being typed
-count         62    700  0.9   -0.045em   Archivo  payment count, 9-up
-amount        34    700  1.0   -0.03em    Archivo  person-row numerals
-amount-sm     24    600  1.1   -0.02em    Archivo  split rows, ledger
-title         22    700  1.15  -0.01em    Archivo  group name, subject
-figure        20    600  1.1   -0.02em    Archivo  collapsed lists
-row           19    600  1.2   +0.01em    Archivo  person rows (20 caps)
-body          17    400  1.4    0         Archivo  plain list items
-list          16    500  1.4    0         Archivo  secondary rows
-button        17    700  1     +0.03em    Archivo  command bar
-button-sm     15    700  1     +0.03em    Archivo  in-panel actions
-sentence      15    400  1.65   0         Mono     explanation register
-sentence-sm   14    400  1.6    0         Mono     in-panel explanation
-meta          13    400  1.6   +0.06em    Mono     secondary actions
-label         12    400  1.5   +0.20em    Mono     section labels, caps
-status        12    400  1.5   +0.10em    Mono     sync footer, chips
+Words: **Bricolage Grotesque**. Figures: **Roboto Flex**, whose digits are uniform width
+by default; do not switch on proportional figures. Where line height says "font", use the
+font's built-in value (`normal`).
 
-FLOOR         12px. Nothing smaller ships.
-CAPS          tracking is not optional: +0.01em at row,
-              +0.20em at label. Caps below 12px never.
-FIELD         narrows on the width axis only when the text
-              would overflow, down to wdth 85; past that
-              the field scrolls. (2026-11-21; line height
-              1.1 confirmed 2026-11-22)
-NUMERALS      font-variant-numeric: tabular-nums on :root,
-              inherited everywhere, including buttons.
-
-CONTRAST      >=16px must clear 4.5:1 on --field
-              <16px must clear 5.5:1 on --field  (house floor)
-              AA minimums for reference: 11px 4.5, 12px 4.5,
-              20px/600 4.5 (large starts at 24px, or 18.66px
-              only at 700+), 34px 3:1 — we hold 4.5 anyway.
 ```
+ROLE                 FACE   SIZE   WGT      LH     TRACK    UTILITY               USE
+Entry figure         RF     68     500      font   -2.04px  type-entry            amount being typed; symbol 31/500 ink-secondary
+Display figure       RF     60     500      font   -1.8px   type-display          balance total; symbol 27/500 ink-secondary
+Move figure          RF     48     500      font   -1.44px  type-move             plan move, expense detail; symbol 22/500
+Share figure         RF     32     500      font   -1px     type-share            your share on conflict cards
+Row figure, move     RF     22     600      font    0       type-row-figure-move  amount on a terracotta-wash row
+Row figure           RF     17     400      font    0       type-row-figure       amounts in lists
+Keypad               RF     24     400      font    0       type-keypad           keypad digits
+Inline figure        RF     14–16  500–600  font    0       type-figure-inline    figures inside sentences
+                                                            type-figure-button    figures inside buttons (16/500)
+Title                BG     28     600      1.1    -0.5px   type-title            screen titles
+Group name           BG     24     600      font   -0.3px   type-group-name       group header
+Sheet title          BG     20     600      font    0       type-sheet-title      top of a sheet
+Card title           BG     16–18  600      1.25    0       type-card-title(-lg)  dark card, quiet card heads
+Row name             BG     16     500      font    0       type-row-name         first line of a row
+                                   600 on your move         type-row-name-move
+Button               BG     16     600      font    0       type-button           all buttons
+Body                 BG     15     400      1.45    0       type-body             explanations
+Section label        BG     14     600      font    0       type-section-label    above lists, ink-secondary
+Secondary            BG     13     400      1.45    0       type-secondary        second line of rows, footer, notes
+Caption              BG     12     400      font    0       type-caption          small print under fields
+
+FLOOR       12px. Nothing smaller ships (assertion 20).
+NUMERALS    font-variant-numeric: tabular-nums on :root, inherited
+            everywhere, in both faces, including buttons.
+CASE        Sentence case everywhere. No all-caps labels, so no
+            caps tracking rule.
+```
+
+**Ranges on the board, made concrete.** The board gives two roles as ranges. The frames
+settle them; the split is this file's, not the board's:
+
+- *Inline figure, 14–16 / 500–600.* Inside a sentence the figure takes the sentence's
+  size at weight 600 (`4.72` at 14/600 in "4.72 each. The extra…"). Inside a button it is
+  16/500 beside the 16/600 label (`Pay Theo 18.00`). `type-figure-inline` therefore sets
+  face and weight and inherits size; `type-figure-button` is fixed.
+- *Card title, 16–18.* 16 on cards inside a list screen (the contested card on a
+  balance); 18 on a card that heads its own screen (`08-conflict-2-decision`,
+  `08-merged-no-clash`).
+
+**Sizes in the frames that are not on the board** are not tokens and are not to be built
+as drawn: 26/600 (empty-state titles), 17/600 (the "4 groups need you" summary), 18
+(first-run name field), 20/600 and 24/600 Roboto Flex (group-list figures), 14/500 and
+15 (the compact owed-to-you list), 10 and 11 (initials, `+N`, calendar years). Each maps
+to the nearest role or is listed in §10.28.
 
 ---
 
-## 3. Spacing · Surface · Motion · Focus
+## 3. Spacing · Radius · Surface · States · Motion · Focus
+
+### Spacing (px)
 
 ```
-SPACING  0  4  8  12  14  16  20  22  26  32  40
-  0     none (--spacing-0)
-  22    screen gutter, left and right, no exceptions
-  8/12  inside a row (name to meta)
-  14/16 row padding, vertical (14 is --spacing-row)
-  20/22 between sections
-  26    above the command bar
-  44    minimum tap target
-  56    command-bar button height
-
-SURFACE
-  radius        0     everywhere, always
-  shadow        none  everywhere, always
-  hairline      1px   --line
-  section rule  2px   --line
-  line on --field-raised  1px  --line-strong
-                (--line equals --field-raised there, so
-                --line would not show; intended)
-  panel border  1px   --line-strong
-  signal rail   3px   left edge, full bleed to screen edge
-  barrier rule  1px   --ink, full width, centred label
-  keypad grid   1px   gaps, --field-raised showing through
-
-SIZES
-  chip          min height --spacing-tap (44),
-                horizontal padding --spacing-4 (16)
-  status square 8px   --spacing-status-square
-  audit bar     4px high, --spacing-audit-bar, --nontext fill
-  header chip   26px high, --spacing-header-chip,
-                horizontal padding --spacing-2 (8),
-                type-status. Status, not a tap target,
-                so the 44px minimum does not apply
-
-MOTION
-  --duration-flip   120ms  --ease-standard
-  --duration-sheet  200ms  --ease-standard
-  --duration-sync   320ms  linear
-
-  ANIMATES
-    sync progress rule width          320 linear
-    sheet and keypad entry, y-axis    200 standard
-    amount crossfade on change        120 opacity only
-    chip toggle fill                  120
-    hover and press fill              120  standard
-
-  MUST NOT ANIMATE
-    --action or --attend appearing — instant, always
-    numbers counting, rolling or ticking up — never
-    the settlement barrier — it never moves
-    skeletons, shimmer, pulsing dots, spinners
-    anything in the sync footer but the progress rule
-
-  @media (prefers-reduced-motion: reduce)
-    all durations 0ms; the sync rule stops animating
-    and reads "3 OF 7" as text.
-
-FOCUS
-  ring          2px solid --focus
-  offset        +2px  buttons, chips
-                -2px  rows, keypad keys, text fields
-  on --action   ring colour flips to --focus-on-action and
-                the offset is -2px: the ring sits on the
-                yellow. Outside, it would land on --field
-                in the same colour. (2026-11-21)
-  never         yellow, dashed, removed, or a left rail
-  co-exists     a focused railed row shows both
-  text fields   no ring. The 1px hairline under the field
-                becomes 2px --focus across the field's full
-                width, on any focus, pointer or keyboard.
-                caret-color --ink. Buttons, chips, rows and
-                keys keep the ring. (2026-11-21)
+WHERE                                        VALUE
+Screen edge, left and right                  20
+Content top / bottom                         8 / 28
+Between sections on a balance                24
+Between sections on detail, history          20
+Between fields on a form                     16
+Section label to its list                    10
+List inset (white sheet padding)             4
+Row padding (your-move row)                  12 × 12  (14 × 12)
+Gap between rows of your move                6
+Gap inside a row                             12
+Field padding                                15 × 18
+Card padding: quiet / dark / move            16 / 18 / 20
+Sheet padding                                10 top, 20 sides, 28 bottom; gap 14
+Keypad                                       tray 14, 14, 28; gap 8; key height 50
+Button height                                56
+Status bar                                   54  (the OS draws it; the app does not)
+Initials: row / dense / inline / value       32 / 28 / 24 / 22
+Header circles                               28, overlapping 8, max four then +N
+Minimum tap target                           44  (carried rule, assertion 20)
 ```
 
-Focus versus rail, so nobody has to work out which is which:
+### Radius (px)
 
-| | Focus ring | Signal rail |
-|---|---|---|
-| Geometry | outline that encloses | bar down the left edge |
-| Size | 2px, all four sides | 3px, left only, bleeds to screen edge |
-| Colour | `--focus` (or `--focus-on-action`) | `--action` or `--attend` |
-| Appears | only while keyboard or switch control drives | while the obligation exists |
-| Goes away | on blur | when the obligation is discharged |
+```
+ELEMENT                         RADIUS   TOKEN
+Buttons, pills, chips           999      --radius-pill  (initials circles too)
+Phone frame                     40       device only; never built
+Sheet, top corners              28       --radius-sheet
+Your-move card                  26       --radius-move-card
+White list sheet                24       --radius-list
+Dark card, details list         22       --radius-card
+Your-move row, quiet card       20       --radius-row
+Field, before card              18       --radius-field
+Selected row, tiles             16       --radius-tile
+Keypad key, search field        14       --radius-key
+Percent and amount fields       10       --radius-input-sm
+Checkbox / toggle circle        6 / 11   --radius-check / --radius-toggle
+Grabber / caret                 3 / 2    --radius-grabber / --radius-caret
+```
+
+### Surface and elevation
+
+No shadows anywhere. Depth comes only from fill contrast: `--page`, then `--surface`
+sheets and lists on it, and the `--scrim` behind sheets with the screen at 45% opacity.
+
+```
+LIST          a --surface sheet, radius 24, inset 4; rows inside divided
+              by 1px --line; the last row has no divider
+YOUR-MOVE ROW --terracotta-wash, radius 20, padding 14 × 12, rows 6 apart;
+              dividers inside a wash are --terracotta-wash-line
+DARK CARD     --ink fill, radius 22, padding 18 (16 in the frames);
+              cream title, cream-dim body, a cream pill button
+QUIET CARD    --surface, radius 20, optional 1px --line border
+SHEET         --surface, top radius 28, grabber 36 × 5 --line radius 3,
+              title row with Cancel or Done on the right
+SCRIM         --scrim fills the screen; the screen behind sits at 45%
+              opacity (behind-sheet). This is the only opacity in the app
+KEYPAD        --surface tray, top radius 28; keys --page, radius 14, 50 high
+BARRIER       1px --ink-secondary rules either side of a pill that names
+              the settlement ("You and Nkem settled"); entries before it
+              drop to --ink-secondary
+```
+
+### States
+
+From `11-interaction-states`. A change of state is a fill or border swap between tokens.
+No scale, no ripple, no new colours, no opacity.
+
+```
+CONTROL        DEFAULT                PRESSED             HOVER               INACTIVE
+Money move     --terracotta, white    --terracotta-       --terracotta-       --inactive fill,
+               text                   pressed             hover               ink-secondary text
+Confirm        --surface, 1.5px       --selected          --field             --inactive fill,
+               --ink outline                                                  ink-secondary text, no outline
+Secondary      --surface              --selected          --field             --inactive fill,
+                                                                              ink-secondary text
+Row            --surface              --selected          --field             text in --placeholder (fails, §1)
+Chip           --field                --selected          --chip-hover        text in --placeholder (fails, §1)
+Keypad key     --page on the tray     --key-pressed       --selected          digit in --placeholder (fails, §1)
+Field          --surface              typing: 1.5px       border              --field-inactive fill
+                                      --ink border        --key-pressed
+```
+
+- **Money move**: Pay, Settle up, I've sent, Yes it arrived. **Confirm**: Add, Done, Save,
+  Join. **Secondary**: Add (beside a money move), Not yet, Keep waiting. **Chip**:
+  segments, Invite, Copy, Resend.
+- **A command that needs input first is inactive and says what is missing**: "Type a
+  name to continue", "Name the group and add someone", "Add at least one person", "Type
+  an amount", "Pick who shared", "Assign 4.50 more to finish". On the input that completes
+  it, it becomes the command ("Continue as Ade", "Add 42.50"), instantly. It is
+  `aria-disabled`, never `disabled`, so it can still be focused and read.
+- Hover applies only where the device can hover.
+
+### Motion
+
+```
+MOMENT                 SPEC
+Press                  pressed fill on touch-down, 0ms in; back to default
+                       120ms ease-out on release
+Sheet open / close     slide up 260ms cubic-bezier(0.32, 0.72, 0, 1);
+                       close 200ms ease-in. Scrim fades 200ms
+Summary row expand     height 220ms ease-out; group rows fade in 150ms after
+New expense in Recent  fades in 180ms; no toast, no bounce
+Settled                no celebration. The settlement line simply appears
+Reduced motion         all of the above become a 120ms crossfade
+```
+
+Carried from the previous design, not on the board, and still binding:
+
+```
+MUST NOT ANIMATE
+  terracotta or the dark card appearing: instant, always
+  numbers counting, rolling or ticking up: never
+  the settlement barrier: it never moves
+  skeletons, shimmer, spinners
+  anything in the sync footer but the catching-up bar
+```
+
+### Focus
+
+```
+RING        2px solid --ink, set 2px outside the element, following its
+            radius (outline, never box-shadow or ring)
+APPEARS     on :focus-visible only
+EVERYWHERE  buttons (all three kinds), rows, chips, keypad keys, fields
+FIELDS      a focused field shows the ring; typing also turns its
+            border 1.5px --ink. The two are separate states (frame 11)
+NEVER       --terracotta, dashed, removed
+```
+
+Frame 11 draws the ring 3px out (padding 3 inside a 2px stroke). The token board says
+2px; the token wins. On the dark card an `--ink` ring would sit on `--ink` and vanish;
+not specified (§10.28).
+
+### Sync footer
+
+One line, centred, at the bottom of a screen: a 7px dot and `type-secondary` text in
+`--ink-secondary`. State numbers are kept from the previous design so older references
+still resolve.
+
+```
+STATE  DOT              WORDS                                    FRAME
+01     hollow           Saved on this phone                      10-sync-1-saved-on-this-phone
+02     hollow           3 held offline                           10-sync-2-held-offline
+03     bar              Catching up, 3 of 7                      10-sync-3-catching-up
+                        (--progress-track with --ink-secondary
+                        fill, radius 2)
+04     filled           Up to date                               10-sync-4-up-to-date
+05     three dots       Inés is adding something                 10-sync-7-ines-adding
+06     replaces the     a dark card: "These three exist only     10-sync-5-storage-risk,
+       footer           on this phone", Save a copy / Not now;   10-sync-6-storage-risk-folded
+                        folded, a dark pill "3 exist only on
+                        this phone"
+--     hollow           No signal · it saves on this phone       06-add-expense-saved-1-tap-add
+                        (the moment of saving with no signal)
+--     hollow           Waiting for signal to join               04-join-5-waiting-for-signal
+```
+
+A hollow dot means something on this phone has not reached the others yet, or nothing
+has been tried; filled means up to date. This reading is inferred from the frames, not
+stated on the board.
 
 ---
 
 ## 4. The rules
 
 ```
-THE YELLOW RULE
-  A screen has one next action. --action may mark it
-  twice and only twice: once in content, as one
-  contiguous region of at most three rows, and once on
-  the control that performs that same action. The pair
-  only holds if the button repeats the row's words —
-  PAY NKEM 82.20, never CONTINUE. Above three rows,
-  content yellow collapses one level up to a single
-  summary row. Two content regions means two next
-  actions, which means two screens.
+THE ACTION RULE
+  A screen has one next money move. Terracotta may mark it
+  twice and only twice: once in content, as one contiguous
+  region of at most three rows on --terracotta-wash, and once
+  as the fill of the control that performs that same move.
+  The pair only holds if the button repeats the row's words:
+  "Pay Theo 18.00", never "Continue". At four rows or more,
+  the rows go neutral and one summary row carries the wash
+  ("Settle 5 debts", "4 groups need you"). Two regions means
+  two next moves, which means two screens.
 
-  One further permitted use, and no others: the row or
-  field currently receiving keypad input carries the
-  rail as a CURSOR while the keypad is open. It is the
-  same next action mid-flight. It disappears on blur.
-  It is not, and never becomes, the focus colour.
+  A money move is paying, settling up, saying you've sent,
+  and saying it arrived. Adding, saving, joining, choosing a
+  version and confirming a form are not money moves; their
+  control is the ink-outlined confirm button.
 
-  --action never marks money owed to me. Owed-to-me
-  needs the other person, not me.
+  Terracotta never marks money owed to me. Owed-to-me rows
+  are a quiet list: they need the other person, not me.
 
-THE CLAY RULE
-  --attend appears where something is contested, or
-  where something can be lost. Nowhere else. Not for
-  errors, not for warnings, not for anything the app
-  can fix by itself — both halves are cases only a
-  person can resolve. Never a fill: rules, rails, dots
-  and labels only, and --attend-text for the labels.
-  Never in history: a resolved conflict is not
-  contested, and an app that keeps flagging it is
-  holding a grudge on your behalf.
+  Terracotta is a fill and nothing else: never text, never a
+  border, never an icon, never a focus ring, never a cursor.
+
+THE ATTEND RULE
+  The dark card (--ink fill, cream text) appears where
+  something is contested, or where something can be lost.
+  Nowhere else. Not for errors, not for warnings, not for
+  information, not for anything the app can fix by itself:
+  both halves are cases only a person can resolve. Never in
+  history: a resolved conflict is not contested, and an app
+  that keeps flagging it is holding a grudge on your behalf.
 
 THE REVERSAL RULE
-  A person may move a balance against themselves
-  instantly and alone. A person may never move one in
-  their own favour, or undo something two people
-  agreed, without the other side answering. The
-  direction of the change is the permission — so no
-  confirmation dialogs. A pending request leaves the
-  settlement barrier standing until it is answered.
+  A person may move a balance against themselves instantly
+  and alone. A person may never move one in their own favour,
+  or undo something two people agreed, without the other side
+  answering. The direction of the change is the permission.
+  So there are no confirmation dialogs and nothing asks "are
+  you sure": an action happens at once and is undone the same
+  way ("Remove", then "Put it back"). A request to the other
+  side leaves the settlement barrier standing until it is
+  answered.
 
 THE REGISTER BOUNDARY
-  Archivo: names, numerals, titles, buttons.
-  Spline Sans Mono: machine text (labels, status,
-  counts, sync lines) and full prose sentences.
-  The test: if a human wrote it to be read as a
-  sentence, it is mono. If it is a name or a number,
-  it is Archivo. Prose set in Archivo means somebody
-  has invented a third register.
+  Bricolage Grotesque for words. Roboto Flex for figures.
+  The test: is it an amount of money, a percentage, a digit
+  being typed, or a count shown as the value being read? It is
+  a figure. Everything else is words, including a number that
+  is part of a phrase ("5 people", "Thu 12 Mar", "3 of 7").
+  A figure inside a sentence is set as a figure: the face
+  changes mid-line (§6).
 
 DATE VS ORDER
-  The expense DATE is a human assertion: the user says
-  when it happened, it is editable, it is wall-clock,
-  and it is written as words ("Sat 7 March", "Last
-  night"). Sync ORDER is computed causality: never
-  editable, never shown as a timestamp, always phrased
-  causally ("while you were offline"). They are
-  different concepts and must never share a line. A
-  date is never used to resolve a conflict — two
-  people's clocks disagree, and the later date is not
-  the truer edit.
+  The expense DATE is a human assertion: the user says when
+  it happened, it is editable, it is wall-clock, and it is
+  written as words ("Today", "Last night", "Thu 12 Mar"). Sync
+  ORDER is computed causality: never editable, never shown as
+  a clock time, always phrased causally ("while you were
+  offline"). They are different concepts and never share a
+  line. A date never resolves a conflict: two people's clocks
+  disagree, and the later date is not the truer edit.
+
+CAUSAL SYNC LANGUAGE, AND OFFLINE IS NOT AN ERROR
+  Copy about sync says what happened in relation to other
+  events ("It reached everyone when your phone found signal",
+  "Theo removed it while offline, without seeing Maya's
+  change"), never when by a clock. Being offline is a normal
+  state: it changes the footer's words and nothing else. No
+  network message appears outside the sync footer, the storage
+  state and joining.
+
+TABULAR FIGURES EVERYWHERE
+  Every digit, in either face, in every component, is tabular.
+  Columns of money never shift as values change.
+
+PERSON COLOUR
+  A person's colour fills their initials circle and nothing
+  else. Colour says who; words say which way the money goes.
 ```
 
 ---
@@ -410,128 +747,134 @@ DATE VS ORDER
 Each is checkable. Cite the number in code review and in commit messages.
 
 ```
-01  A screen has at most one next action.
-02  --action appears at most twice per screen: one
-    contiguous content region, and the control that
-    performs that same action.
-03  That region is at most three rows. At four or
-    more, rows revert to --ink and --action moves up
-    one level to a single summary row.
-04  An --action control repeats the words of its
-    content region. Never OK, CONTINUE, DONE.
-05  --action never marks money owed to me.
-06  --action has exactly one further use: the row or
-    field taking keypad input, while the keypad is
-    open. Never keyboard focus.
-07  --attend appears only where something is contested
-    or can be lost. Never as a fill. Never in history.
-08  Direction of money is carried by a word (PAY,
-    PAYS, OWES, IS OWED, FROM) or an arrow. Colour may
-    reinforce it and may never be the only carrier.
-    Labels carry sign; numerals never print + or -.
-09  Every numeral is tabular-nums, including inside
-    buttons and mono text.
-10  Register boundary as stated: prose is mono, names
-    and numbers are Archivo.
-11  Text floor: >=16px clears 4.5:1 on --field, <16px
-    clears 5.5:1. --nontext (#7C9089, 4.57:1) is
-    banned from text because it fails the small-text
-    floor — not because it fails AA. It passes AA;
-    AA's floor is calibrated for indoor screens and
-    this app is read in sun at 30% brightness.
-12  Keyboard focus is a 2px --focus outline enclosing
-    the control. Never yellow, never a left rail,
-    never removed, always visible on every
-    interactive type: buttons, chips, rows, keypad
-    keys. A text field shows focus as its hairline
-    turned 2px --focus, never an outline
-    (2026-11-21).
-13  radius: 0 and box-shadow: none, globally.
-14  No red, no green, no --error, --success or
-    --warning. Offline is not an error state.
-15  Sync language is causal, never wall-clock.
-16  Expense date and sync order are separate concepts
-    and never share a line. Date never resolves a
-    conflict.
-17  A balance may be moved against oneself alone; in
-    one's own favour, or undoing a two-party
-    agreement, only by request the other side answers.
-18  The settlement barrier never moves without both
-    parties. Late arrivals land after it.
-19  Joining a group needs signal exactly once.
-    Nothing else in the app requires it, and no
-    network warning may appear outside the sync
-    footer and the storage state.
+01  A screen has at most one next money move.
+02  Terracotta appears in at most one contiguous content
+    region (--terracotta-wash) and on the one control that
+    performs the same move (--terracotta fill).
+03  That region is at most three rows. At four or more, the
+    rows go neutral and one summary row carries the wash.
+04  A terracotta control repeats the words of its region.
+    Never OK, Continue, Done.
+05  Terracotta never marks money owed to me.
+06  Terracotta is only a fill: the money-move button (with
+    its pressed and hover fills) and the wash. Never text, a
+    border, an icon, a focus ring or a cursor.
+07  The dark card appears only where something is contested
+    or can be lost. Never in history. Never for an error.
+08  Direction of money is carried by a word (pay, owe, owes
+    you, owed, sent, arrived) or an arrow. Colour may
+    reinforce it and is never the only carrier. Figures never
+    print + or -.
+09  Every numeral is tabular-nums, in both faces, including
+    inside buttons and sentences.
+10  Register boundary as stated: figures in Roboto Flex,
+    words in Bricolage Grotesque.
+11  Text floor: >=16px clears 4.5:1 on its surface, <16px
+    clears 5.5:1.
+12  Keyboard focus is a 2px --ink outline 2px outside the
+    control, following its radius. Never terracotta, never
+    removed, visible on buttons, rows, chips, keys and fields.
+13  No box-shadow anywhere. Every radius is a radius token.
+14  No red, no green, no error, success or warning colour.
+    Offline is not an error state.
+15  Sync language is causal, never a clock time.
+16  Expense date and sync order never share a line. A date
+    never resolves a conflict.
+17  A balance may be moved against oneself alone; in one's
+    own favour, or undoing a two-party agreement, only by a
+    request the other side answers.
+18  The settlement barrier never moves without both parties.
+    Late arrivals land after it.
+19  Joining a group needs signal exactly once. Nothing else
+    requires it, and no network message appears outside the
+    sync footer, the storage state and the join screens.
 20  Type floor 12px. Tap targets at least 44px.
+21  No confirmation dialog and no "are you sure". An action
+    happens at once; undoing it is another action.
+22  Leftover cents go one per person, rotating between
+    expenses, and the copy names everyone who gets one.
+23  A person colour appears only as an initials fill.
 ```
 
 How each is checked:
 
 | # | Check |
 |---|---|
-| 01–06 | Per-screen review against the yellow rule. Automated: a screen rendered with no obligation contains zero `--action` pixels. |
-| 07 | Review. Automated: history views contain zero `--attend` pixels. |
-| 08 | Review: remove colour (greyscale screenshot) and confirm direction still reads. |
+| 01–05 | Per-screen review against the action rule. Automated: a screen rendered with no obligation contains zero `--terracotta` or `--terracotta-wash` pixels. |
+| 06 | `text-terracotta`, `border-terracotta`, `bg-terracotta` do not exist (theme); `move`, `move-wash`, `rule-move-wash` are the only exposure. |
+| 07 | Review. Automated: history views contain zero `--ink`-filled pixels outside text. |
+| 08 | Review: greyscale screenshot, direction still reads. |
 | 09 | Automated: computed `font-variant-numeric` on every element containing a digit. |
-| 10 | `scripts/check-design` bans raw size utilities; type utilities bind the face (ADR-0012). |
-| 11 | `text-nontext` and `text-attend` do not exist as utilities (ADR-0012). |
-| 12 | Playwright: tab through every interactive type; outline present, never `--action`. Fields: no outline, a 2px `--focus` line beneath. |
-| 13 | `scripts/check-design` bans `rounded-*` and `shadow-*`; theme namespaces are emptied. |
+| 10 | `scripts/check-design` bans raw size and family utilities; type utilities bind the face. Review for amounts inside words-face strings. |
+| 11 | This file's §1 table, recomputed when a token changes. Playwright samples computed colours against their background. |
+| 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink`, offset 2px. |
+| 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
-| 15–16 | Copy review. Core types make it hard: the fold never sees a wall-clock (ARCHITECTURE §Invariants). |
+| 15–16 | Copy review. Core types make it hard: the fold never sees a wall clock (ARCHITECTURE §7). |
 | 17–18 | Enforced in the core, not the UI (ADR-0004). Property-tested. |
 | 19 | Playwright offline suite: every flow but join completes with the network off. |
 | 20 | Automated: computed font-size ≥ 12px; interactive bounding boxes ≥ 44px. |
+| 21 | `scripts/check-design` bans `confirm(`, `window.confirm`, `<dialog` and "are you sure" in app code; review. |
+| 22 | Unit test of the per-head copy against the core's split (ADR-0016 largest remainder). |
+| 23 | `initials-*` is the only exposure of `--person-*`. |
 
 ---
 
 ## 6. The register boundary, with examples
 
-The test, restated: **a name or a number is Archivo. A sentence a human reads, or text the
-machine emits, is mono.**
+The test, restated: **an amount of money, a percentage, a digit being typed, or a count
+shown as the value being read is a figure, in Roboto Flex. Everything else is words, in
+Bricolage Grotesque.**
 
 | Text | Face | Why |
 |---|---|---|
-| `THEO B.`, `Inés R.`, `You` | Archivo | a name |
-| `128.40`, `18.00`, `0.00` as a row or hero value | Archivo | a number that is the value |
-| `LISBON, MARCH`, `BOAT TO CACILHAS`, `TALLY` | Archivo | a title |
-| `PAY THEO 18.00`, `ADD`, `BACK TO GROUP` | Archivo | a button |
-| `MAYA CHANGED THE AMOUNT`, `MERGED WITHOUT A CLASH` | Archivo | a panel title |
-| `PAY → NKEM A.` | Archivo | a name with a direction word |
-| `Dinner at Ramiro`, `Tram tickets ×4` | Archivo | an expense is named, like a person |
-| `A transfer between banks is still moving.` (screen 13) | Archivo `body` | see ruling 3 below |
-| `OWED TO YOU, IN TOTAL`, `RECENT`, `YOUR MOVE` | Mono `label` | section label |
-| `OWES YOU · 12 ENTRIES`, `9 PEOPLE` | Mono `meta` | machine count |
-| `■ 3 HELD OFFLINE`, `CATCHING UP · 3 OF 7` | Mono `status` | sync line |
-| `MO` `IR` `TB` `YO` `+6` chips in the header | Mono `status` | machine abbreviation |
-| `CLOSE`, `JOIN WITH A LINK →`, `ASK THEM BOTH FIRST →` | Mono `meta` | secondary action |
-| `YOU OWE 50.00` inside a secondary button | Mono `meta` | consequence label, not the command |
-| `Maya and Theo both changed this expense while...` | Mono `sentence` | prose |
-| `She noted: return tickets, not one way.` | Mono `sentence-sm` | prose in a panel |
-| `14.17 each, three of you` | Mono | a sentence that contains a number |
-| `11 the direct way` (struck through) | Mono | a sentence that contains a number |
+| `Theo B.`, `Inés R.`, `You` | Bricolage | a name |
+| `Ski house, Jan`, `Fondue night` | Bricolage | a title; an expense is named, like a person |
+| `Settle up`, `Pay Theo`, `Add`, `Continue as Ade` | Bricolage | a button label |
+| `18.00` inside `Pay Theo 18.00` | Roboto Flex `type-figure-button` | money inside a button |
+| `128.40`, `22.20`, `0.00` as a hero or row value | Roboto Flex | money that is the value |
+| `€`, `Fr` beside a figure | Roboto Flex symbol | part of the figure |
+| `EUR`, `CHF` in the currency chip and rows | Roboto Flex | a currency code, as the frames set it |
+| `1` `2` … `0` `.` on the keypad | Roboto Flex `type-keypad` | digits being typed |
+| `20` `%` in a percentage field | Roboto Flex | a percentage |
+| `4.72` and `0.02` in "4.72 each. The extra 0.02 goes on…" | Roboto Flex inline | money inside a sentence |
+| `4` and `11` in "4 payments settle the whole house, instead of 11" | Roboto Flex inline | counts that are the value being compared |
+| `+5` on an overflow circle | Roboto Flex | a count shown as the value |
+| `tally.app/j/ski-7KQ2-theo` | Roboto Flex | a machine string, as the frames set it |
+| `1` … `31` in the WHEN calendar, `2026` under a month | Roboto Flex | a grid of digits to pick from |
+| `You owe`, `Recent`, `Your move`, `Needs you` | Bricolage `type-section-label` | section label |
+| `5 people`, `3 so far`, `Settle 5 debts`, `4 groups need you` | Bricolage | a number that is part of a phrase |
+| `Thu 12 Mar`, `Today`, `Last night`, `Sat 23 Jan`, `Feb` | Bricolage | a date is words |
+| `3 held offline`, `Catching up, 3 of 7`, `Up to date` | Bricolage `type-secondary` | sync line |
+| `Owes you`, `Inés paid`, `No phone yet` | Bricolage `type-secondary` | second line of a row |
+| `T`, `P`, `Y` in an initials circle | Bricolage 600 | a name, abbreviated |
+| "Maya and Theo both changed it while offline…" | Bricolage `type-body` or `type-secondary` | prose |
 
 Rulings for the arguments that will come up:
 
-1. **A number inside a sentence stays mono.** `Your share would be 50.00.` is one sentence.
-   Do not switch face mid-line.
-2. **A number that is the value of a row is Archivo**, even in a dense list. The row's
-   label may be mono; its value is not.
-3. **Screen 13's three explanations are set in Archivo `body`.** The screenshot is
-   deliberate ("at full size, in the middle of the screen"), and the type scale's `body`
-   token exists for "plain list items". Treat them as list items, not prose. This is the
-   only place prose-like text is Archivo; do not generalise from it.
-4. **Direction words inside a row meta line are mono** (`YOU OWE — YOUR MOVE`). Direction
-   words inside a title are Archivo (`PAY → NKEM A.`).
-5. **Chips containing a name are Archivo** (`You` `Maya` `Inés` in the split picker).
-   Chips containing initials are mono `status`.
-6. **If it is not in this table and the test does not settle it, stop and ask.** Do not
-   pick and move on.
+1. **Money inside a sentence is a figure.** The face changes mid-line, as in the per-head
+   line on `06-add-expense-typing`. This reverses the previous design's ruling (a number
+   inside a sentence stayed in the sentence's face), because the frames do it and the
+   board's "Inline figure" role exists for it.
+2. **Money that is the value of a row is a figure,** even in a dense list.
+3. **A count is words unless it is the value being read.** "Settle 5 debts" is a label;
+   the `4` against `11` on the plan is what the line is about.
+4. **Dates are words.** Calendar digits are figures because they are picked, like keys.
+5. **Initials are words**; the `+N` beside them is a figure.
+6. **If it is not in this table and the test does not settle it, stop and ask.**
 
-One known disagreement between screenshots and the rule: on screens 03 and 07 the amounts
-in the Recent list and the merge receipt (`36.20`, `11.00`, `150.00`) are drawn in mono.
-By ruling 2 they are row values, so the token system says Archivo `list`. **Decided
-2026-11-16: build them in Archivo.**
+**Known frames that break ruling 1 or 2**, where money is baked into a words-face string.
+The rule wins; build the amount as a figure:
+
+- "You owe 22.20 · one payment settles it" (`02-groups-list-default`)
+- "One payment of 22.20 to Nkem clears all five" (every frame with `Settle 5 debts`)
+- "These six owe you 88.34 in total. Overall you're owed 15.58." (`06-add-expense-saved-2-back-on-balance`, `07-expense-1-balance-tap-expense`)
+- "Split 42.50", "Who paid 42.50?" (sheet titles in `06`)
+- "You changed the amount from 42.50 to 46.00…" (`07-expense-4`, `-5`, `-6`)
+- "Maya changed it to 150.00 … count it as 120.00…" (contested cards in `05`, `08`)
+- "Boat · 120.00", "Your share is 50.00" (`08-merged-no-clash`)
+- "152.20" totals and "Owed and owing both come to 152.20" (`09-settle-audit-2-every-position`)
+- Every claim, settle and reopen sentence with an amount in `09` ("Ade says they sent you 22.20", "22.20 on its way to Nkem" …)
 
 ---
 
@@ -540,143 +883,213 @@ By ruling 2 they are row values, so the token system says Archivo `list`. **Deci
 What each looks like when it happens.
 
 ```
-1  YELLOW BECOMES "PRIMARY BUTTON".
-   The moment a Button component takes
-   variant="primary" and paints it --action, every
-   screen has a yellow CTA and the signal is dead.
-   Yellow is a state of the screen, not a style of
-   the button. Testable: a screen with no obligation
-   renders zero --action pixels.
+1  TERRACOTTA BECOMES "PRIMARY BUTTON".
+   The moment a Button component takes variant="primary"
+   and paints it terracotta, Add, Save and Join turn
+   terracotta and the money signal is dead. Terracotta is
+   a state of the screen, not a style of the button.
+   Testable: a screen with no money move renders zero
+   terracotta pixels.
 
-2  TABULAR FIGURES LOST IN FALLBACK.
-   One component missing the stack, or a fallback
-   without uniform digits, and every column jitters
-   as balances update. Test with the webfont blocked.
+2  THE DARK CARD BECOMES THE ALERT CARD.
+   It is the only loud surface, so it will be reached for
+   whenever something feels important: an error, a tip,
+   "you're offline", a new feature. Each use teaches people
+   that the dark card means "notice this" instead of "this
+   is contested or could be lost". After three, a real
+   conflict reads as noise.
 
-3  A RED TOAST FOR NETWORK FAILURE.
-   Some HTTP layer ships its own error UI and offline
-   becomes an error again — the one thing this design
-   exists to prevent. Sync failures are not
-   user-facing events; they change the footer's words
-   and nothing else.
+3  A TOAST FOR NETWORK FAILURE.
+   Some HTTP layer ships its own error UI, or a sentence
+   about signal appears in content, and offline becomes an
+   error again: the one thing this design exists to
+   prevent. Sync failures change the footer's words and
+   nothing else.
 
-4  --nontext ALIASED AS "TEXT-MUTED".
-   #7C9089 is a beautiful text colour that dies in
-   sun. Someone will name it text-muted. Delete it
-   from the text scale in code, not in a comment.
+4  FIGURES DRIFT.
+   An amount set in the words face, a fallback without
+   uniform digits, or proportional figures switched on, and
+   every column jitters as balances update. Roboto Flex's
+   uniform digits are the reason it was chosen; one
+   component outside the type utilities undoes it. Test with
+   the webfont blocked.
 
 5  A UI KIT'S DEFAULTS.
-   rounded-lg, shadow-sm, a 4px accent focus ring, an
-   accent-coloured switch. Any one re-registers the
-   app as generic software. Zero radius, zero shadow
-   and an --ink focus ring are load-bearing, not
-   taste.
+   A soft shadow under the cards, a blue focus ring, a
+   rounded-lg that is not on the radius scale, an iOS switch
+   in an accent colour, an icon on every row, person colours
+   leaking onto rows and buttons. Any one turns the kitchen
+   table back into generic software. No shadow, an ink ring,
+   the radius scale and colour only on initials are
+   load-bearing, not taste.
 ```
 
 What you will actually see in a diff or on a screen:
 
 | # | In a diff | On screen |
 |---|---|---|
-| 1 | `variant="primary"`, `<Button primary>`, `bg-action` inside a shared button | "Everyone's square" still has a yellow button; BACK TO GROUP is yellow |
-| 2 | `font-family` set locally; `system-ui` in a stack; a `text-[..]` class | Decimal points move sideways when a balance changes |
-| 3 | `toast(`, `onError: show...`, an error boundary with a colour | A banner or popover mentioning network, failed, retry, error |
-| 4 | `text-nontext`, `text-muted`, `#7C9089` on text, an alias like `--ink-subtle` | Grey-green text that disappears outdoors |
-| 5 | `rounded-*`, `shadow-*`, `ring-*`, a component-library import | Soft corners, a glow, a blue or yellow focus ring |
+| 1 | `variant="primary"`, `<Button primary>`, `move` inside a shared button component | "Add the first expense" or "Save" in terracotta; terracotta on a screen where you owe nothing |
+| 2 | `card-attend` in an error boundary, an empty state, an info note | A dark card that is neither a conflict nor the storage warning |
+| 3 | `toast(`, `onError: show…`, an error boundary with a colour, "signal" in screen copy | A banner or sentence mentioning network, failed, retry, error, signal |
+| 4 | `font-family` set locally; `system-ui` in a stack; `font-variant-numeric: proportional-nums`; an amount inside a `type-body` string | Decimal points move sideways when a balance changes |
+| 5 | `shadow-*`, `ring-*`, `rounded-[…]`, `rounded-full`, an icon import on every row, `initials-*` on something that is not a circle | A glow, a blue ring, odd corners, colourful rows |
 
 ---
 
 ## 8. Fonts
 
 ```
-ARCHIVO           Omnibus-Type
-  Licence         SIL Open Font License 1.1
-  Variable        yes — wght 100..900, wdth 62..125
-  Why             signage grotesque: flat-sided
-                  numerals, huge apertures, and a
-                  width axis that narrows a five-digit
-                  total without changing weight or
-                  colour.
+BRICOLAGE GROTESQUE   Mathieu Triay (Atelier Triay)
+  Licence             SIL Open Font License 1.1
+                      (google/fonts ofl/bricolagegrotesque: METADATA
+                      license "OFL"; OFL.txt "Copyright 2022 The
+                      Bricolage Grotesque Project Authors")
+  Variable            opsz 12–96, wdth 75–100, wght 200–800
+  Used for            every word
 
-SPLINE SANS MONO  Spline / Sorkin Type
-  Licence         SIL Open Font License 1.1
-  Variable        yes — wght 300..700
-  Why             uniform by construction; reads as
-                  instrumentation, not as voice.
-
-Self-host both. A font CDN in an offline-first PWA is
-a contradiction; ship woff2 with the app shell.
-
-font-family: "Archivo", "Helvetica Neue",
-  Helvetica, Arial, sans-serif;
-
-font-family: "Spline Sans Mono", ui-monospace,
-  "SF Mono", Menlo, Consolas, monospace;
-
-Both fallbacks are chosen for digit behaviour:
-Helvetica and Arial have uniform-width lining
-figures, and every mono fallback is uniform by
-definition. A stack ending in system-ui would not be
-— that is how you get jitter on the one device you
-did not test.
+ROBOTO FLEX           Font Bureau: David Berlow, Santiago Orozco,
+                      Irene Vlachou, Ilya Ruderman, Yury
+                      Ostromentsky, Mikhail Strukov
+  Licence             SIL Open Font License 1.1
+                      (google/fonts ofl/robotoflex: METADATA
+                      license "OFL"; OFL.txt "Copyright 2017 The
+                      Roboto Flex Project Authors")
+  Variable            opsz 8–144, wdth 25–151, wght 100–1000,
+                      slnt −10–0, GRAD −200–150, and the
+                      parametric axes XOPQ, XTRA, YOPQ, YTAS,
+                      YTDE, YTFI, YTLC, YTUC
+  Used for            every figure
 ```
+
+Both licences verified 2026-11-23 against the `google/fonts` repository.
+
+**Self-host both.** A font CDN in an offline-first PWA is a contradiction. Ship woff2 with
+the app shell, in the service worker precache, so a cold offline start renders in the
+real faces. OFL 1.1 requires the licence to travel with the fonts: keep each `OFL.txt`
+beside its woff2.
+
+**Subset before shipping, and report the size.** Roboto Flex with all thirteen axes is
+large. Instance it to the axes used (`wght`, `opsz`; `wdth` only if §10.24 narrows
+figures) and subset to the characters used, then state the woff2 sizes in the commit, as
+for any dependency. Bricolage likewise (`wght`, `opsz`, `wdth`).
+
+**Fallback stacks, chosen for uniform digits:**
+
+```
+font-family: "Bricolage Grotesque", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-family: "Roboto Flex", "Helvetica Neue", Helvetica, Arial, sans-serif;
+```
+
+Helvetica Neue, Helvetica and Arial set lining figures of uniform width by default, and
+`tabular-nums` on `:root` asks for them where a face makes it optional. Both stacks use
+the same fallbacks, so a page with both webfonts blocked still has one consistent digit
+width. The figures stack is no longer monospace: the move from Spline Sans Mono to a
+proportional face with uniform digits is deliberate (ADR-0020).
 
 Consequences a developer must honour:
 
-- Never append `system-ui`, `-apple-system` or `Roboto` to either stack.
-- Both woff2 files are in the service worker precache. A cold offline start renders in
-  the real faces, not the fallbacks.
-- OFL 1.1 requires the licence text to ship with the fonts. Keep `OFL.txt` beside each
-  woff2 in the repo.
-- **Decided 2026-11-21.** Arial, and Liberation Sans (which Linux substitutes for
-  Helvetica and Arial), kern `1` against `1`, so `11.00` sets narrower than `18.00` even
-  with `tabular-nums`. When either woff2 fails to load, the app turns kerning off
-  (`font-kerning: none` on the root). The real faces keep their kerning; Archivo's
-  tabular figures do not kern.
-- The mono stack in the `@theme` block omits `Consolas`; the stack printed here includes
-  it. Use the longer one (it is a strict superset and the reasoning covers it).
+- Never append `system-ui`, `-apple-system` or `BlinkMacSystemFont` to either stack.
+  San Francisco's default figures are proportional; that is how you get jitter on the one
+  device you did not test.
+- **Kerning off in fallback** (carried, decided 2026-11-21). Arial and Liberation Sans kern
+  `1` against `1`, so `11.00` sets narrower than `18.00` even with `tabular-nums`. When
+  either woff2 fails to load, the app sets `font-kerning: none` on the root.
+- Do not set `font-variant-numeric: proportional-nums` anywhere.
+
+**Roboto Flex figures must be checked in a browser before anything is built on them.**
+The token board says its digits are uniform width by default. The font's published
+metadata says nothing about figure widths or a `tnum` feature, so that claim is
+unverified here. In Chromium and WebKit, at every figure role (17, 22, 24, 32, 48, 60, 68)
+and at both weights used (400–600), check that `1111.11` and `8888.88` measure the same
+width with `tabular-nums` on and off; that automatic optical sizing (`opsz` follows size)
+does not change digit widths within one size; and that the result holds in the subset
+woff2, not only the full font. Do the same for Bricolage digits in dates and counts.
+Record the result in the commit that adds the fonts.
 
 ---
 
 ## 9. Screen index
 
-Reference images live in `docs/design-reference/`. They show intent. They contain fake data,
-one-off layout choices, and some things later corrected. Nobody pixel-matches them.
+The frames live in `design-reference/tally-design.pen` on two boards, "Tally — Kitchen
+Table, final · part 1" and "… part 2", and export as `design-reference/<frame>.png`.
+`design-reference/tally-flows.md` lists every frame in flow order and the rules they
+follow. The other boards in the `.pen` (Directions 1–8, 02+, 03+, 03++) are the
+exploration that led here (ADR-0020); nothing is built from them.
 
-| # | Screen | File | Read it for | Do not copy |
-|---|---|---|---|---|
-| 01 | Add expense, equal split | `01-02-add-expense.png` | keypad up, pre-answered defaults, per-head line | the mock OS status bar |
-| 02 | Add expense, exact amounts | `01-02-add-expense.png` | rail as cursor, button holding the incomplete state | — |
-| 03 | **Balance** (reference implementation) | `03-04-balance-group-list.png` | hero band, rail row, command bar, footer | mono amounts in Recent (§6) |
-| 04 | Group list | `03-04-balance-group-list.png` | yellow and clay at group level, three-row cap | — |
-| 05 | Expense detail | `05-expense-detail.png` | causal history, no clay after resolution | — |
-| 06 | Two versions of one expense | `06-07-conflict-caught-up.png` | equal weight panels, buttons that name outcomes | — |
-| 07 | Caught up, nothing to resolve | `06-07-conflict-caught-up.png` | same geometry as 06 with no signal colour | mono amounts in receipt (§6) |
-| 08 | Settlement plan, action view | `08-09-settlement-plan.png` | count block, your move, the other payments | — |
-| 09 | Settlement plan, three people | `08-09-settlement-plan.png` | same slot when nothing simplifies | — |
-| 10 | Settlement plan, audit view | `10-11-audit-claim.png` | net positions with routing, bars | bar lengths (data is fake) |
-| 11 | A claim, both sides | `10-11-audit-claim.png` | same fact, sand for payer, yellow for payee | — |
-| 12 | Confirmed, and a late arrival | `12-13-barrier-missing-money.png` | the barrier rule, late expense above it | `REOPEN THE SETTLEMENT` (superseded by 14) |
-| 13 | The money isn't there | `12-13-barrier-missing-money.png` | neutral framing, clay label, no accusation | — |
-| 14 | The reversal rule | `14-reversal-rule.png` | `ASK NKEM TO REOPEN`, pending line under barrier | — |
-| 15 | The sync sheet | `15-sync-sheet.png` | five quiet states and one that is not | — |
-| 16 | Storage under pressure | `16-storage-pressure.png` | state 06 replacing the footer, non-blocking | — |
-| 17 | Nine people | `17-18-nine-people-threshold.png` | size follows actionability | the totals (they do not add up) |
-| 18 | Yellow's threshold | `17-18-nine-people-threshold.png` | left panel only | **the right panel is the counter-example** |
-| 19 | Create a group | `19-20-create-join.png` | offline creation, names before phones | — |
-| 20 | Join a group | `19-20-create-join.png` | waiting without spinner, retry or error | the preview figures (see §10.14) |
-| 21 | Empty states | `21-empty-states.png` | which emptiness is yellow and which is not | — |
-| 22 | First run | `22-first-run.png` | one question | — |
-| — | Focus specimen | `focus-specimen.png` | ring per control type | — |
+**How to read a design question:** `tally-flows.md` first, for the flow and what is
+tapped; then the `.pen` file as text (it is JSON) for exact labels and structure; then the
+PNG for how it looks. Never pixel-match, never sample a colour from a PNG.
 
-Known screenshot-versus-system disagreements. In every case the system wins:
+A hollow ring on a frame (a node named "Tap") marks what is tapped to reach the next frame.
+It is an annotation, not UI.
 
-- Rendered colours in the PNGs do not match the hex tokens exactly. Use the tokens.
-- Every phone frame shows a status bar (`21:47 · NO SIGNAL · 22%`). That is the mock
-  standing in for the OS. The app does not draw it.
-- Screen 12 says `REOPEN THE SETTLEMENT`; screen 14 corrects it to `ASK NKEM TO REOPEN`.
-- Screen 15 says `SEND THEM NOW`; screen 16 says `TRY SENDING NOW`. **Decided 2026-11-16:
-  `SEND THEM NOW`.** The sync sheet is the system; "try" implies failure.
-- Screen 17's figures are internally inconsistent. It is illustrating layout.
+| Flow | Frames | What it is for | Known wrong or invented |
+|---|---|---|---|
+| 01 First run | `01-first-run-name-empty`, `-filled` | One question: what people call you. Inactive command names what is missing | Field text 18px (not a token); placeholder fails contrast; "Tally" wordmark at 15/600 `--ink-secondary` has no role; the keyboard is the OS |
+| 02 Groups | `02-groups-list-default`, `-empty`, `-four-need-you-1-collapsed`, `-2-expanded`, `-3-opens-ski-house` | Which groups need me (wash rows), what is contested (dark card), what ticks along, what is settled (one folded row). The four-group cap and its summary row | Initials 10px and `+N` 11px (floor); figures at 20 and 24 (not tokens); the expanded summary puts four rows in the wash (assertion 03, §10.20); Lisbon is contested and I owe Theo there, yet it shows only as the dark card (§10.19); "Nothing new this week" is a clock phrase (§10.29); "I have an invite link" leads nowhere drawn (§10.3) |
+| 03 Create group | `03-create-group-empty` → `-missing-people` → `-adding-people` → `-editing-name` → `-ready`; `-currency` | Offline creation, names before phones, names editable in place, currency on a sheet | The second "Cancel" in the top bar is an invisible spacer: do not build it; currency suggestion reasons ("Common for ski trips you've logged") are invented copy that need history the app does not keep; "Add at least one person" is a new requirement (a group needs someone besides you) |
+| 04 Invite, edit name, join | `04-invite-1` … `-6`; `04-edit-name-1` … `-3`; `04-join-1` … `-7` | Where an invite is issued (People, person sheet, share sheet), renaming someone before they join, joining under a chosen name, waiting with no signal, an expired link, the line others see when a phone joins | `04-invite-5-message-compose` is the OS messaging app; the share-target grid is not an OS share sheet (§10.5); "Theo's phone" pills are annotations; `04-join-1` presents the expense count as current (§10.15); `04-join-7` prints "14:05", a clock time (assertion 15); "Not Theo?" and "Ask Priya for a new link" lead nowhere drawn (§10.3); who may rename another member (§10.6); "Invited today" (§10.29) |
+| 05 Balance | `05-balance-four-people`, `-four-people-conflict`, `-nine-people-settle-5-debts`, `-nine-people-expanded`, `-no-expenses`; `05-history-1`, `-2`; `05-settle-1`, `-2` | **The balance screen.** Hero total, your move as wash rows, owed-to-you as a quiet list, Recent, actions, footer. Nine people: the summary row and its expansion. Group history by expense date. Entry to the plan | "Settle up" does not repeat "Settle 5 debts", nor the two rows of `-expanded` (assertion 04); money inside words-face strings (§6); `05-settle-2-plan` has no footer (§10.12); empty-state title 26px (not a token) |
+| 06 Add expense | form states `06-add-expense-empty`, `-typing`, `-pick-who-shared`, `-ready`, `-extra-cents-several`, `-several-payers`, `-other-currency`; sheets `-split-equally`, `-exact-left-to-assign`, `-percentage`, `-sheet-currency`, `-sheet-when`, `-sheet-paid-by`, `-sheet-several-payers`; `-saved-1`, `-saved-2` | Keypad up, amount first, defaults pre-answered, the per-head line, every sheet the form opens, several payers, saving offline and landing on the balance | **Leftover cents**: "The extra 0.02 goes on Maya's share" (`-typing`, `-ready`, `-several-payers`, `-saved-1`), Maya at 5.33 in `-split-equally`, "0.02 on Jonas" in `-other-currency` break assertion 22 (two cents go to two people); only `-extra-cents-several` is right. "Split 42.50", "Who paid 42.50?" (§6). Year labels 10px; off-token `#A9B2A5` and `#9AA59C` (§1). "Assign 4.50 more to finish" is drawn on `--field`, not `--inactive`; its bar uses `--key-pressed`, not `--progress-track`. "Last night" shown, not offered (§10.8). "just now" in Recent (§10.29). The currency chip and rate line belong to multi-currency work, not equal split |
+| 07 Expense detail | `07-expense-1` … `-6` | Detail with causal "What happened"; edit with "Was 42.50"; **remove is immediate and "Put it back" undoes it**: no confirmation | "Extra cent: Maya's share" for a two-cent remainder (assertion 22); amounts inside history sentences (§6) |
+| 08 Conflict | `08-conflict-1`, `-2`, `-3`; `08-merged-no-clash`, `08-not-counted-foreign-currency`, `08-not-counted-unknown-person` | Two versions at equal weight, buttons that name their outcome, the resolution with no dark card after; the merge receipt; an expense that counts for nothing and why | "no phone has had signal to get a Swiss franc rate" is a network message in content (assertion 19, §10.14); "Enter the rate", "Add Rui to the group", "Pick who Rui is" are new actions (§10.7, §10.14) |
+| 09 Settle | `09-settle-1-action-view`, `09-settle-audit-1`, `-2`, `09-settle-nothing-to-simplify`; `09-settle-2`, `-3`, `-4`; `09-never-arrived-1` … `-4`; `09-reopen-1` … `-6b` | The plan (your move, the others, the count), every position, a claim on both phones, the barrier in history, money that never arrived and putting it back, asking to reopen and both answers | "I've sent Nkem 22.20" does not repeat "Pay Nkem A." (assertion 04); the payee's confirm card is washed (see note below); `09-reopen-3-ask` is a second step titled "Ask Nkem to reopen?" with Cancel (see note below); "You can take the request back" leads nowhere drawn; no late arrival is drawn (§10.18) |
+| 10 Sync footer | `10-sync-1` … `-7` | The footer states in context (§3 Sync footer), the storage warning and its folded form | "offline for 6 days" (§10.29); the three graded dots for presence (§10.21) |
+| 11 Interaction states | `11-interaction-states` | Default, pressed, hover, focus, inactive for every control type (§3 States) | Ring drawn 3px out (§3 Focus); inactive labels in `--placeholder` (§1) |
+| 12 Wide | `12-wide-balance-laptop` | Above phone width: one centred 480px column on `--page`, a top bar with a breadcrumb | The "/" separators in `--placeholder` |
+| 13 Tokens | `13-tokens` | **The specification** for §1–§3 | — |
+
+**Note on the payee's confirm card** (`09-settle-3-claim-payee`, `09-never-arrived-1`). The
+token board names "the payee's confirm card" as a wash row and "Yes it arrived" as a
+money move. The money is owed to the payee, but the answer is the payee's move; the
+previous design did the same (old screen 11). This file reads it as consistent with
+assertion 05. The owner should confirm.
+
+**Note on `09-reopen-3-ask`.** Tapping "Ask Nkem to reopen it" opens a second sheet with the
+consequence, an optional note and "Ask Nkem". It does not say "are you sure", and it
+composes a request rather than guarding a destructive act, but it is a second step before
+an action with a question for a title. The owner should confirm it is not a confirmation
+dialog under assertion 21.
+
+### Old screen numbers
+
+The previous design numbered its screens. ADRs, which are never rewritten, still cite
+them. Where each now lives:
+
+| Old | Was | Now |
+|---|---|---|
+| 01 | Add expense, equal split | `06-add-expense-*` form states |
+| 02 | Add expense, exact amounts | `06-add-expense-exact-left-to-assign`, `-percentage` |
+| 03 | Balance | `05-balance-four-people` |
+| 04 | Group list | `02-groups-*` |
+| 05 | Expense detail | `07-expense-2-detail` … `-6` |
+| 06 | Two versions of one expense | `08-conflict-2-decision` |
+| 07 | Caught up, nothing to resolve | `08-merged-no-clash` |
+| 08 | Settlement plan, action view | `09-settle-1-action-view` |
+| 09 | Settlement plan, nothing simplifies | `09-settle-nothing-to-simplify` |
+| 10 | Audit view | `09-settle-audit-2-every-position` |
+| 11 | A claim, both sides | `09-settle-2-claim-payer`, `09-settle-3-claim-payee` |
+| 12 | Confirmed, and a late arrival | `09-settle-4-confirmed-history`; late arrival not drawn (§10.18) |
+| 13 | The money isn't there | `09-never-arrived-*` |
+| 14 | The reversal rule | `09-reopen-*` |
+| 15 | The sync sheet | `10-sync-1` … `-4`, `-7` (footer only; the sheet is gone) |
+| 16 | Storage under pressure | `10-sync-5`, `-6` |
+| 17 | Nine people | `05-balance-nine-people-*` |
+| 18 | The action threshold | `05-balance-nine-people-settle-5-debts`, `02-groups-four-need-you-*` |
+| 19 | Create a group | `03-create-group-*` |
+| 20 | Join a group | `04-join-*` |
+| 21 | Empty states | `02-groups-empty`, `05-balance-no-expenses`; all-square not drawn (§10.17) |
+| 22 | First run | `01-first-run-*` |
+| — | Focus specimen | `11-interaction-states` |
+
+Frame-wide disagreements, in every case the system wins:
+
+- Every phone frame draws an OS status bar ("9:41"), and some draw the OS keyboard or
+  messaging app. The app draws none of them.
+- Frames named `Phone note` ("Theo's phone", "Nkem's phone") label whose phone it is.
+- Some frames are hug-height and run longer than a phone; where the actions sit on a real
+  screen is §10.25.
+- Rendered PNG colours are not the tokens. Use the tokens.
 
 ---
 
@@ -691,228 +1104,194 @@ For each: what is missing, and the principle that should guide the choice.
 
 ### Structure
 
-1. **Component boundaries and props.** Not a design question (ARCHITECTURE.md), with one
-   design constraint: no component may own `--action` or `--attend`. Signal colour is
-   passed down from the one place per screen that knows the obligation. Principle:
-   failure mode 1.
-2. **A full expense list.** Only "Recent" (three rows) is drawn. A group with 31 expenses
-   needs a ledger view. Principle: reuse 05's and 10's row grammar (`list`/`amount-sm`,
-   hairlines, no signal colour). The barrier rule from 12 is the only divider.
-3. **Group settings**: rename, change who is in it, leave. Not drawn. Principle: prefer
-   editing in place on existing screens over a settings screen.
-4. **Where an invite is issued and shared.** 19 shows `NOT INVITED YET` rows but no
-   action. Principle: tapping that row is the action; hand off to the OS share sheet.
-5. **Destinations of drawn links**: `ASK THEM BOTH FIRST →`, `COPY NKEM'S PAYMENT
-   DETAILS →`, `SHOW ME WHAT I SENT AND WHERE →`, `USE A DIFFERENT NAME →`, `Add a backup`
-   (22). None is drawn. Principle: if the target is out of v1 scope, omit the link rather
-   than stub it. **Decided 2026-11-16:** omit payment details, "ask them both first" and
-   "show me what I sent". Keep `USE A DIFFERENT NAME →` on the join screen: it edits the
-   name in place (ADR-0007). Drop the sentence "Add a backup any time you like" from
-   first run, because v1 has no identity backup (ADR-0014).
-6. **Pickers.** Currency, WHEN, PAID BY, split mode all show a `▾` and no open state. The
-   motion spec mentions sheets and `--field-raised` is assigned to them. Principle: one
-   sheet pattern, entering on the y-axis at `--duration-sheet`, rows in the 05 grammar.
-   Never a native `<select>` popup styled by the OS.
-
-   **Decided 2026-11-22.** WHEN stores a calendar date, so the sheet offers `Today` (the
-   default), `Yesterday`, then each earlier day as a word row (`Thu 19 November`), going
-   back one year, in the sheet's scrolling list. `Last night` is not offered: it would
-   write the same date as `Yesterday`. No month grid and no native date picker.
-7. **Percentage split.** Described as "the same screen with a % on each row". Principle:
-   literally that; change nothing else from 02.
+1. **Signal colour belongs to the screen.** No component may own terracotta or the dark
+   card. The one place per screen that knows the obligation passes it down. Principle:
+   failure modes 1 and 2.
+2. **Renaming a group.** Not drawn. (Who is in it is now `04-invite-2-people-list`;
+   leaving or removing a member is not in v1.) Principle: edit in place on the group
+   header, as names are edited in place on `03`.
+3. **Destinations of drawn links.** Not drawn: "I have an invite link" (`02-groups-empty`),
+   "Not Theo?" (`04-join-7`), "Ask Priya for a new link" and "Start my own group instead"
+   (`04-join-6`), "You can take the request back" (`09-reopen-4-pending`), "Save a copy"
+   (`10-sync-5`, ADR-0014 export). Principle: if the target is out of v1 scope, omit the
+   link rather than stub it; ask before omitting any of these, since each frame implies it
+   works.
+4. **Icons.** The previous design used four drawn marks and banned icon libraries. The
+   frames use 33 Lucide glyphs: chevrons (left, right, down, up), check, plus, pencil,
+   arrow-right, arrow-right-left, arrow-up, split, users, user-plus, search, delete (the
+   keypad key), link, message-circle, send, mail, share, receipt, archive, git-merge,
+   undo-2, rotate-ccw, hourglass, calendar-x, circle-slash, smartphone, wifi-off; plus
+   signal, wifi and battery-full, which belong to the OS status bar. Not decided: whether
+   these ship as inline SVG copied from Lucide (ISC licence, no runtime dependency), as
+   a package, or are cut back. Principle until ruled: no icon package at runtime; inline
+   SVG, `currentColor`, sized to the text beside it; an icon never stands without a word,
+   except the keypad delete and the chevrons.
+5. **Invite share targets.** `04-invite-4-share-link` draws its own grid (Messages, WhatsApp,
+   Email, More). A web app cannot target a named app through the OS share sheet.
+   Principle: "Copy" and the OS share sheet (`navigator.share`) are the floor; a named
+   target only where a plain link scheme exists for it.
+6. **Renaming another member.** `04-edit-name` lets Ade rename Theo before Theo joins, and
+   Theo can rename themself on joining (`04-join-2`). Who may rename whom, and after
+   joining, is not stated. Principle: ADR-0007; anyone may name a member with no phone
+   yet; once a member has a phone, only that member.
+7. **An unknown name on an expense.** `08-not-counted-unknown-person` offers "Add Rui to the
+   group" and "Pick who Rui is". The second maps a typed name to an existing member,
+   which the core has no record for. Principle: no new record type without an ADR; until
+   then, offer only "Add Rui to the group".
+8. **WHEN shows "Last night", the sheet does not offer it.** The form and detail show "Last
+   night"; `06-add-expense-sheet-when` offers Today, Yesterday and a calendar. Principle:
+   the stored value is a calendar date; the row shows what the sheet offers.
+9. **Circle toggle or checkbox.** Who shared uses a circle (`--radius-toggle`), who paid uses
+   a checkbox (`--radius-check`). The board lists both without saying when. Principle,
+   inferred: circle where everyone starts included, checkbox where people opt in.
 
 ### States
 
-8. **Loading.** Skeletons, shimmer and spinners are banned. The data is local, so there
-   is nothing to wait for once storage is open. Principle: before storage opens, render
-   `--field` and nothing else. Never a placeholder shaped like content.
-9. **Pressed, hover, disabled.** Only focus is specified. 20 shows one disabled-looking
-   button. Principle: state changes are fill or border swaps between existing tokens at
-   `--duration-flip`. No scale, ripple, opacity dimming or new colours.
-
-   **Decided 2026-11-21.** Outlined buttons and tappable rows fill `--field-raised` on
-   hover (only where the device can hover) and on press, at `--duration-flip`,
-   `--ease-standard`. The yellow command on press is `--ink` with `--on-ink` text. An
-   inactive button has a `--line-strong` border and `--ink-disabled` text, is
-   `aria-disabled`, and its words say what is missing (`TYPE A NAME`, `NAME THE GROUP`),
-   as on screens 02 and 20. It never looks like an enabled outlined button.
-
-   **Decided 2026-11-22.** An enabled outlined button has a 1px `--ink` border and `--ink`
-   text; an inactive one keeps the `--line-strong` border with `--ink-disabled` text. They
-   differ in both border and text. Chips are not buttons in this sense: an inactive chip
-   keeps `--line-strong` (§1).
-10. **Real failures.** Assertion 14 removes error styling but things still fail: an
-    expired invite, a full disk, a malformed link. Principle: say it as one mono sentence
-    in the place the result would have appeared. Use clay only if something can be lost.
-11. **Footer precedence.** Several sync states can be true at once (held offline *and*
-    Inés adding something). Order is not given. Proposed until ruled: 06, 03, 02, 05, 04,
-    01. Which screens show the footer at all is also not given; the screenshots suggest
-    every screen with a command bar.
-12. **Conflicts beyond the drawn case.** 06 shows edit-versus-remove on an amount. Three
-    versions, a split-versus-split clash, or a clash on the description are not drawn.
-    Principle: same geometry, one panel per version, equal size, equal wording, buttons
-    that name their outcome.
-13. **Foreign-currency expenses.** How the original amount and the frozen rate appear on
-    05 and in lists is not drawn. Principle: the group-currency figure is the Archivo
-    value; the original amount and rate are a mono `meta` line beneath it.
-14. **Join preview data.** 20 shows expense count and balance with no signal, before the
-    phone has ever reached the group. That data can only come from the invite link itself
-    (ADR-0007 puts a hint in the link). It may be stale. Principle: label it as of the
-    invite, or omit it; never present it as current. "Your name in it" shows the name the
-    joiner chose at first run, not the label the inviter typed; the two need not match.
+10. **Loading.** Skeletons, shimmer and spinners are banned. The data is local. Principle:
+    before storage opens, render `--page` and nothing else.
+11. **Real failures.** Drawn: an expired invite (`04-join-6`), an expense that counts for
+    nothing (`08-not-counted-*`). Not drawn: a full disk, a malformed link. Principle: one
+    `type-body` sentence where the result would have appeared; the dark card only if
+    something can be lost.
+12. **Footer precedence, and where the footer shows.** Several states can be true at once.
+    Proposed until ruled: 06, 03, 02, 05, 04, 01. The frames show the footer on groups,
+    balance, add expense, detail and history, and not on the plan, People, sheets or join
+    after the first screen. Principle: the footer shows on every screen that shows group
+    money.
+13. **Conflicts beyond the drawn case.** `08-conflict-2` shows change-versus-remove on an
+    amount. Three versions, split against split, or a clash on the description are not
+    drawn. Principle: same geometry, one card per version, equal size, equal wording,
+    buttons that name their outcome.
+14. **Foreign currency after it counts.** Drawn: entering it (`06-add-expense-other-currency`)
+    and an expense with no rate (`08-not-counted-foreign-currency`). Not drawn: a counted
+    foreign expense on detail and in lists; where "today's rate" comes from offline; how
+    the no-rate state is worded without a network message. Principle: the group-currency
+    figure is the value; the original amount and rate are a `type-secondary` line under
+    it; the no-rate sentence says no rate is known, not that there was no signal.
+15. **Join preview data.** `04-join-1` and the invite message say "4 expenses are already
+    waiting" before the phone has reached the group. That can only come from the invite
+    link (ADR-0007) and may be stale. Principle: say it as of the invite ("when Priya
+    invited you"), or omit it; never as current.
+16. **An uncounted expense in lists.** Its detail is drawn (`08-not-counted-*`). How it shows
+    in Recent, history and the group list is not. Principle: a `type-secondary` second line
+    saying it does not count yet; no signal colour unless someone can act on it.
+17. **An all-square group.** Nobody owes anybody. Promised by the part 1 board's title, not
+    drawn. Principle: hero at `0.00`, a sentence in place of the lists, Add as the only
+    action (confirm style), no terracotta.
+18. **A late arrival after a settlement.** An expense written before a confirm and synced
+    after it (ADR-0004). History groups by expense date (`05-history-2`) while the barrier
+    is causal (`09-settle-4`). Where such an expense sits is not drawn. Principle:
+    assertion 18; it lands after the barrier, with a causal sentence, whatever its date.
+19. **Contested and owing, on the group list.** In `02-groups-list-default` Lisbon is
+    contested and appears only as the dark card, though I owe Theo there. Principle,
+    carried: one signal per group; the dark card wins; the owed amount appears on the
+    group's own screen.
+20. **The expanded summary row.** `02-groups-four-need-you-2-expanded` opens the summary into
+    four rows inside the wash, which assertion 03 caps at three. Principle: the summary
+    row keeps the wash; expanded rows go neutral beneath it.
+21. **Presence.** "Inés is adding something" with three dots at full, 60% and 30%. Pulsing
+    dots are banned (§3 Motion) and opacity is reserved for the sheet. Principle: three
+    static dots in `--ink-secondary`, or none.
 
 ### Layout
 
-15. **Above phone width.** Not drawn. Principle: one centred column at phone width on a
-    full-bleed `--field`. No second pane, no desktop layout. Rails bleed to the column
-    edge, not the window edge.
-16. **Copy that differs between screenshots.** The storage action is settled (§9).
-    Principle for any other: ask. Words are design here.
-17. **Long content.** Long names, long group titles, six-digit totals, more than four
-    header chips (`+6` appears, the threshold does not). Principle: narrow Archivo on its
-    width axis before reducing size; truncate names with an ellipsis before wrapping a
-    numeral; never drop below the token size.
-18. **Scrolling.** Whether the command bar and footer stay fixed while content scrolls.
-    Principle: the next action is always on screen, so the command bar is fixed.
-19. **Small viewports, landscape, OS text scaling.** Principle: portrait-first; content
-    scrolls; nothing overlaps; the 12px floor and 44px targets hold.
-20. **Number formatting.** Grouping separators, decimal mark by locale, currencies with
-    no minor unit, where the currency glyph sits and how large it is beside `hero`.
-    Principle: follow the screenshots' form (`€ 128.40`, glyph smaller and quieter);
-    assertion 08 already forbids signs.
+22. **Between phone and laptop.** `12-wide` shows 1440px: a 480px column and a breadcrumb top
+    bar. Where the phone layout gives way to the top bar is not given. Principle: one
+    centred column, never a second pane.
+23. **Copy that differs between frames.** Known: "Owes you" and "owes you" (`06-saved-2`).
+    Principle: ask. Words are design here.
+24. **Long content.** Long names, long group titles, six-digit totals, five or more members
+    (answered: four circles then `+N`). Principle: narrow Bricolage on its width axis
+    (down to wdth 85 of 75–100) before reducing size; truncate names with an ellipsis
+    before wrapping a figure; never drop below a token size.
+25. **Scrolling and where the actions sit.** Frames are drawn at full height with the actions
+    at the end of the content. Principle: the next move is always on screen, so the
+    actions row is fixed above the footer when the content scrolls.
+26. **Small viewports, landscape, text scaling.** Principle: portrait-first; content scrolls;
+    nothing overlaps; the 12px floor and 44px targets hold; with the keypad up, the
+    per-head line stays above it.
+27. **Number formatting.** Drawn: the symbol beside the figure, smaller and in
+    `--ink-secondary` (`€ 128.40`, `Fr 45.02`); a foreign amount in a button by code
+    ("Add CHF 45.02"). Not drawn: grouping separators, the decimal mark by locale,
+    currencies with no minor unit. Principle: follow the frames' form; assertion 08
+    forbids signs.
 
 ### System
 
-21. **Token gaps.** Listed so they are closed on purpose (when the theme is built):
-    - `--on-action`, `--on-ink`, `--focus-on-action` exist in `:root` but not in `@theme`.
-    - `--line` and `--field-raised` are the same value, so a hairline on a raised surface
-      is invisible. Appears intentional (nothing is ruled inside the hero band). Confirm.
-    - Row padding of 14px is named but is not on the spacing scale.
-    - `row` is 20px in caps; there is no token for the caps variant.
-    - `--duration-*` is not a Tailwind theme namespace (ADR-0012).
-    - Chip dimensions, bar height in the audit view, and the 8px status square are
-      visible in screenshots but have no tokens.
-
-    **Decided 2026-11-21.** These items are closed:
-    - `--on-action`, `--on-ink` are exposed as `text-on-action`, `text-on-ink` only;
-      `--focus-on-action` is used by the focus utilities (ADR-0012 amendment).
-    - `--line` equal to `--field-raised` is intended. A line on `--field-raised` uses
-      `--line-strong` (§3 SURFACE).
-    - Row padding: `--spacing-row: 14px` (§1, §3). `--spacing-0: 0px` is added too,
-      since emptying the spacing namespace removes zero (ADR-0012 amendment).
-    - `row` in caps is `type-row-caps`, 20px (ADR-0012).
-    - Durations are plain custom properties, used as `duration-(--duration-*)`.
-    - Chip: min height `--spacing-tap`, horizontal padding `--spacing-4`. Status square:
-      `--spacing-status-square`, 8px. Audit bar: `--spacing-audit-bar`, 4px high,
-      `--nontext` fill (§1, §3 SIZES).
-
-    **Decided 2026-11-21.** Header chips (the initials beside a group title) are status,
-    not tap targets, so assertion 20's 44px minimum does not apply to them: 26px tall
-    (`--spacing-header-chip`), horizontal padding `--spacing-2`, `type-status`. Chips a
-    person taps, such as the split picker on 01, keep the 44px minimum. Overflow: every
-    other member if there are three or fewer; otherwise the first three in member order
-    and `+N`; `YO` always last.
-22. **Text-field focus.** Browsers show focus rings on text inputs for pointer users too.
-    Whether the first-run name field shows the ring on tap is not stated. Principle:
-    assertion 12 says never removed; leave browser behaviour alone.
-    **Superseded 2026-11-21** by §3 FOCUS, text fields: the hairline turns 2px `--focus`.
-23. **Marks.** The design uses exactly five marks: arrow (`→ ←`), caret (`▾`), plus
-    (`+`), status square (`■`) and the interpunct (`·`). **Decided 2026-11-16:** the
-    arrow, caret, plus and square are drawn as inline SVG, not typed as characters.
-    Reason: `▾` and `■` are not reliably present in Archivo or Spline Sans Mono, so a
-    typed character falls back to whatever the device has and changes shape between
-    phones. Drawn marks are square-ended, 0 radius, stroke matched to the text weight
-    beside them, sized in `em`, coloured by `currentColor`. The interpunct stays a
-    character. This changes how the marks are made, not how they look. **No icon library
-    and no new icons**: nothing for navigation, settings, people or money. If a new mark
-    seems necessary, a word is probably better.
-24. **App icon, splash screen, manifest colours.** Principle: `--field` background,
-    wordmark in Archivo 700 caps as on 22. No illustration.
-25. **Relative time in the footer.** State 04 reads `2 MIN AGO` while assertion 15 bans
-    wall-clock sync language. Treat this as the one sanctioned exception: an age, never a
-    clock time, only in state 04. Do not extend it.
-26. **Forced colours, high contrast, light OS theme.** Dark-only is decided. Principle:
-    `color-scheme: dark`; do not respond to `prefers-color-scheme`; do not fight
-    `forced-colors`.
-27. **Screen transitions.** Only sheets and the keypad are listed as animating.
+28. **Token gaps.** Listed so they are closed on purpose:
+    - No token for text on terracotta; `--on-terracotta` aliases `--surface` (§1).
+    - Initials text `#1F1D1A` is defined in the person-colour note, not the colour table.
+    - Initials text at 40% of the circle is below the 12px floor at every circle under
+      30px (32 → 12.8 is the smallest that passes; 28 → 11.2, 24 → 9.6, 22 → 8.8). The
+      frames draw 10–13. Assertion 20 is broken by the board itself.
+    - How a member gets a person colour, and what happens past nine members.
+    - Spacing used in frames but not on the board: 2 (between a row's two lines), 22
+      (between sections on the group list), 5 and 7 (small gaps).
+    - The sync dot is 7px; no token.
+    - Focus inside the dark card: an `--ink` ring on `--ink` is invisible.
+    - Off-scale type sizes in frames (§2).
+29. **Ages and times in copy.** The previous design allowed one age ("2 MIN AGO", up to date
+    only). The frames drop it from the footer but use "just now" (Recent), "offline for 6
+    days" (storage warning), "Invited today" (People), "Nothing new this week" (group
+    list) and "14:05" (a phone joined). Principle: assertion 15 bans clock times outright,
+    so "14:05" goes; an age is allowed only where it is the point (how long records have
+    been at risk), and is never used to order anything.
+30. **App icon, splash screen, manifest colours.** Principle: `--page` background, the word
+    "Tally" in Bricolage 600 `--ink`. No illustration.
+31. **Forced colours, dark OS theme, reduced transparency.** Light-only is decided
+    (ADR-0020). Principle: `color-scheme: light`; do not respond to `prefers-color-scheme:
+    dark`; do not fight `forced-colors`; under `prefers-reduced-transparency` the screen
+    behind a sheet is hidden rather than dimmed.
+32. **Screen transitions.** Only sheets, the summary row and a new Recent row animate.
     Principle: everything else cuts.
-28. **Haptics and sound.** None.
-29. **An expense that counts for nothing.** The core marks a live expense it shows but
-    does not count in any balance, with a reason: `foreign-currency` (until currencies are
-    built, or when written by a newer device) or `unknown-member` (it names someone whose
-    `member.add` has not arrived; it starts counting when it does). How such an expense
-    looks in lists and on 05 is not drawn. Not decided. Principle, until ruled: §10.10,
-    one mono sentence where its effect on the balance would have appeared, saying it is
-    not counted and why; no signal colour unless someone can act on it.
+33. **Haptics and sound.** None.
 
-### Shell, group list, create group, first run
+### Old item numbers
 
-**Decided 2026-11-21.** Screens 04, 19, 21 and 22 needed these. Later screens copy them.
+Code comments written for the previous design cite `DESIGN §10.N`. Where each item now is:
 
-30. **Text field.** A field where a person types a name or a title is Archivo `field`
-    (§2; `entry` stays for amounts), in `--ink`, on `--field`, with a 1px `--line`
-    hairline beneath. Text narrows on the width axis only when it would overflow, down to
-    wdth 85, then scrolls. Focus is the hairline at 2px `--focus` (§3); caret `--ink`. An
-    empty field shows a placeholder in `--ink-disabled` at the field's size (`Your name`,
-    `Name the group`). A field is focused when its screen opens. A field inside a row
-    (Add someone, an added name on 19) is that row's own type, with the same focus line
-    and placeholder colour.
-
-    **Decided 2026-11-22.** An expense description (`What was it for?` on 01) shares its
-    row with WHEN, so it is a field inside a row: Archivo `body`, with the same focus line
-    and placeholder colour. It is not the field size, and it is not focused on open,
-    because the amount is.
-31. **Header.**
-    - The wordmark (04, 21, 22) is the header title `TALLY` with no label.
-    - A person's own name on the right of a header, and on the right of the You row on 19,
-      is Archivo `list` in `--ink-quiet`. It is a name (§6), so not mono, and
-      `--ink-meta` is for mono metadata only.
-    - A header action such as `CLOSE` (19) is mono `meta` on the right, at least 44px tall.
-    - A group header always carries the chips (§10.21), including on screen 21, which draws
-      `9 PEOPLE` instead.
-32. **Which groups need me (04).** Yellow at group level answers "does this group need me":
-    - I owe someone in the group: the row is yellow. Meta `YOU OWE NKEM · 9 PEOPLE`, or
-      `YOU OWE 2 PEOPLE · 9 PEOPLE` when I owe more than one person. The figure is what I
-      owe in total there.
-    - The group holds a contested expense: the clay rail, name and meta in
-      `--attend-text`, the figure in `--ink`. Meta `ONE EXPENSE NEEDS A DECISION`, or
-      `N EXPENSES NEED A DECISION`.
-    - Both at once: clay only. One signal per row.
-    - A group with nothing added yet is not yellow on the list (it is on its own screen,
-      21). It sits under `TICKING ALONG`.
-33. **The `NEEDS YOU · N` label** counts every row under it, yellow and clay. It is
-    `--action` only while a yellow row or the summary row sits under it; otherwise
-    `--ink-meta`. It does not count toward the three-row cap.
-34. **The cap at group level.** At four or more groups where I owe, those rows revert to
-    `--ink` and one summary row above them carries the signal: `4 GROUPS NEED YOU`, no
-    figure, not tappable. The rows below it stay tappable.
-35. **Settled groups** drop to one line: the group name in Archivo `list`, `--ink-quiet`,
-    and `SETTLED` in mono `meta` on the right, as on screens 08 and 09. Never `CLOSED`.
-36. **A command that needs input first** is inactive (§10.9) and says what is missing:
-    `TYPE A NAME` on 22, `NAME THE GROUP` on 19. On the first character it becomes the
-    command (`START`, `CREATE SKI HOUSE, JAN`) in `--action`, instantly.
-37. **Tappable rows.** A group row is one link covering the whole row, with the row focus
-    ring (§3, offset -2px). No pressed state beyond §10.9.
-38. **Prose on a screen** is mono `sentence` in `--ink`. A closing note above the command
-    bar (22) is `sentence-sm` in `--ink-meta`.
-39. **Footer outside a group.** On the group list the footer speaks for every group:
-    anything held anywhere is state 02, up to date only when every group is live, and the
-    age is that of the group that moved most recently. Create group always shows state 01:
-    the group does not exist until it is created, so nothing can be waiting.
-40. **Settled group screen (21, right).** When nobody in the group owes anybody, the hero
-    stays at 0.00, the sentence "Everyone's square" replaces the person rows, and the
-    command is `ADD AN EXPENSE`, outlined.
-41. **Adding people on 19.** `Add someone` is a field in place with the plus mark beside
-    it. Every added name stays editable in place until the group is created; a name
-    cleared and left empty removes its row. A name typed but not added is included on
-    CREATE.
-42. **Currency on 19**, until the sheet pattern exists: `EVERYTHING IN` and a fixed
-    `€ EUR` with no caret. The picker comes with the sheet (§10.6).
-
-    **Decided 2026-11-22.** Create group picks its currency on the §10.6 sheet; the row
-    under `EVERYTHING IN` carries the caret. Add expense shows the group's currency glyph
-    beside the amount with no caret, because an expense cannot have its own currency until
-    currencies are built.
-43. **Back from a group.** The label above the group title is `← ALL GROUPS`: mono `label`,
-    `--ink-meta`, the arrow drawn as the §10.23 mark, a link to the group list with a 44px
-    hit area. It replaces `GROUP` on the group screen.
+| Old | Subject | Now |
+|---|---|---|
+| 1 | Component boundaries | 10.1 |
+| 2 | Full expense list | answered: `05-history-2-history` |
+| 3 | Group settings | 10.2; membership answered by `04-invite-2-people-list` |
+| 4 | Where an invite is issued | answered: `04-invite-*` |
+| 5 | Destinations of drawn links | 10.3 (new list; the old omissions no longer appear) |
+| 6 | Pickers; WHEN as a word list | answered by the `06` sheets; the word-list decision is superseded by `06-add-expense-sheet-when`; open part 10.8 |
+| 7 | Percentage split | answered: `06-add-expense-percentage` |
+| 8 | Loading | 10.10 |
+| 9 | Pressed, hover, disabled | answered: §3 States |
+| 10 | Real failures | 10.11 |
+| 11 | Footer precedence | 10.12 |
+| 12 | Conflicts beyond the drawn case | 10.13 |
+| 13 | Foreign-currency expenses | 10.14 |
+| 14 | Join preview data | 10.15 |
+| 15 | Above phone width | answered: `12-wide`; open part 10.22 |
+| 16 | Copy that differs | 10.23 |
+| 17 | Long content | 10.24 |
+| 18 | Scrolling | 10.25 |
+| 19 | Small viewports | 10.26 |
+| 20 | Number formatting | 10.27 |
+| 21 | Token gaps | 10.28 (the old list closed under the old tokens) |
+| 22 | Text-field focus | superseded: §3 Focus |
+| 23 | Marks | 10.4 |
+| 24 | App icon | 10.30 |
+| 25 | Relative time in the footer | 10.29 |
+| 26 | Forced colours, light OS theme | 10.31 |
+| 27 | Screen transitions | 10.32 |
+| 28 | Haptics and sound | 10.33 |
+| 29 | An expense that counts for nothing | detail answered by `08-not-counted-*`; lists 10.16 |
+| 30 | Text field | answered: `01`, `03`, §3 States |
+| 31 | Header | answered: top bar "‹ Groups" and the group header with circles (`05`) |
+| 32 | Which groups need me | answered: `02`; open part 10.19 |
+| 33 | The needs-you label | answered: "Needs you" with a count (`02`) |
+| 34 | The cap at group level | answered: `02-groups-four-need-you-*`; open part 10.20 |
+| 35 | Settled groups | answered: one folded "3 settled groups" row (`02`) |
+| 36 | A command that needs input first | answered: §3 States |
+| 37 | Tappable rows | answered: §3 States, Focus |
+| 38 | Prose on a screen | answered: `type-body`, `type-secondary` |
+| 39 | Footer outside a group | answered by `02` and `03` frames; 10.12 for the rest |
+| 40 | Settled group screen | 10.17 |
+| 41 | Adding people | answered: `03-create-group-adding-people`, `-editing-name` |
+| 42 | Currency on create group | answered: `03-create-group-currency` |
+| 43 | Back from a group | answered: top bar "‹ Groups" |

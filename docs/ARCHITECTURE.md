@@ -112,7 +112,7 @@ Rules for the boundaries:
 | Thing | What it is |
 |---|---|
 | **Group** | 128-bit id: SHA-256 of the creator's public key and a random salt, truncated (ADR-0018). One ledger, one Durable Object. |
-| **Member** | A person in a group: an id and a display name. May exist before any phone is attached (screen 19). Balances belong to members. |
+| **Member** | A person in a group: an id and a display name. May exist before any phone is attached (`03-create-group-*`). Balances belong to members. |
 | **Device** | A P-256 key pair generated on first run. `deviceId` = truncated hash of the public key. |
 | **Replica** | One device's writer identity inside one group. `replicaId = deviceId`. |
 
@@ -234,9 +234,9 @@ to 10 000. Shares are listed in member id order.
   it. Two concurrent removals are a removal; two concurrent identical edits are that
   edit. If they carry different values, that group is **contested**. No change is
   dropped without being seen.
-- Concurrent edits to different groups merge silently (screen 07).
+- Concurrent edits to different groups merge silently (`08-merged-no-clash`).
 - A contested expense cannot be edited, only resolved. The resolver picks one of the
-  heads, or removal (screen 06), by passing back an opaque handle from the view. If the
+  heads, or removal (`08-conflict-2-decision`), by passing back an opaque handle from the view. If the
   heads have changed since that view, the call throws a typed stale-view error and
   writes nothing. The resolution is a new version, written having seen every head, that
   carries the picked side's values for exactly the groups that were showing an interim
@@ -278,7 +278,7 @@ what each is still owed, so pairwise rows always add up to net (ADR-0016).
   A late expense changes the residual; it never changes a payment.
 - The **barrier** is a classification, not arithmetic. An expense version is *inside* a
   confirmed payment iff it is in the causal past of the claim. Otherwise it lands after
-  the barrier (screen 12). Wall-clock time plays no part.
+  the barrier (`09-settle-4-confirmed-history`). Wall-clock time plays no part.
 - Validity is decided in the fold from `author`: a confirm not written by the payee is
   ignored, everywhere, identically. This is the reversal rule (DESIGN §4) as code.
 
@@ -404,7 +404,7 @@ provide `crypto.getRandomValues` without a polyfill.
   Zustand only for ephemeral UI state that is not in the ledger (ADR-0015).
 - **Signal colour is computed once per screen.** A screen-level function derives the
   single obligation from the `View` and passes it down. Components do not decide to be
-  yellow (DESIGN failure mode 1).
+  terracotta (DESIGN failure mode 1).
 - **Motion** is CSS transitions using the duration tokens. No animation library.
 - **Online detection** comes from the socket's state, never `navigator.onLine`.
 
