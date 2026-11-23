@@ -433,7 +433,9 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
    type-row-name, type-row-name-move, type-button, type-body, type-section-label,
    type-secondary, type-caption: --font-words.
    type-figure-inline: --font-figures, font-weight 600, size and line height inherited
-   from the line it sits in (§2). */
+   from the line it sits in (§2).
+   type-figure-plain: --font-figures only; size, weight and line height inherited
+   (assertion 25). */
 ```
 
 What changes in `scripts/check-design.ts` from ADR-0012's list, recorded in ADR-0020:
@@ -465,6 +467,7 @@ Row figure           RF     17     400      font    0       type-row-figure     
 Keypad               RF     24     400      font    0       type-keypad           keypad digits
 Inline figure        RF     14–16  500–600  font    0       type-figure-inline    figures inside sentences
                                                             type-figure-button    figures inside buttons (16/500)
+Plain figure         RF     line   line     line    0       type-figure-plain     digits in a label, row line or date (assertion 25)
 Title                BG     28     600      1.1    -0.5px   type-title            screen titles
 Group name           BG     24     600      font   -0.3px   type-group-name       group header
 Sheet title          BG     20     600      font    0       type-sheet-title      top of a sheet
@@ -875,6 +878,11 @@ Each is checkable. Cite the number in code review and in commit messages.
     inactive command says is missing is visible on the screen
     itself (an empty field, an unpicked row, an amount still
     to assign).
+25  A digit that sits in a column, aligns with another row,
+    or changes in place (amounts, counts, dates in lists,
+    keys, the sync count) is set in Roboto Flex. Bricolage
+    digits appear only in running text, where width does
+    not matter (§6).
 ```
 
 How each is checked:
@@ -898,6 +906,7 @@ How each is checked:
 | 21 | `scripts/check-design` bans `confirm(`, `window.confirm`, `<dialog` and "are you sure" in app code; review. |
 | 22 | Unit test of the per-head copy against the core's split (ADR-0016 largest remainder). |
 | 23 | `initials-*` is the only exposure of `--person-*`. |
+| 25 | Playwright: every element whose own text is only digits, separators or a currency symbol computes to Roboto Flex, on the specimen and every built screen. Review for digits inside a label or date line (`type-figure-plain`). |
 | 24 | Playwright: every `input` and `textarea` has an accessible name that is not its `placeholder` (a visible `<label>` or `aria-labelledby` to visible text; the amount field is named by its currency label); `placeholder-quiet` never appears without one. Review per screen: for each inactive command, the missing thing is visible elsewhere on the screen. |
 
 ---
@@ -907,6 +916,15 @@ How each is checked:
 The test, restated: **an amount of money, a percentage, a digit being typed, or a count
 shown as the value being read is a figure, in Roboto Flex. Everything else is words, in
 Bricolage Grotesque.**
+
+**Where digits go (owner, 2026-11-23; assertion 25).** Any digit that sits in a column,
+aligns with another row, or changes in place (amounts, counts, dates in lists, keys, the
+sync count) is set in Roboto Flex. Bricolage digits appear only in running text, where
+their width does not matter. Inside a words-face label, row line or date, the digits
+alone take `type-figure-plain` (figures face, the line's own size and weight); money
+inside a sentence keeps `type-figure-inline` (ruling 1). This replaced checking Bricolage's
+own digit widths: in Linux Chromium its tabular digits set up to a pixel apart at
+12–24px, though every tabular advance in the file is equal.
 
 | Text | Face | Why |
 |---|---|---|
@@ -922,12 +940,15 @@ Bricolage Grotesque.**
 | `4.72` and `0.02` in "4.72 each. The extra 0.02 goes on…" | Roboto Flex inline | money inside a sentence |
 | `4` and `11` in "4 payments settle the whole house, instead of 11" | Roboto Flex inline | counts that are the value being compared |
 | `+5` on an overflow circle | Roboto Flex | a count shown as the value |
+| `5` and `4` in `5 people`, `Settle 5 debts`, `4 groups need you` | Roboto Flex `type-figure-plain` | a count in a label or row changes in place (assertion 25); the words stay Bricolage |
+| `23` in `Sat 23 Jan` on a row, in Recent or history | Roboto Flex `type-figure-plain` | a date in a list aligns with the rows around it (assertion 25) |
+| `3`, `7` in `3 held offline`, `Catching up, 3 of 7` | Roboto Flex `type-figure-plain` | the sync count changes in place (assertion 25) |
 | `tally.app/j/ski-7KQ2-theo` | Roboto Flex | a machine string, as the frames set it |
 | `1` … `31` in the WHEN calendar, `2026` under a month | Roboto Flex | a grid of digits to pick from |
 | `You owe`, `Recent`, `Your move`, `Needs you` | Bricolage `type-section-label` | section label |
-| `5 people`, `3 so far`, `Settle 5 debts`, `4 groups need you` | Bricolage | a number that is part of a phrase |
-| `Thu 12 Mar`, `Today`, `Last night`, `Sat 23 Jan`, `Feb` | Bricolage | a date is words |
-| `3 held offline`, `Catching up, 3 of 7`, `Up to date` | Bricolage `type-secondary` | sync line |
+| `people`, `so far`, `Settle … debts`, `groups need you` | Bricolage | the words of a phrase; its digits are above |
+| `Thu`, `Mar`, `Today`, `Yesterday`, `Feb` | Bricolage | a date's words; in a list its digits are figures |
+| `held offline`, `Catching up, … of …`, `Up to date` | Bricolage `type-secondary` | sync line; its digits are figures |
 | `Owes you`, `Inés paid`, `No phone yet` | Bricolage `type-secondary` | second line of a row |
 | `T`, `P`, `Y` in an initials circle | Bricolage 600 | a name, abbreviated |
 | "Maya and Theo both changed it while offline…" | Bricolage `type-body` or `type-secondary` | prose |
@@ -939,9 +960,11 @@ Rulings for the arguments that will come up:
    inside a sentence stayed in the sentence's face), because the frames do it and the
    board's "Inline figure" role exists for it.
 2. **Money that is the value of a row is a figure,** even in a dense list.
-3. **A count is words unless it is the value being read.** "Settle 5 debts" is a label;
-   the `4` against `11` on the plan is what the line is about.
-4. **Dates are words.** Calendar digits are figures because they are picked, like keys.
+3. **A count's digits are figures; its words are words** (assertion 25, replacing "a count
+   is words unless it is the value being read"). In "Settle 5 debts" the `5` is
+   `type-figure-plain`. A count inside a prose sentence stays Bricolage.
+4. **Dates are words, their digits in a list are figures** (assertion 25). Calendar digits
+   are figures because they are picked, like keys. A date inside prose stays Bricolage.
 5. **Initials are words**; the `+N` beside them is a figure.
 6. **If it is not in this table and the test does not settle it, stop and ask.**
 
@@ -1084,7 +1107,8 @@ unverified here. In Chromium and WebKit, at every figure role (17, 22, 24, 32, 4
 and at both weights used (400–600), check that `1111.11` and `8888.88` measure the same
 width with `tabular-nums` on and off; that automatic optical sizing (`opsz` follows size)
 does not change digit widths within one size; and that the result holds in the subset
-woff2, not only the full font. Do the same for Bricolage digits in dates and counts.
+woff2, not only the full font. Bricolage digits are not checked: under assertion 25 they
+appear only in running text, where width does not matter.
 Record the result in the commit that adds the fonts.
 
 ---

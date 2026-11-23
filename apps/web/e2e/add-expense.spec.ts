@@ -1,6 +1,7 @@
 // Screen 01 and the create-group currency sheet, driven only by taps on what is visible
 // (touch.ts). The one console call reads the stored date, which no screen shows yet.
 import { expect, type Page, test } from '@playwright/test'
+import { expectFiguresFace } from './figures.ts'
 import { ACTION, actionElements, link } from './seed.ts'
 import { expectStill, tap, typeInto } from './touch.ts'
 
@@ -42,7 +43,7 @@ const keys = async (page: Page, typed: string) => {
 const recent = (page: Page) => page.locator('main section li')
 
 test.describe('add expense, equal split (screen 01)', () => {
-  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
   test.fixme('opens with the keypad up and the amount taking input, the rail as its cursor', async ({ page }) => {
     await addScreen(page)
     await expect(amount(page)).toBeFocused()
@@ -55,7 +56,7 @@ test.describe('add expense, equal split (screen 01)', () => {
     await expect(page.locator('[data-rail]')).toHaveCount(1)
   })
 
-  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
   test.fixme('type and save is two taps; the per-head line follows each key; the button repeats the amount', async ({ page }) => {
     await addScreen(page)
     await keys(page, '4')
@@ -91,7 +92,7 @@ test.describe('add expense, equal split (screen 01)', () => {
     })
   })
 
-  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
   test.fixme('saving offline looks the same: no warning, no disabled state, only the footer’s words (assertion 19)', async ({ page, context }) => {
     const sync = await link(context)
     await addScreen(page)
@@ -215,6 +216,16 @@ test.describe('add expense, equal split (screen 01)', () => {
     await tap(page, button(page, 'CLOSE'))
     await expect(button(page, 'ADD THE FIRST ONE')).toBeVisible()
   })
+})
+
+test('add expense: every digit-only element is set in Roboto Flex, typing and after saving (assertion 25)', async ({ page }) => {
+  await addScreen(page)
+  await keys(page, '42.5')
+  await expect(page.getByText('14.17 each, three of you')).toBeVisible()
+  await expectFiguresFace(page)
+  await page.getByRole('button', { name: 'ADD 42.50' }).click()
+  await expect(recent(page)).toHaveText(['you42.50'])
+  await expectFiguresFace(page)
 })
 
 test.describe('create group picks its currency on the sheet (DESIGN §10.42)', () => {

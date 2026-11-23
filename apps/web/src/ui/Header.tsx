@@ -14,7 +14,7 @@ function Chip({ chip }: { chip: HeaderChip }) {
       {'more' in chip ? (
         <>
           <Plus />
-          {chip.more}
+          <span className="type-figure-plain">{chip.more}</span>
         </>
       ) : (
         chip.text

@@ -23,8 +23,6 @@ import { dateWords, isoDate, whenRows } from '../when.ts'
 import { type Key, minorOf, perHead, press } from './add-expense-model.ts'
 
 const AGE_TICK_MS = 15_000
-// As the hero figure does: narrow on the width axis before anything shrinks (DESIGN §10.17).
-const NARROW_FROM = 8
 const KEYS = new Set<string>(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.'])
 
 // The keypad stays where it is under a sheet; only the description puts it away.
@@ -133,9 +131,9 @@ function AddTo({ ledger }: { ledger: Ledger }) {
             className="flex w-full min-w-0 items-baseline gap-2 px-6 pt-6 pb-3 text-left focus-ring-in"
           >
             <span className="sr-only">Amount</span>
-            <span className="type-amount text-ink-quiet">{glyph}</span>
+            <span className="type-symbol-entry text-ink-quiet">{glyph}</span>
             {keypad && entry === '' && <span aria-hidden="true" className="self-stretch border-l-2 border-ink" />}
-            <span className={`min-w-0 truncate type-entry ${entry === '' ? 'text-ink-disabled' : 'text-ink'} ${entry.length >= NARROW_FROM ? 'font-stretch-condensed' : ''}`}>
+            <span className={`min-w-0 truncate type-entry ${entry === '' ? 'text-ink-disabled' : 'text-ink'}`}>
               {entry === '' ? amount(0, digits) : entry}
             </span>
             {keypad && entry !== '' && <span aria-hidden="true" className="self-stretch border-l-2 border-ink" />}

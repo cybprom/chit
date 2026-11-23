@@ -27,7 +27,7 @@ export function PersonRow({ name, meta, amount, signal, zero = false, href }: Pe
         <span className={`type-meta uppercase ${signalText(signal, 'text-ink-meta')}`}>{meta}</span>
       </div>
       {amount !== undefined && (
-        <span className={`shrink-0 type-amount ${signal?.colour === 'action' ? signalText(signal, '') : zero ? 'text-ink-disabled' : 'text-ink'}`}>{amount}</span>
+        <span className={`shrink-0 type-row-figure ${signal?.colour === 'action' ? signalText(signal, '') : zero ? 'text-ink-disabled' : 'text-ink'}`}>{amount}</span>
       )}
     </>
   )

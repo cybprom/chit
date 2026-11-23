@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { expectFiguresFace } from './figures.ts'
 import { tabToNext } from './touch.ts'
 
 const PAGE = 'rgb(232, 236, 227)'
@@ -6,9 +7,9 @@ const INK = 'rgb(29, 41, 32)'
 const TERRACOTTA = 'rgb(169, 75, 37)'
 const FACES = ['Bricolage Grotesque', 'Roboto Flex']
 
-// DESIGN §8: every figure role, at the weights used, with tabular-nums on and off.
+// DESIGN §8: every figure role, at the weights used, with tabular-nums on and off. Words-face
+// digits appear only in running text, where width does not matter (assertion 25).
 const FIGURES = ['entry', 'display', 'move', 'share', 'keypad', 'row-figure-move', 'row-figure', 'figure-button']
-const WORDS = ['title', 'group-name', 'sheet-title', 'card-title-lg', 'card-title', 'row-name', 'row-name-move', 'button', 'body', 'section-label', 'secondary', 'caption']
 const WEIGHTS = ['400', '500', '600']
 
 type Case = { role: string; weight: string; numeric: string }
@@ -56,7 +57,6 @@ const describe = (m: Measured) =>
   `type-${m.role} ${m.size}/${m.weight} ${m.numeric} in ${m.family}: digits ${m.digits.map((w) => w.toFixed(2)).join(' ')}; 1111.11 ${m.ones.toFixed(2)}, 8888.88 ${m.eights.toFixed(2)}`
 
 const figureCases = (numerics: string[]) => FIGURES.flatMap((role) => WEIGHTS.flatMap((weight) => numerics.map((numeric) => ({ role, weight, numeric }))))
-const wordCases = (numeric: string) => WORDS.map((role) => ({ role, weight: '', numeric }))
 
 function report(label: string, measured: Measured[]) {
   if (process.env.DIGITS_REPORT) console.log(`${label}\n${measured.map(describe).join('\n')}`)
@@ -96,8 +96,8 @@ test('the specimen prints a value for every token and every type role', async ({
   for (const text of await tokens.allTextContents()) {
     expect(text.trim().split(' ').length, text).toBeGreaterThan(1)
   }
-  // 11 figure roles, 12 word roles, and the inline figure.
-  await expect(page.locator('[data-type]')).toHaveCount(24)
+  // 11 figure roles, 12 word roles, the inline figure and the plain figure.
+  await expect(page.locator('[data-type]')).toHaveCount(25)
   await expect(page.locator('[data-states] > div')).toHaveCount(7)
 })
 
@@ -125,21 +125,7 @@ test.describe('digit widths (DESIGN §8, assertion 09)', () => {
     expect(measured.filter(uneven).map(describe)).toEqual([])
   })
 
-  test('with the webfonts loaded, Bricolage digits are uniform only because of tabular-nums', async ({ page, browserName }) => {
-    // Linux Chromium sets some tnum digits a whole pixel wider at 12–24px, though every tnum
-    // advance in the file is equal; macOS and Linux WebKit are exact. Known broken until explained.
-    test.fail(process.platform === 'linux' && browserName === 'chromium', 'Bricolage tnum uneven in Linux Chromium')
-    await page.goto('/specimen')
-    expect(await settleFonts(page)).toEqual(FACES.map((f) => `${f} loaded`))
-    const on = await measure(page, wordCases('tabular-nums'))
-    const off = await measure(page, wordCases('normal'))
-    report(`${browserName}, webfonts, Bricolage`, [...on, ...off])
-    expect(on.filter(uneven).map(describe)).toEqual([])
-    // Its default figures are proportional: the setting on :root is load-bearing.
-    expect(off.filter(uneven).length).toBe(off.length)
-  })
-
-  test('with the webfonts blocked, every role still sets uniform digits in the fallback', async ({ page, browserName }) => {
+  test('with the webfonts blocked, every figure role still sets uniform digits in the fallback', async ({ page, browserName }) => {
     await page.route('**/*.woff2', (route) => route.abort())
     await page.goto('/specimen')
     expect(await settleFonts(page)).toEqual(FACES.map((f) => `${f} error`))
@@ -149,7 +135,7 @@ test.describe('digit widths (DESIGN §8, assertion 09)', () => {
     // A machine with either face installed draws it anyway; the fallback is not observable there.
     const installed = (await drawnInWebfonts(page)).filter((f) => !f.endsWith(' not drawn'))
     test.skip(installed.length > 0, `installed locally, fallback not observable: ${installed.join(', ')}`)
-    const measured = await measure(page, [...figureCases(['tabular-nums', 'normal']), ...wordCases('tabular-nums')])
+    const measured = await measure(page, figureCases(['tabular-nums', 'normal']))
     report(`${browserName}, fallback`, measured)
     expect(measured.filter(uneven).map(describe)).toEqual([])
   })
@@ -165,6 +151,12 @@ test('every element holding a digit is tabular-nums (assertion 09)', async ({ pa
       .map((el) => el.outerHTML.slice(0, 80)),
   )
   expect(offenders).toEqual([])
+})
+
+test('every digit-only element is set in Roboto Flex (assertion 25)', async ({ page }) => {
+  await page.goto('/specimen')
+  await expect(page.locator('[data-states]')).toBeVisible()
+  await expectFiguresFace(page)
 })
 
 test('keyboard focus is a 2px --ink outline 2px outside every control (assertion 12)', async ({ page }) => {

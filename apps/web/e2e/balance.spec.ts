@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { expectFiguresFace } from './figures.ts'
 import { ACTION, actionElements, actionPixels, LISBON, link, ready, SQUARE_FOR_ME, seed } from './seed.ts'
 import { tabToNext } from './touch.ts'
 
@@ -15,7 +16,7 @@ test.describe('balance screen, yellow rule (assertions 01–05)', () => {
     expect(await actionPixels(page)).toBe(0)
   })
 
-  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
   test.fixme('screen 03: one content region and the control that performs it, in the same words', async ({ page }) => {
     await seed(page, LISBON)
     const rows = page.locator('main > ul > li')
@@ -38,7 +39,7 @@ test.describe('balance screen, yellow rule (assertions 01–05)', () => {
     expect(painted.some((p) => p.ownerText.includes('OWES YOU'))).toBe(false)
   })
 
-  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
   test.fixme('at four debts the rows go back to ink and one summary row carries the signal (03)', async ({ page }) => {
     const others = ['Theo B.', 'Priya N.', 'Jonas K.', 'Nkem A.']
     await seed(page, {
@@ -59,6 +60,11 @@ test.describe('balance screen, the rest of its assertions', () => {
     await seed(page, LISBON)
   })
 
+  test('every digit-only element is set in Roboto Flex (25)', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'PAY THEO 18.00' })).toBeVisible()
+    await expectFiguresFace(page)
+  })
+
   test('direction is a word on every row and the hero, never a sign (08)', async ({ page }) => {
     for (const text of await page.locator('main > ul > li').allTextContents()) expect(text).toMatch(/YOU OWE|OWES YOU/)
     await expect(page.locator('main section').first()).toContainText('OWED TO YOU, IN TOTAL')
@@ -77,7 +83,7 @@ test.describe('balance screen, the rest of its assertions', () => {
     expect(offenders).toEqual([])
   })
 
-  // The dark design's check; rewritten against assertions 01–24 when this screen is rebuilt (ADR-0020).
+  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
   test.fixme('keyboard focus is a 2px --focus outline on every control, never --action (12)', async ({ page }) => {
     const seen: string[] = []
     for (let i = 0; i < 3; i++) {

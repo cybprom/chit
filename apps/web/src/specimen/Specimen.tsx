@@ -286,6 +286,9 @@ export default function Specimen() {
         <p className="type-body" data-type="figure-inline">
           <span className="type-figure-inline">4.72</span> each. The extra <span className="type-figure-inline">0.02</span> goes on Theo.
         </p>
+        <p className="type-secondary text-ink-secondary" data-type="figure-plain">
+          Inés paid · Sat <span className="type-figure-plain">23</span> Jan · <span className="type-figure-plain">5</span> people
+        </p>
       </Section>
 
       <Section title="Spacing">

@@ -20,7 +20,7 @@ export function Keypad({ onKey, decimal }: { onKey: (key: Key) => void; decimal:
             // Keep focus where it is, so the amount stays the field taking input.
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => onKey(key)}
-            className={`h-command bg-field focus-ring-in ${key === 'del' ? 'type-button text-ink-quiet' : 'type-amount-sm text-ink'} ${PRESS}`}
+            className={`h-command bg-field focus-ring-in ${key === 'del' ? 'type-button text-ink-quiet' : 'type-keypad text-ink'} ${PRESS}`}
           >
             {key === 'del' ? 'DEL' : key}
           </button>

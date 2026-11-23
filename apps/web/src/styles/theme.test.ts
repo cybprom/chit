@@ -53,7 +53,7 @@ describe('theme', () => {
     ...SPACING.map((s) => `p-${s}`), 'inset-0', 'size-initials-row', 'h-button', 'min-h-tap', '-mt-4',
     ...RADII.map((r) => `rounded-${r}`), 'rounded-t-sheet',
     'ease-sheet', 'ease-release', 'ease-close', 'duration-(--duration-release)',
-    ...[...FIGURE_TYPES, ...WORD_TYPES, 'figure-inline'].map((t) => `type-${t}`),
+    ...[...FIGURE_TYPES, ...WORD_TYPES, 'figure-inline', 'figure-plain'].map((t) => `type-${t}`),
   ])('%s produces CSS', async (candidate) => {
     expect(await produces(candidate)).toBe(true)
   })
@@ -75,6 +75,12 @@ describe('theme', () => {
     expect(out).toContain('font-weight: 600')
     expect(out).not.toContain('font-size')
     expect(out).not.toContain('line-height')
+  })
+
+  it('type-figure-plain binds the figures face and inherits size and weight (assertion 25)', async () => {
+    const out = rule(await build(['type-figure-plain']), '.type-figure-plain')
+    expect(out).toContain('font-family: var(--font-figures)')
+    for (const property of ['font-size', 'font-weight', 'line-height']) expect(out).not.toContain(property)
   })
 
   it.each([

@@ -266,6 +266,11 @@
   font-weight: 600;
   letter-spacing: 0;
 }
+/* Digits in a label, row or date line: the line's size and weight, figures face (assertion 25). */
+@utility type-figure-plain {
+  font-family: var(--font-figures);
+  letter-spacing: 0;
+}
 @utility type-symbol-entry {
   font-family: var(--font-figures);
   font-size: var(--text-symbol-entry);

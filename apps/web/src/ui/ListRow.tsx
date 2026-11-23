@@ -7,7 +7,7 @@ export function ListRow({ name, by, amount }: { name: string; by: string; amount
         {/* Nothing typed for it: the payer alone, no dangling interpunct. */}
         {name === '' ? by : `${name} · ${by}`}
       </span>
-      <span className="shrink-0">{amount}</span>
+      <span className="shrink-0 type-row-figure">{amount}</span>
     </li>
   )
 }
