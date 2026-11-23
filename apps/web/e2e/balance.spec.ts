@@ -17,14 +17,16 @@ test.describe('the action rule (assertions 01–05)', () => {
       await seed(page, group)
       await expect(page.getByRole('button')).toHaveText([command])
       await expect(button(page, command)).toHaveCSS('border-top-color', INK)
-      expect(await moveElements(page)).toEqual([])
       expect(await movePixels(page)).toBe(0)
+      expect(await moveElements(page)).toEqual([])
     })
   }
 
   test('one debt: one washed row, and the button that pays it in the same words (01, 02, 04, 05)', async ({ page }) => {
     await seed(page, LISBON)
     await expect(button(page, 'Pay Theo 18.00')).toBeVisible()
+    // The pixel count sees fill when there is some: a row and a button's worth.
+    expect(await movePixels(page)).toBeGreaterThan(10_000)
     const painted = await moveElements(page)
     expect(painted.map((p) => p.tag).sort()).toEqual(['BUTTON', 'LI'])
     const row = painted.find((p) => p.fill === 'wash')?.text ?? ''

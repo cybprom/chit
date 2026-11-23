@@ -42,7 +42,10 @@ export async function moveElements(page: Page) {
   )
 }
 
-// Pixels near terracotta or the wash in a screenshot of the whole page (DESIGN §5, 01–05).
+// Pixels of terracotta or wash fill in a screenshot of the whole page (DESIGN §5, 01–05).
+// Only solid fill counts: a pixel whose 3×3 neighbourhood all matches. Both colours are only
+// ever fills (assertion 06), and antialiased edges elsewhere (text fringes on Linux, circle
+// edges) land near the light wash one pixel at a time.
 export async function movePixels(page: Page): Promise<number> {
   const png = (await page.screenshot({ fullPage: true })).toString('base64')
   return page.evaluate(async (data) => {
@@ -50,17 +53,24 @@ export async function movePixels(page: Page): Promise<number> {
     image.src = `data:image/png;base64,${data}`
     await image.decode()
     const canvas = document.createElement('canvas')
-    canvas.width = image.width
-    canvas.height = image.height
+    const { width, height } = image
+    canvas.width = width
+    canvas.height = height
     const context = canvas.getContext('2d')
     if (context === null) throw new Error('no canvas')
     context.drawImage(image, 0, 0)
-    const { data: px } = context.getImageData(0, 0, image.width, image.height)
+    const { data: px } = context.getImageData(0, 0, width, height)
     const near = (i: number, [r, g, b]: number[], within: number) =>
       Math.abs((px[i] ?? 0) - (r ?? 0)) + Math.abs((px[i + 1] ?? 0) - (g ?? 0)) + Math.abs((px[i + 2] ?? 0) - (b ?? 0)) <= within
+    const fill = new Uint8Array(width * height)
+    for (let p = 0; p < width * height; p++) fill[p] = near(p * 4, [169, 75, 37], 24) || near(p * 4, [247, 231, 221], 6) ? 1 : 0
     let count = 0
-    for (let i = 0; i < px.length; i += 4) {
-      if (near(i, [169, 75, 37], 24) || near(i, [247, 231, 221], 6)) count += 1
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        let solid = true
+        for (let dy = -1; dy <= 1 && solid; dy++) for (let dx = -1; dx <= 1 && solid; dx++) solid = fill[(y + dy) * width + x + dx] === 1
+        if (solid) count += 1
+      }
     }
     return count
   }, png)
