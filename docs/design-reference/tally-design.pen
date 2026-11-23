@@ -124697,11 +124697,11 @@
                                     {
                                       "type": "text",
                                       "id": "B3RK8",
-                                      "name": "#565F58",
+                                      "name": "#738177",
                                       "fill": "#1D2920",
                                       "textGrowth": "fixed-width",
                                       "width": 110,
-                                      "content": "#565F58",
+                                      "content": "#738177",
                                       "lineHeight": 1.35,
                                       "fontFamily": "Roboto Flex",
                                       "fontSize": 14,
@@ -130526,7 +130526,7 @@
   "variables": {
     "placeholder": {
       "type": "color",
-      "value": "#565F58"
+      "value": "#738177"
     }
   },
   "fileToken": "ac2e6ecf-f9d7-4619-98d6-1dd484f8e811"

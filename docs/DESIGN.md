@@ -40,8 +40,9 @@ has a copying error: fix the copy, do not change the value.
 
 ## 1. Colour
 
-Verbatim from `13-tokens`, except `--placeholder` and `--ink-secondary`, which the owner
-had darkened on 2026-11-23 to clear the contrast floor (see Contrast). Each colour has one
+Verbatim from `13-tokens`, except `--ink-secondary`, darkened by the owner on 2026-11-23 to
+clear the contrast floor, and `--placeholder`, moved to the closest value that clears 3:1
+(see Contrast). Each colour has one
 job. Do not edit values here without an ADR.
 
 ```css
@@ -65,9 +66,11 @@ job. Do not edit values here without an ADR.
   --ink-secondary:        #4F5C54;  /* secondary text, section labels, sync footer,
                                        quiet icons, progress fill. Darkened from
                                        #526057 (2026-11-23) to clear 5.5 on --selected */
-  --placeholder:          #565F58;  /* placeholder text, inactive labels, calendar future
-                                       days, empty amounts. Darkened from #8A968D
-                                       (2026-11-23) to clear the floor; the .pen variable
+  --placeholder:          #738177;  /* placeholder text, inactive labels, calendar future
+                                       days, empty amounts. Faint on purpose: exempt from
+                                       the text floor, 3:1 instead (assertions 11, 24).
+                                       The closest value to #8A968D that clears 3:1 on
+                                       every surface it is used on; the .pen variable
                                        $placeholder holds the same value */
 
   /* the money signal: your next money move, nothing else */
@@ -142,7 +145,14 @@ a member gets a colour, and what happens past nine members, is not specified (§
 ### Contrast
 
 House floor, unchanged: text at **16px and above clears 4.5:1** against the surface it
-sits on; text **below 16px clears 5.5:1**. (WCAG AA asks 4.5:1 below 24px, or below
+sits on; text **below 16px clears 5.5:1**.
+
+**One exemption (owner, 2026-11-23): placeholders and the labels of inactive controls**
+(placeholder text, inactive button, row, chip and key labels, calendar days after today,
+empty amount fields) clear **3:1** instead, at any size. They are faint on purpose, so
+that an empty or unavailable thing looks empty. The exemption holds only while
+assertion 24 does: a placeholder is never the only label, and inactive wording is never
+the only place its information appears. (WCAG AA asks 4.5:1 below 24px, or below
 18.66px at 700; the house floor is stricter on purpose. The app is read in sunlight at
 low brightness.)
 
@@ -164,11 +174,11 @@ are the ones the frames use.
 | `--ink-secondary` | `--surface` | 7.02 | 12–22 | 5.5 | pass |
 | `--ink-secondary` | `--field` | 6.34 | 12–16 | 5.5 | pass |
 | `--ink-secondary` | `--selected` | 5.50 | 12, 13 | 5.5 | pass (the value was set by this pair) |
-| `--placeholder` | `--page` | 5.53 | 15, 24, 68 | 5.5 | pass |
-| `--placeholder` | `--surface` | 6.62 | 15, 16, 18 | 5.5 | pass |
-| `--placeholder` | `--field` | 5.98 | 13, 15 | 5.5 | pass |
-| `--placeholder` | `--field-inactive` | 5.80 | 15 | 5.5 | pass |
-| `--placeholder` | `--inactive` (inactive button labels) | 4.87 | 16 | 4.5 | pass |
+| `--placeholder` | `--page` | 3.42 | 15, 24, 68 | 3 (exempt) | pass |
+| `--placeholder` | `--surface` | 4.09 | 15, 16, 18 | 3 (exempt) | pass |
+| `--placeholder` | `--field` | 3.69 | 13, 15 | 3 (exempt) | pass |
+| `--placeholder` | `--field-inactive` | 3.58 | 15 | 3 (exempt) | pass |
+| `--placeholder` | `--inactive` (inactive button labels) | 3.01 | 16 | 3 (exempt) | pass, by 0.01 |
 | `--cream` | `--ink` (dark card) | 13.37 | 13–18 | 5.5 | pass |
 | `--cream-dim` | `--ink` (dark card) | 9.24 | 13, 14 | 5.5 | pass |
 | `--on-terracotta` | `--terracotta` | 5.64 | 16 | 4.5 | pass |
@@ -176,19 +186,15 @@ are the ones the frames use.
 | `--on-terracotta` | `--terracotta-pressed` | 7.41 | 16 | 4.5 | pass |
 | `--initials-ink` | each person colour | 10.63 (Priya) to 12.77 (Ade) | 12–19 | 5.5 | pass |
 
-**How the two darkened values were chosen (owner, 2026-11-23).** `--placeholder` is the
-lightest colour of the original hue (HSL 135°, saturation 5.4%) that clears the floor on
-every surface it is used on; the binding pair is `--page` at 13–15px (5.5). `--ink-secondary`
-is the lightest of its hue that clears 5.5 on `--selected`. Every text on terracotta is
-16px, so `--terracotta-hover` (4.67 against a 4.5 floor) is unchanged. The off-token
-`#A9B2A5` (future calendar days) and `#9AA59C` (empty amount fields, unticked toggle
-borders) are now `--placeholder`.
-
-**`--placeholder` can no longer be told apart from `--ink-secondary`.** They are 1.06:1
-against each other (they were 2.15:1). A placeholder now looks like secondary text, and an
-inactive label looks like a quiet active one. What still separates them is form: a
-placeholder sits inside a field, an inactive button has the `--inactive` fill and no
-outline, and an inactive command says what is missing. Raised with the owner.
+**How the values were chosen (owner, 2026-11-23).** `--ink-secondary` is the lightest
+value of its hue (HSL 143°) that clears 5.5 on `--selected`. `--placeholder` keeps the hue
+and saturation of the board's `#8A968D`, which fails 3:1 on every surface but `--surface`
+(2.26–2.78); `#738177` is the lightest value that clears 3:1 on all of them, set by the
+inactive button label on `--inactive` (3.01). Every text on terracotta is 16px, so
+`--terracotta-hover` (4.67 against a 4.5 floor) is unchanged. The off-token `#A9B2A5`
+(future calendar days) and `#9AA59C` (empty amount fields, unticked toggle borders) are
+now `--placeholder`. `--placeholder` and `--ink-secondary` are 1.72:1 apart, so a
+placeholder reads as a placeholder.
 
 The token board and the frames still draw `--ink-secondary` as `#526057`; it is not a
 variable in the `.pen` file. The token here wins.
@@ -348,7 +354,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
      for them. Reached only through the purpose-named utilities below. */
   --ink: #1D2920;
   --ink-secondary: #4F5C54;
-  --placeholder: #565F58;
+  --placeholder: #738177;
   --terracotta: #A94B25;
   --terracotta-pressed: #8E3D1D;
   --terracotta-hover: #B65A33;
@@ -374,7 +380,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
 @utility text-ink { color: var(--ink); }
 @utility text-ink-secondary { color: var(--ink-secondary); }
 @utility placeholder-quiet { &::placeholder { color: var(--placeholder); } }
-@utility text-inactive { color: var(--placeholder); }   /* inactive labels, future days, empty amounts */
+@utility text-inactive { color: var(--placeholder); }   /* inactive labels, future days, empty amounts; 3:1, assertion 24 */
 
 /* Lines */
 @utility border-ink { border-color: var(--ink); }        /* confirm outline, typing field */
@@ -828,7 +834,8 @@ Each is checkable. Cite the number in code review and in commit messages.
 10  Register boundary as stated: figures in Roboto Flex,
     words in Bricolage Grotesque.
 11  Text floor: >=16px clears 4.5:1 on its surface, <16px
-    clears 5.5:1.
+    clears 5.5:1. Placeholders and inactive-control labels
+    clear 3:1 instead, under assertion 24.
 12  Keyboard focus is a 2px --ink outline 2px outside the
     control, following its radius. Never terracotta, never
     removed, visible on buttons, rows, chips, keys and fields.
@@ -856,6 +863,13 @@ Each is checkable. Cite the number in code review and in commit messages.
 22  Leftover cents go one per person, rotating between
     expenses, and the copy names everyone who gets one.
 23  A person colour appears only as an initials fill.
+24  A placeholder is never the only label: every field has a
+    visible label, or its purpose is unmistakable (the amount
+    field under its currency). Inactive-control wording is
+    never the only place its information appears: what an
+    inactive command says is missing is visible on the screen
+    itself (an empty field, an unpicked row, an amount still
+    to assign).
 ```
 
 How each is checked:
@@ -868,7 +882,7 @@ How each is checked:
 | 08 | Review: greyscale screenshot, direction still reads. |
 | 09 | Automated: computed `font-variant-numeric` on every element containing a digit. |
 | 10 | `scripts/check-design` bans raw size and family utilities; type utilities bind the face. Review for amounts inside words-face strings. |
-| 11 | This file's §1 table, recomputed when a token changes. Playwright samples computed colours against their background. |
+| 11 | This file's §1 table, recomputed when a token changes. Playwright samples computed colours against their background, at 3:1 for `--placeholder` text and 4.5 / 5.5 for the rest. |
 | 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink`, offset 2px. |
 | 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
@@ -879,6 +893,7 @@ How each is checked:
 | 21 | `scripts/check-design` bans `confirm(`, `window.confirm`, `<dialog` and "are you sure" in app code; review. |
 | 22 | Unit test of the per-head copy against the core's split (ADR-0016 largest remainder). |
 | 23 | `initials-*` is the only exposure of `--person-*`. |
+| 24 | Playwright: every `input` and `textarea` has an accessible name that is not its `placeholder` (a visible `<label>` or `aria-labelledby` to visible text; the amount field is named by its currency label); `placeholder-quiet` never appears without one. Review per screen: for each inactive command, the missing thing is visible elsewhere on the screen. |
 
 ---
 
@@ -1101,6 +1116,10 @@ It is an annotation, not UI.
 | 12 Wide | `12-wide-balance-laptop` | Above phone width: one centred 480px column on `--page`, a top bar with a breadcrumb | — |
 | 13 Tokens | `13-tokens` | **The specification** for §1–§3 | Still shows `--ink-secondary` as `#526057` (§1) |
 
+**Placeholder colour in the exports.** `$placeholder` in the `.pen` file is `#738177`, the
+same as `--placeholder`, and the exported PNGs show it (re-exported 2026-11-23).
+`--ink-secondary` is not a variable in the file, so the PNGs still show `#526057` for it.
+
 **"Settle N debts" buttons.** Every terracotta button's amount was checked against the row
 or rows it repeats and against the payment its tap leads to:
 
@@ -1320,7 +1339,9 @@ For each: what is missing, and the principle that should guide the choice.
     Nkem 22.20; in `06-add-expense-saved-2` you owe Priya and Theo 72.76 but are owed 15.58
     overall. What the rows, the count and the button say in that case is not decided.
     Principle: the button names the payment you will make; the rows can stay pairwise
-    (ADR-0005), with the button leading to the plan.
+    (ADR-0005), with the button leading to the plan. **Left open for the settlement plan
+    task (owner, 2026-11-23).** The question to settle there: once a plan exists, does
+    "my move" mean my direct debts, or what the plan asks of me?
 
 ### Old item numbers
 

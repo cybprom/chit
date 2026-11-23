@@ -1,6 +1,6 @@
 # 0020 — Visual redesign: Kitchen Table
 
-**Status:** Accepted, amended 2026-11-23
+**Status:** Accepted, amended twice 2026-11-23
 **Date:** 2026-11-23
 **Supersedes:** the visual parts of [0012](0012-tailwind-theme.md) and of the previous
 DESIGN.md. 0012's mechanism stands.
@@ -151,3 +151,14 @@ old numbers.
   floor; standalone initials are not (assertion 20).
 - **Scope.** "Pick who Rui is" is not in v1. Inviting uses the OS share sheet with a
   copy-link fallback, not an app-target grid.
+
+## Second amendment, 2026-11-23: a faint placeholder
+
+The first amendment's `--placeholder` (`#565F58`) cleared the full text floor and could no
+longer be told apart from `--ink-secondary` (1.06:1). The owner reversed it:
+`--placeholder` is `#738177`, the closest value to the board's `#8A968D` that clears 3:1 on
+every surface it is used on. Placeholders and inactive-control labels are exempt from the
+house text floor, with a floor of 3:1, on one condition, now assertion 24: a placeholder is
+never the only label, and inactive wording is never the only place its information
+appears. `--ink-secondary` keeps `#4F5C54`. The design file's `$placeholder` and the
+exported frames show `#738177`.

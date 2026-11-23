@@ -16,7 +16,7 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 - Nothing is smaller than 12px. Header initials circles are 30px with 12px initials; "+N" is 12px.
 - No clock times anywhere; history is told by cause ("while you were away").
 - The When value always matches what the date sheet offers: Today, Yesterday, or a date.
-- Placeholder and inactive text, calendar future days and empty amounts all use the colour variable `$placeholder` (#565F58).
+- Placeholder and inactive text, calendar future days and empty amounts all use the colour variable `$placeholder` (#738177).
 
 ## 01 First run
 - 01-first-run-name-empty
