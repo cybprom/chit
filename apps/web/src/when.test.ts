@@ -1,35 +1,63 @@
 import { describe, expect, it } from 'vitest'
-import { dateWords, isoDate, whenRows } from './when.ts'
+import { dateName, dateWords, isoDate, monthDays, monthKey, monthsBack, shortDate } from './when.ts'
 
-describe('whenRows: words before a calendar (DESIGN §10.6, decided 2026-11-22)', () => {
-  const rows = whenRows('2026-11-22')
-
-  it('offers Today, then Yesterday, then each earlier day', () => {
-    expect(rows.slice(0, 4)).toEqual([
-      { date: '2026-11-22', words: 'Today' },
-      { date: '2026-11-21', words: 'Yesterday' },
-      { date: '2026-11-20', words: 'Fri 20 November' },
-      { date: '2026-11-19', words: 'Thu 19 November' },
-    ])
+describe('dateWords: what the When row shows (DESIGN §10.8)', () => {
+  it('names today and yesterday, then a short date as the frames write it', () => {
+    expect(dateWords('2027-01-23', '2027-01-23')).toBe('Today')
+    expect(dateWords('2027-01-22', '2027-01-23')).toBe('Yesterday')
+    expect(dateWords('2027-01-18', '2027-01-23')).toBe('Mon 18 Jan')
   })
 
-  it('goes back one year, naming the year once it changes', () => {
-    expect(rows.at(-1)).toEqual({ date: '2025-11-22', words: 'Sat 22 November 2025' })
-    expect(rows).toHaveLength(366)
+  it('crosses months, years and leap days', () => {
+    expect(dateWords('2028-02-29', '2028-03-01')).toBe('Yesterday')
+    expect(dateWords('2026-12-31', '2027-01-01')).toBe('Yesterday')
+    expect(dateWords('2026-02-14', '2027-01-23')).toBe('Sat 14 Feb 2026')
   })
 
-  it('crosses months and leap days', () => {
-    const march = whenRows('2028-03-01')
-    expect(march[1]).toEqual({ date: '2028-02-29', words: 'Yesterday' })
-    expect(march[2]).toEqual({ date: '2028-02-28', words: 'Mon 28 February' })
+  it('short dates on the Today and Yesterday tiles, and a full name for a screen reader', () => {
+    expect(shortDate('2027-01-23', '2027-01-23')).toBe('Sat 23 Jan')
+    expect(dateName('2027-01-18')).toBe('Monday 18 January 2027')
   })
 })
 
-describe('dateWords: a stored date as the words WHEN shows', () => {
-  it('names today and yesterday', () => {
-    expect(dateWords('2026-11-22', '2026-11-22')).toBe('Today')
-    expect(dateWords('2026-11-21', '2026-11-22')).toBe('Yesterday')
-    expect(dateWords('2026-03-07', '2026-11-22')).toBe('Sat 7 March')
+describe('the calendar (06-add-expense-sheet-when)', () => {
+  it('offers this month and the eleven before it, oldest first', () => {
+    const months = monthsBack('2027-01-23')
+    expect(months.map((m) => `${m.short} ${m.year}`)).toEqual([
+      'Feb 2026',
+      'Mar 2026',
+      'Apr 2026',
+      'May 2026',
+      'Jun 2026',
+      'Jul 2026',
+      'Aug 2026',
+      'Sep 2026',
+      'Oct 2026',
+      'Nov 2026',
+      'Dec 2026',
+      'Jan 2027',
+    ])
+    expect(months.at(-1)?.name).toBe('January 2027')
+    expect(months.at(-1)?.key).toBe(monthKey('2027-01-23'))
+  })
+
+  it('starts weeks on Monday and marks the days after today', () => {
+    const [jan] = monthsBack('2027-01-23').slice(-1)
+    if (jan === undefined) throw new Error('no month')
+    const { lead, days } = monthDays(jan, '2027-01-23')
+    // 1 January 2027 is a Friday: four blanks, as the frame draws.
+    expect(lead).toBe(4)
+    expect(days).toHaveLength(31)
+    expect(days.filter((d) => d.future).map((d) => d.day)).toEqual([24, 25, 26, 27, 28, 29, 30, 31])
+  })
+
+  it('knows February in a leap year, and a month starting on Monday has no blanks', () => {
+    const feb = monthsBack('2028-02-10').at(-1)
+    if (feb === undefined) throw new Error('no month')
+    expect(monthDays(feb, '2028-02-10').days).toHaveLength(29)
+    const march2027 = monthsBack('2027-03-05').at(-1)
+    if (march2027 === undefined) throw new Error('no month')
+    expect(monthDays(march2027, '2027-03-05').lead).toBe(0)
   })
 })
 

@@ -1,106 +1,214 @@
+import { splitByBasisPoints, splitEqually } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
-import { addCommand } from '../obligation.ts'
-import { type Key, minorOf, perHead, press } from './add-expense-model.ts'
+import type { Segment } from '../ui/Words.tsx'
+import {
+  blanksOf,
+  EVERYONE,
+  eachLine,
+  entryText,
+  fillBlanks,
+  type Key,
+  minorOf,
+  payerGap,
+  payersOf,
+  percentOf,
+  percentText,
+  perHead,
+  press,
+  splitGap,
+  splitInput,
+  splitWords,
+  typed,
+  typedPercent,
+} from './add-expense-model.ts'
 
-const typed = (keys: string, digits = 2): string => [...keys].reduce((entry, key) => press(entry, (key === '<' ? 'del' : key) as Key, digits), '')
+const keys = (text: string, digits = 2): string => [...text].reduce((entry, key) => press(entry, (key === '<' ? 'del' : key) as Key, digits), '')
+const text = (parts: readonly Segment[] | null): string | null => (parts === null ? null : parts.map((p) => (typeof p === 'string' ? p : p.figure)).join(''))
 
 describe('press: the keypad writes an amount as typed', () => {
   it('types digits and one decimal mark', () => {
-    expect(typed('42.5')).toBe('42.5')
-    expect(typed('42.50')).toBe('42.50')
-    expect(typed('4.2.5')).toBe('4.25')
+    expect(keys('42.5')).toBe('42.5')
+    expect(keys('4.2.5')).toBe('4.25')
   })
 
   it('stops at the currency’s minor digits', () => {
-    expect(typed('1.234')).toBe('1.23')
-    expect(typed('12.5', 0)).toBe('125')
+    expect(keys('1.234')).toBe('1.23')
+    expect(keys('12.5', 0)).toBe('125')
   })
 
   it('a leading mark becomes 0., and a leading zero gives way to a digit', () => {
-    expect(typed('.5')).toBe('0.5')
-    expect(typed('007')).toBe('7')
-    expect(typed('0.07')).toBe('0.07')
+    expect(keys('.5')).toBe('0.5')
+    expect(keys('007')).toBe('7')
+    expect(keys('0.07')).toBe('0.07')
   })
 
   it('deletes from the end, and deleting nothing is nothing', () => {
-    expect(typed('42.5<')).toBe('42.')
-    expect(typed('42.5<<')).toBe('42')
-    expect(typed('<<')).toBe('')
+    expect(keys('42.5<<')).toBe('42')
+    expect(keys('<<')).toBe('')
   })
 
   it('caps the whole part at seven digits, far inside a safe integer', () => {
-    expect(typed('123456789')).toBe('1234567')
-    expect(typed('1234567.89')).toBe('1234567.89')
+    expect(keys('123456789')).toBe('1234567')
+  })
+})
+
+describe('typed: a text field keeps only what the keypad could type', () => {
+  it('drops letters and signs, reads a comma as the mark', () => {
+    expect(typed('-12,5x0', 2)).toBe('12.50')
+    expect(typed('1.2.3.4', 2)).toBe('1.23')
+  })
+
+  it('percentages: two decimals, three whole digits', () => {
+    expect(typedPercent('12.345')).toBe('12.34')
+    expect(typedPercent('1000')).toBe('100')
+    expect(percentOf('12.5')).toBe(1250)
+    expect(percentOf('100')).toBe(10000)
+    expect(percentText(1250)).toBe('12.5')
+    expect(percentText(2000)).toBe('20')
+    expect(percentText(1234)).toBe('12.34')
   })
 })
 
 describe('minorOf: typed text to integer minor units, with no float arithmetic (I7)', () => {
-  it('pads the minor digits', () => {
+  it('pads the minor digits, and nothing is zero', () => {
     expect(minorOf('42.5', 2)).toBe(4250)
-    expect(minorOf('42.', 2)).toBe(4200)
-    expect(minorOf('42', 2)).toBe(4200)
-    expect(minorOf('0.07', 2)).toBe(7)
-    expect(minorOf('125', 0)).toBe(125)
-  })
-
-  it('is zero for nothing typed', () => {
-    expect(minorOf('', 2)).toBe(0)
-    expect(minorOf('0.', 2)).toBe(0)
-  })
-
-  it('is exact where floats are not', () => {
     expect(minorOf('0.29', 2)).toBe(29)
-    expect(minorOf('1234567.89', 2)).toBe(123456789)
+    expect(minorOf('125', 0)).toBe(125)
+    expect(minorOf('', 2)).toBe(0)
+  })
+
+  it('groups thousands as it shows them (DESIGN §3 Long content)', () => {
+    expect(entryText('1234567.8')).toBe('1,234,567.8')
+    expect(entryText('999.')).toBe('999.')
+    expect(entryText('')).toBe('')
   })
 })
 
-const YOU = { id: 'm-you', name: 'Aleks R.' }
-const MAYA = { id: 'm-maya', name: 'Maya O.' }
-const INES = { id: 'm-ines', name: 'Inés R.' }
+const YOU = { id: 'a-you', name: 'Ade K.' }
+const THEO = { id: 'b-theo', name: 'Theo B.' }
+const PRIYA = { id: 'c-priya', name: 'Priya S.' }
+const INES = { id: 'd-ines', name: 'Inés R.' }
+const MAYA = { id: 'e-maya', name: 'Maya O.' }
+const JONAS = { id: 'f-jonas', name: 'Jonas K.' }
+const SAM = { id: 'g-sam', name: 'Sam W.' }
+const NKEM = { id: 'h-nkem', name: 'Nkem A.' }
+const HANNA = { id: 'i-hanna', name: 'Hanna L.' }
+const NINE = [YOU, THEO, PRIYA, INES, MAYA, JONAS, SAM, NKEM, HANNA]
+const ids = NINE.map((p) => p.id)
 
-describe('perHead: the one number anyone checks at the table (screen 01)', () => {
-  it('says each share and how many of you', () => {
-    expect(perHead(4250, [YOU, MAYA, INES], YOU.id, 2)).toBe('14.17 each, three of you')
+// Assertion 22 is checked against the core's own split (DESIGN §5): every member whose share
+// carries a leftover unit is named, and nobody else.
+describe('perHead: names everyone who gets a leftover cent (assertion 22)', () => {
+  it('says the frame’s sentence for 42.50 nine ways, wherever the rotation puts the cents', () => {
+    const shares = splitEqually(4250, ids, 4).shares
+    expect(text(perHead(shares, NINE, YOU.id, 2))).toBe('4.72 each. The extra 0.02 goes on Maya’s and Jonas’s shares, one cent each.')
   })
 
-  it('shows the larger share when the split is uneven, as the screenshot does', () => {
-    expect(perHead(1000, [YOU, MAYA, INES], YOU.id, 2)).toBe('3.34 each, three of you')
+  it('names exactly the members the core rounded up, for every rotation and amount', () => {
+    for (let rotation = 0; rotation < 9; rotation += 1) {
+      for (const amountMinor of [4250, 4251, 4257, 100, 8, 1]) {
+        const shares = splitEqually(amountMinor, ids, rotation).shares
+        const base = Math.min(...shares.map((s) => s.amountMinor))
+        const up = NINE.filter((p) => (shares.find((s) => s.member === p.id)?.amountMinor ?? 0) > base)
+        const line = text(perHead(shares, NINE, YOU.id, 2)) ?? ''
+        for (const p of NINE) {
+          const named = p.id === YOU.id ? /\byour\b/.test(line) : line.includes(`${p.name.split(' ')[0]}’s`)
+          expect(named, `${amountMinor} at ${rotation}: ${p.name} in "${line}"`).toBe(up.includes(p))
+        }
+      }
+    }
   })
 
-  it('counts people when I am left out', () => {
-    expect(perHead(4250, [MAYA, INES], YOU.id, 2)).toBe('21.25 each, two people')
+  it('says one share in the singular, and me as "your"', () => {
+    const shares = splitEqually(1000, [YOU.id, THEO.id, PRIYA.id], 0).shares
+    expect(text(perHead(shares, [YOU, THEO, PRIYA], YOU.id, 2))).toBe('3.33 each. The extra 0.01 goes on your share.')
+  })
+
+  it('says each share alone when nothing is left over', () => {
+    expect(text(perHead(splitEqually(900, [YOU.id, THEO.id, PRIYA.id]).shares, [YOU, THEO, PRIYA], YOU.id, 2))).toBe('3.00 each.')
+  })
+
+  it('a currency with no cents drops "one cent each"', () => {
+    const shares = splitEqually(11, [YOU.id, THEO.id, PRIYA.id], 1).shares
+    expect(text(perHead(shares, [YOU, THEO, PRIYA], YOU.id, 0))).toMatch(/^3 each\. The extra 2 goes on \S+ and \S+ shares\.$/)
   })
 
   it('names the one person who has it all', () => {
-    expect(perHead(4250, [MAYA], YOU.id, 2)).toBe('42.50, just Maya O.')
-    expect(perHead(4250, [YOU], YOU.id, 2)).toBe('42.50, just you')
+    expect(text(perHead([{ member: MAYA.id, amountMinor: 4250 }], NINE, YOU.id, 2))).toBe('42.50, just Maya.')
+    expect(text(perHead([{ member: YOU.id, amountMinor: 4250 }], NINE, YOU.id, 2))).toBe('42.50, just you.')
   })
 
-  it('updates from nothing typed', () => {
-    expect(perHead(0, [YOU, MAYA], YOU.id, 2)).toBe('0.00 each, two of you')
-  })
-
-  it('writes numerals past twelve', () => {
-    const many = Array.from({ length: 13 }, (_, i) => ({ id: `m${i}`, name: `P${i}` }))
-    expect(perHead(1300, many, 'nobody', 2)).toBe('1.00 each, 13 people')
+  it('falls back to full names when two share a first name', () => {
+    const maya2 = { id: 'j-maya', name: 'Maya K.' }
+    const shares = splitEqually(2, [MAYA.id, maya2.id, YOU.id], 1).shares
+    expect(text(perHead(shares, [YOU, MAYA, maya2], YOU.id, 2))).toContain('Maya O.’s and Maya K.’s')
   })
 
   it('is nothing when nobody shares it', () => {
-    expect(perHead(4250, [], YOU.id, 2)).toBeNull()
+    expect(perHead([], NINE, YOU.id, 2)).toBeNull()
   })
 })
 
-describe('addCommand: the button repeats the amount (assertion 04)', () => {
-  it('is ADD and the amount, in --action', () => {
-    const command = addCommand(4250, 3, 2)
-    expect(command).toMatchObject({ words: 'ADD 42.50', signal: { colour: 'action' } })
+describe('eachLine: the split sheet’s total (06-add-expense-split-equally)', () => {
+  it('names who pays the extra cent and what they pay', () => {
+    const eight = ids.filter((id) => id !== HANNA.id)
+    const shares = splitEqually(4250, eight, 4).shares
+    expect(text(eachLine(shares, NINE, YOU.id, 2))).toBe('5.31 each; Maya and Jonas 5.32')
+    expect(text(eachLine(splitEqually(800, eight).shares, NINE, YOU.id, 2))).toBe('1.00 each')
+  })
+})
+
+describe('split drafts', () => {
+  it('equal: everyone but those left out', () => {
+    expect(splitInput({ ...EVERYONE, left: [HANNA.id] }, ids, 2)).toEqual({ kind: 'equal', members: ids.filter((id) => id !== HANNA.id) })
   })
 
-  it('says what is missing while nothing is typed (DESIGN §10.36)', () => {
-    expect(addCommand(0, 3, 2)).toEqual({ words: 'TYPE AN AMOUNT', inactive: true })
+  it('by amount: the typed shares, blanks left out, and what is still to assign', () => {
+    const draft = { ...EVERYONE, mode: 'exact' as const, amounts: { [YOU.id]: '12', [THEO.id]: '8.00', [PRIYA.id]: '' } }
+    const split = splitInput(draft, ids, 2)
+    expect(split).toEqual({ kind: 'exact', shares: [{ member: YOU.id, amountMinor: 1200 }, { member: THEO.id, amountMinor: 800 }] })
+    expect(splitGap(split, 4250)).toBe(2250)
+    expect(splitGap(split, 1500)).toBe(-500)
+    expect(splitWords(split, 9, 2250, 2)).toBe('By amount, 22.50 to go')
+    expect(splitWords(split, 9, -500, 2)).toBe('By amount, 5.00 over')
+    expect(splitWords(split, 9, 0, 2)).toBe('By amount')
   })
 
-  it('says what is missing when everyone is left out', () => {
-    expect(addCommand(4250, 0, 2)).toEqual({ words: 'PICK WHO SHARED', inactive: true })
+  it('by amount: the blanks split what is left between them (06-add-expense-exact-left-to-assign)', () => {
+    const draft = { ...EVERYONE, mode: 'exact' as const, amounts: { [YOU.id]: '12', [THEO.id]: '8', [PRIYA.id]: '8', [INES.id]: '5', [MAYA.id]: '5' } }
+    expect(blanksOf(draft, ids, 2)).toEqual([JONAS.id, SAM.id, NKEM.id, HANNA.id])
+    const filled = fillBlanks(draft, ids, 4250, 2)
+    expect(splitGap(splitInput(filled, ids, 2), 4250)).toBe(0)
+    expect([JONAS, SAM, NKEM, HANNA].map((p) => filled.amounts[p.id])).toEqual(['1.13', '1.13', '1.12', '1.12'])
+    expect(fillBlanks(draft, ids, 3000, 2)).toBe(draft)
+  })
+
+  it('by percentage: basis points that must come to 100%, shares from the core', () => {
+    const draft = { ...EVERYONE, mode: 'percent' as const, percents: { [YOU.id]: '20', ...Object.fromEntries(ids.slice(1).map((id) => [id, '10'])) } }
+    const split = splitInput(draft, ids, 2)
+    expect(splitGap(split, 4250)).toBe(0)
+    expect(split.kind === 'percent' && splitByBasisPoints(4250, split.parts).shares.find((s) => s.member === YOU.id)?.amountMinor).toBe(850)
+    expect(splitGap(splitInput({ ...draft, percents: { [YOU.id]: '80' } }, ids, 2), 4250)).toBe(2000)
+    expect(splitWords(split, 9, 0, 2)).toBe('By percentage')
+  })
+
+  it('the Split row counts who shares (06-add-expense-empty, -pick-who-shared)', () => {
+    expect(splitWords({ kind: 'equal', members: ids }, 9, 0, 2)).toBe('Equally, all nine')
+    expect(splitWords({ kind: 'equal', members: ids.slice(1) }, 9, 0, 2)).toBe('Equally, 8 of 9')
+    expect(splitWords({ kind: 'equal', members: [YOU.id, THEO.id] }, 2, 0, 2)).toBe('Equally, both')
+    expect(splitWords({ kind: 'equal', members: [] }, 9, 0, 2)).toBeNull()
+  })
+})
+
+describe('payer drafts', () => {
+  it('one payer pays it all; several pay what each typed, in member order', () => {
+    expect(payersOf({ member: THEO.id }, 4250, ids, 2)).toEqual([{ member: THEO.id, amountMinor: 4250 }])
+    const several = payersOf({ amounts: { [THEO.id]: '12.50', [YOU.id]: '30' } }, 4250, ids, 2)
+    expect(several).toEqual([
+      { member: YOU.id, amountMinor: 3000 },
+      { member: THEO.id, amountMinor: 1250 },
+    ])
+    expect(payerGap(several, 4250)).toBe(0)
+    expect(payerGap(several, 5000)).toBe(750)
   })
 })

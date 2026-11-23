@@ -253,6 +253,31 @@ describe('expenses', () => {
     expect(odd(a)).not.toBe(odd(b))
   })
 
+  it('previews the shares the next add writes, so a screen can name who gets the odd unit', async () => {
+    const { r, maya, theo, among, input } = await setup()
+    const percent = { kind: 'percent', parts: [{ member: maya, basisPoints: 3333 }, { member: theo, basisPoints: 6667 }] } as const
+    for (let n = 0; n < 4; n += 1) {
+      const equal = r.sharesOf(100, { kind: 'equal', members: among })
+      const a = await r.addExpense(input(100))
+      const e1 = expense(r.getSnapshot(), a)
+      expect(e1.status === 'live' && e1.money.split.shares).toEqual(equal)
+      const parts = r.sharesOf(1001, percent)
+      const b = await r.addExpense({ ...input(1001), split: percent })
+      const e2 = expense(r.getSnapshot(), b)
+      expect(e2.status === 'live' && e2.money.split.shares).toEqual(parts)
+    }
+  })
+
+  it('previews without writing, and refuses what an add would refuse', async () => {
+    const { o, r, sam, among } = await setup()
+    const count = (await stored(o.storage, r.group)).length
+    const first = r.sharesOf(100, { kind: 'equal', members: among })
+    expect(r.sharesOf(100, { kind: 'equal', members: among })).toEqual(first)
+    expect(r.sharesOf(500, { kind: 'exact', shares: [{ member: sam, amountMinor: 500 }] })).toEqual([{ member: sam, amountMinor: 500 }])
+    expect(await reasonOf(async () => r.sharesOf(0, { kind: 'equal', members: among }))).toBe('amount')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
+  })
+
   it('splits by exact amounts and by percentage', async () => {
     const { r, maya, sam, theo, input } = await setup()
     const exact = await r.addExpense({ ...input(1000), split: { kind: 'exact', shares: [{ member: sam, amountMinor: 1000 }] } })
@@ -785,7 +810,7 @@ describe('the public surface', () => {
   it('offers exactly the intent methods, none taking or returning a version vector', async () => {
     const methods = Object.getOwnPropertyNames(Replica.prototype).filter((name) => name !== 'constructor').sort()
     expect(methods).toEqual(
-      ['addExpense', 'addMember', 'createInvite', 'editExpense', 'getSnapshot', 'removeExpense', 'resolveExpense', 'restoreExpense', 'subscribe'].sort(),
+      ['addExpense', 'addMember', 'createInvite', 'editExpense', 'getSnapshot', 'removeExpense', 'resolveExpense', 'restoreExpense', 'sharesOf', 'subscribe'].sort(),
     )
     expect(Object.getOwnPropertyNames(Replica).filter((n) => typeof (Replica as unknown as { [k: string]: unknown })[n] === 'function').sort()).toEqual([
       'createGroup',

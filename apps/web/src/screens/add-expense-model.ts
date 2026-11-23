@@ -1,23 +1,30 @@
-// Screen 01 as data: the amount as typed, and the per-head line. Money stays integer minor
-// units; the typed text is joined as digits, never parsed as a float (I7).
-import { type MemberId, splitEqually } from 'chit-ledger'
+// Add expense as data (06-add-expense-*): the amount as typed, the drafts its sheets edit,
+// and the sentences they say. Money stays integer minor units; typed text is joined as
+// digits, never parsed as a float (I7).
+import { type MemberId, type Payer, type Share, type SplitInput, splitEqually } from 'chit-ledger'
 import { amount } from '../format.ts'
+import type { Segment } from '../ui/Words.tsx'
 
 export type Key = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '.' | 'del'
 
 // Seven whole digits keeps any minor amount far inside Number.MAX_SAFE_INTEGER.
 const WHOLE_DIGITS = 7
 
-export function press(entry: string, key: Key, digits: number): string {
+export function press(entry: string, key: Key, digits: number, whole = WHOLE_DIGITS): string {
   if (key === 'del') return entry.slice(0, -1)
-  const [whole = '', fraction] = entry.split('.')
+  const [before = '', fraction] = entry.split('.')
   if (key === '.') {
     if (digits === 0 || fraction !== undefined) return entry
-    return `${whole === '' ? '0' : whole}.`
+    return `${before === '' ? '0' : before}.`
   }
   if (fraction !== undefined) return fraction.length < digits ? entry + key : entry
-  if (whole === '0') return key
-  return whole.length < WHOLE_DIGITS ? entry + key : entry
+  if (before === '0') return key
+  return before.length < whole ? entry + key : entry
+}
+
+// What a text field holds after a change, kept to what the keypad could have typed.
+export function typed(text: string, digits: number, whole = WHOLE_DIGITS): string {
+  return [...text.replace(/,/g, '.')].reduce((entry, c) => (/^[\d.]$/.test(c) ? press(entry, c as Key, digits, whole) : entry), '')
 }
 
 export function minorOf(entry: string, digits: number): number {
@@ -25,18 +32,137 @@ export function minorOf(entry: string, digits: number): number {
   return Number(`${whole}${fraction.padEnd(digits, '0')}`)
 }
 
+// The typed amount with its thousands grouped, as every amount shows (DESIGN §3 Long content).
+export function entryText(entry: string): string {
+  const [whole = '', fraction] = entry.split('.')
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ',')
+  return fraction === undefined ? grouped : `${grouped}.${fraction}`
+}
+
+// A percentage is basis points: two decimals, typed like an amount.
+export const PERCENT_DIGITS = 2
+export const WHOLE = 10_000
+export const percentOf = (text: string): number => minorOf(text, PERCENT_DIGITS)
+export const typedPercent = (text: string): string => typed(text, PERCENT_DIGITS, 3)
+export const percentText = (basisPoints: number): string => amount(basisPoints, PERCENT_DIGITS).replace(/\.?0+$/, '')
+
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
-const count = (n: number): string => NUMBER_WORDS[n] ?? String(n)
+export const count = (n: number): string => NUMBER_WORDS[n] ?? String(n)
 
-type Person = { readonly id: MemberId; readonly name: string }
+const list = (items: readonly string[]): string => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`)
 
-// The largest share, which the rotation never changes (ADR-0016: largest remainder).
-// Copy decided 2026-11-22.
-export function perHead(amountMinor: number, among: readonly Person[], me: MemberId, digits: number): string | null {
-  const [only] = among
+export type Person = { readonly id: MemberId; readonly name: string }
+
+// "You" on my own phone; others by first name unless two share it (tally-flows.md).
+export function shortNames(people: readonly Person[], me: MemberId): (id: MemberId) => string {
+  const first = (name: string) => name.trim().split(/\s+/)[0] ?? ''
+  return (id) => {
+    if (id === me) return 'You'
+    const name = people.find((p) => p.id === id)?.name ?? ''
+    return people.filter((p) => p.id !== me && first(p.name) === first(name)).length > 1 ? name : first(name)
+  }
+}
+
+const inSentence = (short: string): string => (short === 'You' ? 'you' : short)
+const possessive = (short: string): string => (short === 'You' ? 'your' : `${short}’s`)
+
+// The leftover units of an equal split, one per person, in the people's order (assertion 22).
+function extras(shares: readonly Share[], people: readonly Person[]) {
+  const base = Math.min(...shares.map((s) => s.amountMinor))
+  const up = people.filter((p) => shares.some((s) => s.member === p.id && s.amountMinor > base)).map((p) => p.id)
+  return { base, up }
+}
+
+// The per-head line, from the shares the core will write (06-add-expense-typing): it names
+// everyone who gets a leftover cent (assertion 22, DESIGN §3 Long content).
+export function perHead(shares: readonly Share[], people: readonly Person[], me: MemberId, digits: number): readonly Segment[] | null {
+  const short = shortNames(people, me)
+  const [only] = shares
   if (only === undefined) return null
-  if (among.length === 1) return `${amount(amountMinor, digits)}, just ${only.id === me ? 'you' : only.name}`
-  const share = amountMinor < 1 ? 0 : Math.max(...splitEqually(amountMinor, among.map((p) => p.id)).shares.map((s) => s.amountMinor))
-  const who = among.some((p) => p.id === me) ? `${count(among.length)} of you` : `${count(among.length)} people`
-  return `${amount(share, digits)} each, ${who}`
+  if (shares.length === 1) return [{ figure: amount(only.amountMinor, digits) }, `, just ${inSentence(short(only.member))}.`]
+  const { base, up } = extras(shares, people)
+  const each = { figure: amount(base, digits) }
+  if (up.length === 0) return [each, ' each.']
+  const whose = list(up.map((id) => possessive(short(id))))
+  const tail = up.length === 1 ? ' share.' : digits === 2 ? ' shares, one cent each.' : ' shares.'
+  return [each, ' each. The extra ', { figure: amount(up.length, digits) }, ` goes on ${whose}${tail}`]
+}
+
+// The split sheet's total (06-add-expense-split-equally): "5.31 each; Maya and Sam 5.32".
+export function eachLine(shares: readonly Share[], people: readonly Person[], me: MemberId, digits: number): readonly Segment[] {
+  if (shares.length === 0) return []
+  const short = shortNames(people, me)
+  const { base, up } = extras(shares, people)
+  const each = { figure: amount(base, digits) }
+  if (up.length === 0) return [each, ' each']
+  const names = up.map((id, i) => (i === 0 ? short(id) : inSentence(short(id))))
+  return [each, ` each; ${list(names)} `, { figure: amount(base + 1, digits) }]
+}
+
+export type SplitMode = 'equal' | 'exact' | 'percent'
+
+// What the split sheet edits. Each mode keeps its own entries while another is chosen.
+export type SplitDraft = {
+  readonly mode: SplitMode
+  readonly left: readonly MemberId[]
+  readonly amounts: Readonly<Record<MemberId, string>>
+  readonly percents: Readonly<Record<MemberId, string>>
+}
+
+export const EVERYONE: SplitDraft = { mode: 'equal', left: [], amounts: {}, percents: {} }
+
+const typedOf = (entries: Readonly<Record<MemberId, string>>, id: MemberId): string => entries[id] ?? ''
+
+export function splitInput(draft: SplitDraft, ids: readonly MemberId[], digits: number): SplitInput {
+  switch (draft.mode) {
+    case 'equal':
+      return { kind: 'equal', members: ids.filter((id) => !draft.left.includes(id)) }
+    case 'exact':
+      return { kind: 'exact', shares: ids.map((member) => ({ member, amountMinor: minorOf(typedOf(draft.amounts, member), digits) })).filter((s) => s.amountMinor > 0) }
+    case 'percent':
+      return { kind: 'percent', parts: ids.map((member) => ({ member, basisPoints: percentOf(typedOf(draft.percents, member)) })).filter((p) => p.basisPoints > 0) }
+  }
+}
+
+export const sharingOf = (split: SplitInput): number =>
+  split.kind === 'equal' ? split.members.length : split.kind === 'exact' ? split.shares.length : split.parts.length
+
+// What is still to assign: minor units by amount, basis points by percentage; never for equal.
+export function splitGap(split: SplitInput, amountMinor: number): number {
+  if (split.kind === 'exact') return amountMinor - split.shares.reduce((sum, s) => sum + s.amountMinor, 0)
+  if (split.kind === 'percent') return WHOLE - split.parts.reduce((sum, p) => sum + p.basisPoints, 0)
+  return 0
+}
+
+// The blanks of a by-amount split take what is left between them.
+export function fillBlanks(draft: SplitDraft, ids: readonly MemberId[], amountMinor: number, digits: number): SplitDraft {
+  const blank = ids.filter((id) => minorOf(typedOf(draft.amounts, id), digits) === 0)
+  const gap = splitGap(splitInput(draft, ids, digits), amountMinor)
+  if (blank.length === 0 || gap < 1) return draft
+  const filled = Object.fromEntries(splitEqually(gap, blank).shares.map((s) => [s.member, amount(s.amountMinor, digits).replace(/,/g, '')]))
+  return { ...draft, amounts: { ...draft.amounts, ...filled } }
+}
+
+export function blanksOf(draft: SplitDraft, ids: readonly MemberId[], digits: number): readonly MemberId[] {
+  return ids.filter((id) => minorOf(typedOf(draft.amounts, id), digits) === 0)
+}
+
+// Who paid: one person, or several with what each put in (06-add-expense-sheet-several-payers).
+export type PayerDraft = { readonly member: MemberId } | { readonly amounts: Readonly<Record<MemberId, string>> }
+
+export function payersOf(draft: PayerDraft, amountMinor: number, ids: readonly MemberId[], digits: number): readonly Payer[] {
+  if ('member' in draft) return [{ member: draft.member, amountMinor }]
+  return ids.filter((id) => id in draft.amounts).map((member) => ({ member, amountMinor: minorOf(typedOf(draft.amounts, member), digits) }))
+}
+
+export const payerGap = (payers: readonly Payer[], amountMinor: number): number => amountMinor - payers.reduce((sum, p) => sum + p.amountMinor, 0)
+
+// The Split row's value. Null: nobody picked yet, which the row says in placeholder.
+export function splitWords(split: SplitInput, everyone: number, gap: number, digits: number): string | null {
+  if (split.kind === 'exact') return gap === 0 ? 'By amount' : `By amount, ${amount(gap, digits)} ${gap > 0 ? 'to go' : 'over'}`
+  if (split.kind === 'percent') return 'By percentage'
+  const k = split.members.length
+  if (k === 0) return null
+  if (k < everyone) return `Equally, ${k} of ${everyone}`
+  return everyone === 2 ? 'Equally, both' : `Equally, all ${count(everyone)}`
 }

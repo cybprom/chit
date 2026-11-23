@@ -1,31 +1,17 @@
 // The one sheet (DESIGN §3 Surface): --surface, top radius 28, a grabber, the title with
-// Cancel, then its rows; the screen behind sits at behind-sheet on the scrim. A modal
+// Cancel, then its content; the screen behind sits at behind-sheet on the scrim. A modal
 // <dialog>, so focus stays inside, Escape closes it and focus returns to its opener.
-import { type PointerEvent as ReactPointerEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Search } from './icons.tsx'
-import { Caret } from './marks.tsx'
+import { Check, ChevronLeft, Search } from './icons.tsx'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 
-export type SheetRow = { readonly key: string; readonly name: string; readonly aside?: string }
+export type SheetRow = { readonly key: string; readonly name: string; readonly aside?: string; readonly line?: string; readonly lead?: ReactNode }
 
-type SheetProps = {
-  label: string
-  rows: readonly SheetRow[]
-  current: string
-  onPick: (key: string) => void
-  onClose: () => void
-  // Safari does not focus a tapped button, so the opener is named, not inferred.
-  returnTo: RefObject<HTMLElement | null>
-  // A search field over the rows, with this placeholder; named by the sheet's title (assertion 24).
-  search?: string
-}
-
-const matches = (row: SheetRow, query: string): boolean => {
-  const q = query.trim().toLowerCase()
-  return q === '' || row.name.toLowerCase().includes(q) || (row.aside ?? '').toLowerCase().includes(q)
-}
+// Slides the sheet away, then runs `then` (a pick, a commit), as every close does.
+const Close = createContext<(then?: () => void) => void>(() => undefined)
+export const useSheetClose = () => useContext(Close)
 
 // The page is dimmed, and the root painted with the scrim, while a sheet is open.
 function useBehind() {
@@ -107,10 +93,23 @@ function useDismiss(dialog: RefObject<HTMLDialogElement | null>) {
   return { dismiss, drag, offset, closing }
 }
 
-export function Sheet({ label, rows, current, onPick, onClose, returnTo, search }: SheetProps) {
+
+type FrameProps = {
+  title: ReactNode
+  onClose: () => void
+  // Safari does not focus a tapped button, so the opener is named, not inferred.
+  returnTo: RefObject<HTMLElement | null>
+  // A step back inside the same sheet (06-add-expense-sheet-several-payers).
+  back?: (() => void) | undefined
+  // Content sheets run near the full height; the body scrolls, the footer stays.
+  tall?: boolean
+  footer?: ReactNode
+  children: ReactNode
+}
+
+export function SheetFrame({ title, onClose, returnTo, back, tall = false, footer, children }: FrameProps) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const title = useId()
-  const [query, setQuery] = useState('')
+  const titleId = useId()
   const { dismiss, drag, offset, closing } = useDismiss(dialog)
   useBehind()
   useLayoutEffect(() => {
@@ -125,13 +124,11 @@ export function Sheet({ label, rows, current, onPick, onClose, returnTo, search 
     }
   }, [returnTo])
 
-  const shown = rows.filter((row) => matches(row, query))
-
   return createPortal(
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a modal dialog natively
     <dialog
       ref={dialog}
-      aria-labelledby={title}
+      aria-labelledby={titleId}
       // A close event that arrives while the dialog is open again is stale: StrictMode's
       // second mount reopens it before the first unmount's close is dispatched.
       onClose={() => dialog.current?.open || onClose()}
@@ -145,80 +142,121 @@ export function Sheet({ label, rows, current, onPick, onClose, returnTo, search 
       data-dragging={offset !== null || undefined}
       data-closing={closing || undefined}
       style={offset === null ? undefined : { translate: `0 ${offset}px` }}
-      className="sheet-motion inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-2/3 w-full max-w-md open:flex flex-col rounded-t-sheet bg-surface text-ink"
+      className={`sheet-motion inset-x-0 top-auto bottom-0 m-0 mx-auto ${tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-md open:flex flex-col rounded-t-sheet bg-surface text-ink`}
     >
-      <div className="flex min-h-0 flex-col gap-14 px-20 pt-10 pb-28">
-        {/* The grabber and the title row are the handle: dragged down, the sheet follows. */}
-        <div data-sheet-handle onPointerDown={drag} className="-mx-20 -mt-10 flex touch-none flex-col gap-14 px-20 pt-10">
-          {/* The grabber, 36 × 5 --line radius 3; no spacing token for either (DESIGN §10.28). */}
-          <svg aria-hidden="true" viewBox="0 0 36 5" width="36" height="5" className="shrink-0 self-center fill-line">
-            <rect width="36" height="5" rx="2.5" />
-          </svg>
-          <div className="flex items-center justify-between gap-12">
-            <h2 id={title} className="type-sheet-title text-ink">
-              {label}
-            </h2>
-            <button type="button" onClick={() => dismiss()} className="focus-ring min-h-tap min-w-tap text-right type-body text-ink-secondary">
-              Cancel
-            </button>
+      <Close.Provider value={dismiss}>
+        <div className="flex min-h-0 flex-col gap-14 px-20 pt-10 pb-28">
+          {/* The grabber and the title row are the handle: dragged down, the sheet follows. */}
+          <div data-sheet-handle onPointerDown={drag} className="-mx-20 -mt-10 flex touch-none flex-col gap-14 px-20 pt-10">
+            {/* The grabber, 36 × 5 --line radius 3; no spacing token for either (DESIGN §10.28). */}
+            <svg aria-hidden="true" viewBox="0 0 36 5" width="36" height="5" className="shrink-0 self-center fill-line">
+              <rect width="36" height="5" rx="2.5" />
+            </svg>
+            <div className="flex items-center justify-between gap-12">
+              <div className="flex min-w-0 items-center gap-4">
+                {back !== undefined && (
+                  <button type="button" aria-label="Back" onClick={back} className="focus-ring -ml-12 flex size-tap shrink-0 items-center justify-center text-ink-secondary">
+                    <ChevronLeft size={20} />
+                  </button>
+                )}
+                <h2 id={titleId} className="min-w-0 type-sheet-title text-ink">
+                  {title}
+                </h2>
+              </div>
+              <button type="button" onClick={() => dismiss()} className="focus-ring min-h-tap min-w-tap shrink-0 text-right type-body text-ink-secondary">
+                Cancel
+              </button>
+            </div>
           </div>
+          {/* Inset 4, so a control's ring is not clipped by the scroll. */}
+          <div className="-m-4 flex min-h-0 flex-col gap-14 overflow-y-auto p-4">{children}</div>
+          {footer}
         </div>
-        {search !== undefined && (
-          <div data-field className="flex min-h-tap shrink-0 items-center gap-8 rounded-key border border-field bg-field px-14 text-ink-secondary field-typing">
-            <Search size={16} />
-            <input
-              type="search"
-              aria-labelledby={title}
-              placeholder={search}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              className="min-h-tap w-full min-w-0 bg-field text-ink caret-ink outline-none focus-visible:outline-none type-body placeholder-quiet"
-            />
-          </div>
-        )}
-        {/* Inset 4, so a row's ring is not clipped by the scroll. */}
-        <ul className="-mx-4 min-h-0 overflow-y-auto p-4">
-          {shown.map((row, i) => {
-            const picked = row.key === current
-            // No line touches the selected fill: none under it, none over it (03-create-group-currency).
-            const ruled = !picked && shown[i + 1]?.key !== current && i < shown.length - 1
-            return (
-              <li key={row.key} className={ruled ? 'border-b border-line' : ''}>
-                <button
-                  type="button"
-                  aria-current={picked || undefined}
-                  onClick={() => dismiss(() => onPick(row.key))}
-                  className={`focus-ring flex min-h-tap w-full items-center gap-12 rounded-tile px-12 py-10 text-left text-ink ${RELEASE} ${picked ? 'bg-selected' : 'hover:bg-field active:bg-selected'}`}
-                >
-                  <span className={`shrink-0 ${picked ? 'type-row-name-move' : 'type-row-name'}`}>{row.name}</span>
-                  {row.aside !== undefined && <span className={`min-w-0 flex-1 truncate ${picked ? 'type-row-name-move' : 'type-row-name'}`}>{row.aside}</span>}
-                  {picked && <Check size={18} />}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+      </Close.Provider>
     </dialog>,
     document.body,
   )
 }
 
-// What add expense's sheets open from, in the old design until that screen is rebuilt.
-export function Picker({ label, value, onOpen, end = false }: { label: string; value: string; onOpen: (from: HTMLElement) => void; end?: boolean }) {
+// Rows to pick one from: the picked row --selected with a check (03-create-group-currency,
+// 06-add-expense-sheet-paid-by). Picking slides the sheet away, then picks.
+export function SheetList({ rows, current, onPick }: { rows: readonly SheetRow[]; current: string; onPick: (key: string) => void }) {
+  const close = useSheetClose()
   return (
-    <button
-      type="button"
-      onClick={(event) => onOpen(event.currentTarget)}
-      className={`flex min-h-tap min-w-0 flex-col justify-center gap-1 focus-ring ${end ? 'items-end text-right' : 'items-start text-left'}`}
-    >
-      <span className="type-label text-ink-meta">{label}</span>
-      <span className="flex max-w-full items-center gap-1 type-row text-ink">
-        <span className="truncate">{value}</span>
-        <Caret />
-      </span>
-    </button>
+    <ul>
+      {rows.map((row, i) => {
+        const picked = row.key === current
+        // No line touches the selected fill: none under it, none over it (03-create-group-currency).
+        const ruled = !picked && rows[i + 1]?.key !== current && i < rows.length - 1
+        const name = picked ? 'type-row-name-move' : 'type-row-name'
+        return (
+          <li key={row.key} className={ruled ? 'border-b border-line' : ''}>
+            <button
+              type="button"
+              aria-current={picked || undefined}
+              onClick={() => close(() => onPick(row.key))}
+              className={`focus-ring flex min-h-tap w-full items-center gap-12 rounded-tile px-12 py-10 text-left text-ink ${RELEASE} ${picked ? 'bg-selected' : 'hover:bg-field active:bg-selected'}`}
+            >
+              {row.lead}
+              {row.line === undefined ? (
+                <span className={`min-w-0 truncate ${row.aside === undefined ? 'flex-1' : 'shrink-0'} ${name}`}>{row.name}</span>
+              ) : (
+                <span className={`shrink-0 ${name}`}>{row.name}</span>
+              )}
+              {row.aside !== undefined && row.line === undefined && <span className={`min-w-0 flex-1 truncate ${name}`}>{row.aside}</span>}
+              {row.line !== undefined && (
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={`truncate ${name}`}>{row.aside}</span>
+                  <span className="truncate type-caption text-ink-secondary">{row.line}</span>
+                </span>
+              )}
+              {picked && <Check size={18} />}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const matches = (row: SheetRow, query: string): boolean => {
+  const q = query.trim().toLowerCase()
+  return q === '' || row.name.toLowerCase().includes(q) || (row.aside ?? '').toLowerCase().includes(q)
+}
+
+type SheetProps = {
+  label: string
+  rows: readonly SheetRow[]
+  current: string
+  onPick: (key: string) => void
+  onClose: () => void
+  returnTo: RefObject<HTMLElement | null>
+  // A search field over the rows, with this placeholder; named by the sheet's title (assertion 24).
+  search?: string
+}
+
+// A sheet that is only a list to pick from.
+export function Sheet({ label, rows, current, onPick, onClose, returnTo, search }: SheetProps) {
+  const [query, setQuery] = useState('')
+  const searchId = useId()
+  return (
+    <SheetFrame title={<span id={searchId}>{label}</span>} onClose={onClose} returnTo={returnTo}>
+      {search !== undefined && (
+        <div data-field className="flex min-h-tap shrink-0 items-center gap-8 rounded-key border border-field bg-field px-14 text-ink-secondary field-typing">
+          <Search size={16} />
+          <input
+            type="search"
+            aria-labelledby={searchId}
+            placeholder={search}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            className="min-h-tap w-full min-w-0 bg-field text-ink caret-ink outline-none focus-visible:outline-none type-body placeholder-quiet"
+          />
+        </div>
+      )}
+      <SheetList rows={rows.filter((row) => matches(row, query))} current={current} onPick={onPick} />
+    </SheetFrame>
   )
 }

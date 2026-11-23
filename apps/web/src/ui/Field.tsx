@@ -24,17 +24,19 @@ type InputProps = {
   labelledBy?: string | undefined
   label?: string | undefined
   onBlur?: () => void
+  onFocus?: () => void
   onEnter?: () => void
 }
 
 // The text is a name, so the row name role (the frames' 16 and 18 are not tokens, DESIGN §2).
-export function Input({ id, value, onChange, placeholder, autoFocus = false, autoComplete = 'off', labelledBy, label, onBlur, onEnter }: InputProps) {
+export function Input({ id, value, onChange, placeholder, autoFocus = false, autoComplete = 'off', labelledBy, label, onBlur, onFocus, onEnter }: InputProps) {
   return (
     <input
       id={id}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
+      onFocus={onFocus}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || onEnter === undefined) return
         event.preventDefault()

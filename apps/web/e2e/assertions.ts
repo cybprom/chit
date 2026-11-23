@@ -204,7 +204,8 @@ async function expectPalette(page: Page) {
 // 13, with DESIGN §3 Motion, Opacity: once motion ends nothing visible rests below opacity
 // 1, except the screen behind an open sheet. Collapsed, inert content is not on screen.
 async function expectNoResting(page: Page) {
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+  // An endless animation (the amount's blinking caret) never settles; it is not motion to wait out.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY))
   const dimmed = await page.evaluate(() =>
     [...document.querySelectorAll('body *')]
       .filter((el) => el.closest('[inert], .behind-sheet') === null && el.getClientRects().length > 0)

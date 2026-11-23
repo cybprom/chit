@@ -420,3 +420,11 @@
   line-height: var(--text-caption--line-height);
   letter-spacing: 0;
 }
+
+/* The amount's caret blinks while the keypad types there (owner, 2026-11-23). Visibility,
+   not opacity, so nothing rests dimmed (DESIGN §3 Motion, Opacity); steady under reduced motion. */
+@keyframes caret-blink { 50% { visibility: hidden; } }
+@utility caret-blink {
+  animation: caret-blink 1s steps(1) infinite;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}

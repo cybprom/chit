@@ -136,10 +136,11 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
     .sort((a, b) => b.added - a.added || compareText(b.id, a.id))
     .slice(0, RECENT)
     .flatMap((e) => {
-      // Several payers show the first until the design for them is built.
-      const payer = e.money?.payers[0]?.member
+      // Several payers are all named, in member order; the face is the first's.
+      const payers = e.money?.payers.map((p) => p.member) ?? []
+      const [payer] = payers
       if (e.money === null || e.words === null || payer === undefined) return []
-      const paid = `${first(payer)} paid`
+      const paid = `${listOf(payers.map((p, i) => (i > 0 && p === me ? 'you' : first(p))))} paid`
       const described = e.words.description.trim() !== ''
       return [{ id: e.id, face: faceOf(payer), title: described ? e.words.description : paid, line: described ? paid : null, amount: money(e.money.amountMinor) }]
     })

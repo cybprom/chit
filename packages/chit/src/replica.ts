@@ -309,6 +309,11 @@ export class Replica {
     return token
   }
 
+  // The shares an expense added now would carry: the next seq is its rotation. Writes nothing.
+  sharesOf(amountMinor: number, split: SplitInput): readonly Share[] {
+    return splitOf(amountMinor, split, seqOf(this.#set.vector(), this.#replica) + 1).shares
+  }
+
   async addExpense(input: ExpenseInput): Promise<ExpenseId> {
     const id = hex(this.#options.runtime.randomBytes(16))
     await this.#commit((seq) => [draftAdd(id, this.#values(input, seq))])

@@ -16,8 +16,6 @@ const ATTEND = { colour: 'attend' } as AttendSignal
 // Above three rows, the wash moves to one summary row (assertion 03).
 const REGION_CAP = 3
 
-export type Command = { readonly words: string; readonly signal: ActionSignal }
-
 export type BalanceObligation = {
   readonly signal: ActionSignal
   // The button's words and amount, which repeat the content region's (assertion 04).
@@ -53,20 +51,6 @@ export function balanceObligation(view: View, me: MemberId): BalanceObligation |
   const words = `Settle ${debts.length} debts`
   return { signal: ACTION, words, amount: total, region: debts.length <= REGION_CAP ? debts.map((d) => d.to) : 'summary', debts }
 }
-
-// A command that needs input first is inactive and says what is missing (DESIGN §3 States).
-export type Pending = { readonly words: string; readonly inactive: true }
-
-// Adding is screen 01's one action; the button repeats the amount (assertion 04).
-export function addCommand(amountMinor: number, sharing: number, digits: number): Command | Pending {
-  if (amountMinor < 1) return { words: 'TYPE AN AMOUNT', inactive: true }
-  if (sharing === 0) return { words: 'PICK WHO SHARED', inactive: true }
-  return { words: `ADD ${amount(amountMinor, digits)}`, signal: ACTION }
-}
-
-// The field taking keypad input carries the rail as a cursor while the keypad is open:
-// the same next action mid-flight (DESIGN §4, assertion 06).
-export const keypadCursor = (): ActionSignal => ACTION
 
 export type GroupEntry = { readonly group: GroupId; readonly view: View; readonly me: MemberId }
 

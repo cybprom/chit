@@ -1,9 +1,10 @@
-// Screen 01 and the create-group currency sheet, driven only by taps on what is visible
-// (touch.ts). The one console call reads the stored date, which no screen shows yet.
+// Add expense (06-add-expense-*) and the create-group currency sheet, driven only by taps on
+// what is visible (touch.ts). The one console call reads the stored date, which no screen
+// shows yet.
 import { expect, type Page, test } from '@playwright/test'
-import { expectScreenAssertions, SCRIM } from './assertions.ts'
+import { expectScreenAssertions, INACTIVE, INK, moveElements, SCRIM, SURFACE } from './assertions.ts'
 import { expectFiguresFace } from './figures.ts'
-import { ACTION, actionElements, link } from './seed.ts'
+import { link } from './seed.ts'
 import { centre, expectStill, tap, touchDrag, typeInto } from './touch.ts'
 
 const footer = '[data-sync-footer]'
@@ -12,7 +13,9 @@ const ME = 'Aleks R.'
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 const amount = (page: Page) => page.locator('[data-amount]')
 const keypad = (page: Page) => page.locator('[data-keypad]')
-const sheet = (page: Page, name: string) => page.getByRole('dialog', { name })
+const perHead = (page: Page) => page.locator('[data-per-head]')
+const sheet = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name })
+const row = (page: Page, label: string) => page.locator('main li button', { hasText: new RegExp(`^${label}`) })
 
 // First run, create group and its people, through the screens.
 async function groupOf(page: Page, name: string, others: readonly string[]) {
@@ -41,61 +44,78 @@ const keys = async (page: Page, typed: string) => {
   for (const key of typed) await tap(page, button(page, key === '.' ? 'Decimal point' : key))
 }
 
-const listUnder = (page: Page, label: string) => page.locator('section', { has: page.getByRole('heading', { name: label, exact: true }) }).locator('li')
-const recent = (page: Page) => listUnder(page, 'Recent')
+// Opens a sheet from its row and waits for it to finish entering.
+async function openSheet(page: Page, label: string, name: string | RegExp) {
+  await tap(page, row(page, label))
+  const opened = sheet(page, name)
+  await expect(opened).toHaveCSS('translate', 'none')
+  return opened
+}
 
-test.describe('add expense, equal split (screen 01)', () => {
-  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
-  test.fixme('opens with the keypad up and the amount taking input, the rail as its cursor', async ({ page }) => {
+const section = (page: Page, label: string) => page.locator('section', { has: page.getByRole('heading', { name: label, exact: true }) }).locator('li')
+
+test.describe('add expense, the form (06-add-expense-*)', () => {
+  test('opens with the keypad up, the amount taking input and everything else pre-answered (06-add-expense-empty)', async ({ page }) => {
     await addScreen(page)
     await expect(amount(page)).toBeFocused()
-    await expect(amount(page)).toContainText('0.00')
-    await expect(button(page, /PAID BY/)).toContainText('You')
-    await expect(page.getByText('Equally')).toBeVisible()
-    for (const name of ['You', 'Maya', 'Theo']) await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true')
-    await expect(button(page, 'TYPE AN AMOUNT')).toHaveAttribute('aria-disabled', 'true')
-    expect((await actionElements(page)).map((p) => p.owner)).toEqual([''])
-    await expect(page.locator('[data-rail]')).toHaveCount(1)
+    await expect(amount(page)).toHaveText('Amount€0.00')
+    await expect(button(page, 'Currency, EUR')).toHaveText('EUR')
+    await expect(row(page, 'When')).toHaveText('WhenToday')
+    await expect(row(page, 'Paid by')).toHaveText('Paid byYYou')
+    await expect(row(page, 'Split')).toHaveText('SplitEqually, all three')
+    const add = button(page, 'Type an amount')
+    await expect(add).toHaveAttribute('aria-disabled', 'true')
+    await expect(add).toHaveCSS('background-color', INACTIVE)
+    await expect(perHead(page)).toHaveCount(0)
+    // Adding is not a money move: no terracotta anywhere (DESIGN §4, assertions 01–05).
+    expect(await moveElements(page)).toEqual([])
+    await expectScreenAssertions(page)
   })
 
-  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
-  test.fixme('type and save is two taps; the per-head line follows each key; the button repeats the amount', async ({ page }) => {
+  test('type and save is two taps; the per-head line names who gets the extra cent, and the balance agrees (assertion 22)', async ({ page }) => {
     await addScreen(page)
     await keys(page, '4')
-    await expect(page.getByText('1.34 each, three of you')).toBeVisible()
+    await expect(perHead(page)).toHaveText(/^1\.33 each\. The extra 0\.01 goes on (your|Maya’s|Theo’s) share\.$/)
     await keys(page, '2.5')
     await expect(amount(page)).toContainText('42.5')
-    await expect(page.getByText('14.17 each, three of you')).toBeVisible()
+    const line = (await perHead(page).textContent()) ?? ''
+    expect(line).toMatch(/^14\.16 each\. The extra 0\.02 goes on (your and Maya’s|your and Theo’s|Maya’s and Theo’s) shares, one cent each\.$/)
 
-    const add = button(page, 'ADD 42.50')
-    await expect(add).toHaveCSS('background-color', ACTION)
-    const owners = (await actionElements(page)).map((p) => `${p.owner}:${p.ownerText}`)
-    expect(owners.sort()).toEqual([':', 'BUTTON:ADD 42.50'])
+    // Confirm style, never terracotta: adding is not a money move (DESIGN §4).
+    const add = button(page, 'Add 42.50')
+    await expect(add).toHaveCSS('background-color', SURFACE)
+    await expect(add).toHaveCSS('border-top-color', INK)
+    expect(await moveElements(page)).toEqual([])
+    await expectScreenAssertions(page)
 
     await tap(page, add)
     await expect(page).toHaveURL(/\/g\/[0-9a-f]+$/)
-    await expect(recent(page)).toHaveText(['you42.50'])
+    await expect(section(page, 'Recent')).toHaveText(['YYou paid42.50'])
+    // Whoever the line named owes the extra cent; the other owes the plain share.
+    for (const name of ['Maya', 'Theo']) {
+      const owes = line.includes(`${name}’s`) ? '14.17' : '14.16'
+      await expect(section(page, 'Owe you').filter({ hasText: name })).toHaveText(new RegExp(`Owes you${owes.replace('.', '\\.')}$`))
+    }
   })
 
-  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
-  test.fixme('the keypad does not move by a pixel, whatever is pressed above or on it', async ({ page }) => {
+  test('the keypad does not move by a pixel, whatever is pressed above or on it', async ({ page }) => {
     await addScreen(page)
     const pad = keypad(page)
     for (const key of ['4', '2', 'Decimal point', '5', 'Delete']) await expectStill(page, pad, () => tap(page, button(page, key)))
-    await expectStill(page, pad, () => tap(page, button(page, 'Maya')))
     await expectStill(page, pad, () => tap(page, amount(page)))
     await expectStill(page, pad, async () => {
-      await tap(page, button(page, /WHEN/))
-      await tap(page, sheet(page, 'WHEN').getByRole('button', { name: 'Yesterday' }))
+      const when = await openSheet(page, 'When', 'When was it?')
+      await tap(page, when.getByRole('button', { name: /^Yesterday/ }))
+      await expect(when).toHaveCount(0)
     })
     await expectStill(page, pad, async () => {
-      await tap(page, button(page, /PAID BY/))
-      await tap(page, sheet(page, 'PAID BY').getByRole('button', { name: 'CLOSE' }))
+      const paid = await openSheet(page, 'Paid by', 'Who paid?')
+      await tap(page, paid.getByRole('button', { name: 'Cancel' }))
+      await expect(paid).toHaveCount(0)
     })
   })
 
-  // The dark design's check; rewritten against assertions 01–25 when this screen is rebuilt (ADR-0020).
-  test.fixme('saving offline looks the same: no warning, no disabled state, only the footer’s words (assertion 19)', async ({ page, context }) => {
+  test('saving offline looks the same: no warning, no disabled state, only the footer’s words (assertion 19)', async ({ page, context }) => {
     const sync = await link(context)
     await addScreen(page)
     await sync.cut()
@@ -104,128 +124,261 @@ test.describe('add expense, equal split (screen 01)', () => {
     await typeInto(page, page.getByLabel('What was it for?'), 'Dinner at Ramiro')
     await tap(page, amount(page))
     await keys(page, '88')
-    const add = button(page, 'ADD 88.00')
-    await expect(add).toHaveCSS('background-color', ACTION)
+    const add = button(page, 'Add 88.00')
     await expect(add).not.toHaveAttribute('aria-disabled')
     await expect(page.locator('main')).not.toContainText(/offline|sync|signal|network/i)
-    // State 01: the quiet line it says online, one word different (screen 01's note).
-    await expect(page.locator(footer)).toHaveText('SAVED ON THIS PHONE · NOTHING WAITING')
+    await expect(page.locator(footer)).toHaveText('Saved on this phone')
     await tap(page, add)
 
     await expect(page.locator('h1')).toHaveText('Lisbon, March')
-    await expect(recent(page)).toHaveText(['Dinner at Ramiro · you88.00'])
+    await expect(section(page, 'Recent')).toHaveText(['YDinner at RamiroYou paid88.00'])
   })
 
-  test('with four people the chips take first names', async ({ page }) => {
-    await addScreen(page, ['Maya O.', 'Inés R.', 'Theo B.'])
-    await expect(page.locator('main li')).toHaveText(['You', /^(Inés|Maya|Theo)$/, /^(Inés|Maya|Theo)$/, /^(Inés|Maya|Theo)$/])
-  })
-
-  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
-  test.fixme('the per-head line is on screen with the keypad up, four people in', async ({ page, browserName }) => {
-    // Open question for the owner: at 390×664 (iPhone 14) the content above a 228px keypad
-    // cannot fit, so the line sits below the fold until someone scrolls.
-    test.fail(browserName === 'webkit', 'per-head line below the fold at 664px tall')
+  test('the per-head line stays on screen with the keypad up, four people in (DESIGN §10.26)', async ({ page }) => {
     await addScreen(page, ['Maya O.', 'Inés R.', 'Theo B.'])
     await keys(page, '42.5')
-    await expect(page.getByText('10.63 each, four of you')).toBeInViewport({ ratio: 1, timeout: 2000 })
+    await expect(perHead(page)).toHaveText(/^10\.62 each\. The extra 0\.02 goes on /)
+    await expect(perHead(page)).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Add 42.50')).toBeInViewport({ ratio: 1 })
   })
 
-  test('two people sharing a first name keep their full names on the chips', async ({ page }) => {
-    await addScreen(page, ['Maya O.', 'Maya K.'])
-    await expect(button(page, 'Maya O.')).toBeVisible()
-    await expect(button(page, 'Maya K.')).toBeVisible()
-  })
-
-  test('chips leave people out, and the line and the command follow', async ({ page }) => {
+  test('the caret blinks before the placeholder, then follows the digits (owner, 2026-11-23)', async ({ page }) => {
     await addScreen(page)
-    await keys(page, '30')
-    await tap(page, button(page, 'Theo'))
-    await expect(button(page, 'Theo')).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.getByText('15.00 each, two of you')).toBeVisible()
-    await tap(page, button(page, 'You'))
-    await expect(page.getByText('30.00, just Maya O.')).toBeVisible()
-    await tap(page, button(page, 'Maya'))
-    await expect(button(page, 'PICK WHO SHARED')).toHaveAttribute('aria-disabled', 'true')
-    await tap(page, button(page, 'Theo'))
-    await tap(page, button(page, 'ADD 30.00'))
-    await expect(listUnder(page, 'Owe you')).toHaveText(['TTheo B.Owes you30.00'])
-  })
-
-  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
-  test.fixme('WHEN opens its sheet and offers words before a calendar', async ({ page }) => {
-    await addScreen(page)
-    await expect(button(page, /WHEN/)).toContainText('Today')
-    await tap(page, button(page, /WHEN/))
-    const when = sheet(page, 'WHEN')
-    // Still open once it has entered, and usable: the tap below lands on the row.
-    await expect(when).toHaveCSS('translate', 'none')
-    await expect(when.locator('li').nth(0)).toHaveText('Today')
-    await expect(when.locator('li').nth(1)).toHaveText('Yesterday')
-    await expect(when.locator('li').nth(2)).toHaveText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [A-Z][a-z]+$/)
-    await expect(when.locator('li')).toHaveCount(366)
-    await expect(when.getByRole('button', { name: 'Today' })).toBeFocused()
-    await tap(page, when.getByRole('button', { name: 'Yesterday' }))
-    await expect(when).toHaveCount(0)
-    await expect(button(page, /WHEN/)).toContainText('Yesterday')
-    await expect(button(page, /WHEN/)).toBeFocused()
-
-    await tap(page, button(page, /WHEN/))
-    await expect(when).toHaveCSS('translate', 'none')
-    await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(button(page, /WHEN/)).toBeFocused()
-
-    await keys(page, '9')
-    await tap(page, button(page, 'ADD 9.00'))
-    await expect(page.locator('h1')).toHaveText('Lisbon, March')
-    const written = await page.evaluate(async () => {
-      const at = new Date()
-      at.setDate(at.getDate() - 1)
-      const yesterday = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
-      return { yesterday, dates: (await window.tally?.expenses())?.map((e) => e.date) }
-    })
-    expect(written.dates).toEqual([written.yesterday])
-  })
-
-  // Depends on the dark design's sizes and spacing, deleted (ADR-0020); back when this screen is rebuilt.
-  test.fixme('PAID BY opens its sheet and picks the payer', async ({ page }) => {
-    await addScreen(page)
-    await tap(page, button(page, /PAID BY/))
-    const paid = sheet(page, 'PAID BY')
-    await expect(paid).toHaveCSS('translate', 'none')
-    await tap(page, paid.getByRole('button', { name: 'Theo B.' }))
-    await expect(button(page, /PAID BY/)).toContainText('Theo B.')
-    await keys(page, '36')
-    await tap(page, button(page, 'ADD 36.00'))
-    await expect(button(page, 'PAY THEO 12.00')).toBeVisible()
+    const caret = amount(page).locator('svg')
+    const digits = amount(page).locator('span').last()
+    await expect(caret).toHaveCSS('animation-name', 'caret-blink')
+    expect((await caret.boundingBox())?.x ?? 0).toBeLessThan((await digits.boundingBox())?.x ?? 0)
+    await keys(page, '4')
+    await expect(amount(page)).toHaveText('Amount€4')
+    const typed = amount(page).locator('span', { hasText: '4' })
+    expect((await caret.boundingBox())?.x ?? 0).toBeGreaterThan((await typed.boundingBox())?.x ?? 0)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(caret).toHaveCSS('animation-name', 'none')
   })
 
   test('typing a description puts the keypad away; tapping the amount brings it back', async ({ page }) => {
     await addScreen(page)
     await tap(page, page.getByLabel('What was it for?'))
     await expect(keypad(page)).toHaveCount(0)
-    await expect(page.locator('[data-rail]')).toHaveCount(0)
     await tap(page, amount(page))
     await expect(keypad(page)).toBeVisible()
     await expect(amount(page)).toBeFocused()
   })
 
-  test('CLOSE goes back to the group without adding anything', async ({ page }) => {
+  test('Cancel goes back to the group without adding anything', async ({ page }) => {
     await addScreen(page)
     await keys(page, '5')
-    await tap(page, button(page, 'CLOSE'))
+    await tap(page, button(page, 'Cancel'))
     await expect(button(page, 'Add the first expense')).toBeVisible()
+  })
+
+  test('the currency chip opens the currency sheet, which holds the group’s currency', async ({ page }) => {
+    await addScreen(page)
+    await tap(page, button(page, 'Currency, EUR'))
+    const currency = sheet(page, 'Currency')
+    await expect(currency).toHaveCSS('translate', 'none')
+    await expect(currency.getByRole('button', { name: /^EUR/ })).toHaveAttribute('aria-current', 'true')
+    await expect(currency.locator('li')).toHaveText(['EUREuroThis group’s currency'])
+    await expectScreenAssertions(page)
+    await tap(page, currency.getByRole('button', { name: /^EUR/ }))
+    await expect(currency).toHaveCount(0)
+    await expect(button(page, 'Currency, EUR')).toBeFocused()
+  })
+})
+
+test.describe('add expense, its sheets (06-add-expense-sheet-*)', () => {
+  test('When offers Today and Yesterday, then any day of the past year on a calendar (06-add-expense-sheet-when)', async ({ page }) => {
+    await addScreen(page)
+    let when = await openSheet(page, 'When', 'When was it?')
+    await expect(when.getByRole('button', { name: /^Today/ })).toBeFocused()
+    await expect(when.getByRole('button', { name: /^Yesterday/ })).toBeVisible()
+    await expect(when.getByText('Or any day in the past year')).toBeVisible()
+    const months = when.getByRole('button', { name: /^[A-Z][a-z]+ \d{4}$/ })
+    await expect(months).toHaveCount(12)
+    await expect(months.last()).toHaveAttribute('aria-pressed', 'true')
+    await expect(button(page, 'Use today')).toBeVisible()
+    await expectScreenAssertions(page)
+
+    await tap(page, when.getByRole('button', { name: /^Yesterday/ }))
+    await expect(when).toHaveCount(0)
+    await expect(row(page, 'When')).toHaveText('WhenYesterday')
+    await expect(row(page, 'When')).toBeFocused()
+
+    // Escape slides it away and keeps the date.
+    when = await openSheet(page, 'When', 'When was it?')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(row(page, 'When')).toBeFocused()
+
+    // The oldest month, its 15th: picked on the grid, then used.
+    when = await openSheet(page, 'When', 'When was it?')
+    await tap(page, months.first())
+    const fifteenth = when.getByRole('button', { name: /^[A-Z][a-z]+day 15 / })
+    await tap(page, fifteenth)
+    await expect(fifteenth).toHaveAttribute('aria-pressed', 'true')
+    const use = when.getByRole('button', { name: /^Use (Mon|Tue|Wed|Thu|Fri|Sat|Sun) 15 [A-Z][a-z]{2}( \d{4})?$/ })
+    const words = ((await use.textContent()) ?? '').replace(/^Use /, '')
+    await tap(page, use)
+    await expect(when).toHaveCount(0)
+    await expect(row(page, 'When')).toHaveText(`When${words}`)
+
+    await keys(page, '9')
+    await tap(page, button(page, 'Add 9.00'))
+    await expect(page.locator('h1')).toHaveText('Lisbon, March')
+    const written = await page.evaluate(async () => {
+      const at = new Date()
+      at.setDate(1)
+      at.setMonth(at.getMonth() - 11)
+      const oldest = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-15`
+      return { oldest, dates: (await window.tally?.expenses())?.map((e) => e.date) }
+    })
+    expect(written.dates).toEqual([written.oldest])
+  })
+
+  test('Paid by picks the one person who paid (06-add-expense-sheet-paid-by)', async ({ page }) => {
+    await addScreen(page)
+    const paid = await openSheet(page, 'Paid by', 'Who paid?')
+    await expect(paid.getByRole('button', { name: 'You' })).toHaveAttribute('aria-current', 'true')
+    await expectScreenAssertions(page)
+    await tap(page, paid.getByRole('button', { name: 'Theo B.' }))
+    await expect(paid).toHaveCount(0)
+    await expect(row(page, 'Paid by')).toHaveText('Paid byTTheo')
+    await keys(page, '36')
+    await tap(page, button(page, 'Add 36.00'))
+    await expect(button(page, 'Pay Theo 12.00')).toBeVisible()
+  })
+
+  test('several people paid: tick them, say what each put in, and the button waits until it adds up (06-add-expense-sheet-several-payers)', async ({ page }) => {
+    await addScreen(page)
+    await keys(page, '42.5')
+    let paid = await openSheet(page, 'Paid by', 'Who paid?')
+    await tap(page, paid.getByRole('button', { name: 'Several people paid' }))
+    paid = sheet(page, 'Who paid 42.50?')
+    await expect(paid.getByText('Tick everyone who paid, then say how much each put in.')).toBeVisible()
+    await expect(paid.getByRole('button', { name: 'You', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await tap(page, paid.getByRole('button', { name: 'Theo B.', exact: true }))
+    await typeInto(page, paid.getByRole('textbox', { name: 'You' }), '30')
+    await expect(button(page, 'Say who paid the other 12.50')).toHaveAttribute('aria-disabled', 'true')
+    await expect(paid.getByText('12.50 to go')).toBeVisible()
+    await typeInto(page, paid.getByRole('textbox', { name: 'Theo B.' }), '12.5')
+    await expect(paid.getByText('Adds up')).toBeVisible()
+    await expectScreenAssertions(page)
+    await tap(page, button(page, 'Use these two payers'))
+    await expect(paid).toHaveCount(0)
+    await expect(row(page, 'Paid by')).toHaveText(/You 30\.00, Theo 12\.50$/)
+
+    // Back on the form, a new amount leaves who paid not adding up, and the button says so.
+    await expect(row(page, 'Paid by')).toBeFocused()
+    await tap(page, amount(page))
+    await expect(amount(page)).toBeFocused()
+    await keys(page, '9')
+    await expect(button(page, 'Say who paid the other 0.09')).toHaveAttribute('aria-disabled', 'true')
+    await tap(page, button(page, 'Delete'))
+    await tap(page, button(page, 'Add 42.50'))
+    // Recent names everyone who paid, not only the first.
+    await expect(section(page, 'Recent')).toHaveText([/^(YYou and Theo|TTheo and you) paid42\.50$/])
+  })
+
+  test('Split equally: tap to leave someone out; the total names who pays the extra cent (06-add-expense-split-equally)', async ({ page }) => {
+    await addScreen(page)
+    await keys(page, '10')
+    let split = await openSheet(page, 'Split', 'Split 10.00')
+    await expect(split.getByRole('button', { name: 'Equally' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(split.getByRole('button', { name: /^Theo B\./ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(split.getByText(/^3\.33 each; (You|Maya|Theo) 3\.34$/)).toBeVisible()
+    await expectScreenAssertions(page)
+    await tap(page, split.getByRole('button', { name: /^Theo B\./ }))
+    await expect(split.getByRole('button', { name: /^Theo B\./ })).toHaveText('TTheo B.Left out')
+    await expect(split.getByText('2 of 3 sharing')).toBeVisible()
+    await expect(split.getByText('5.00 each')).toBeVisible()
+    await tap(page, split.getByRole('button', { name: 'Done' }))
+    await expect(split).toHaveCount(0)
+    await expect(row(page, 'Split')).toHaveText('SplitEqually, 2 of 3')
+    await expect(perHead(page)).toHaveText('5.00 each.')
+
+    // Everyone left out: the sheet and the form both say who is missing (06-add-expense-pick-who-shared).
+    split = await openSheet(page, 'Split', 'Split 10.00')
+    await tap(page, split.getByRole('button', { name: /^You/ }))
+    await tap(page, split.getByRole('button', { name: /^Maya O\./ }))
+    await expect(split.getByRole('button', { name: 'Pick who shared' })).toHaveAttribute('aria-disabled', 'true')
+    await tap(page, split.getByRole('button', { name: /^Theo B\./ }))
+    await tap(page, split.getByRole('button', { name: 'Done' }))
+    await expect(perHead(page)).toHaveText('10.00, just Theo.')
+    await tap(page, button(page, 'Add 10.00'))
+    await expect(section(page, 'Owe you')).toHaveText(['TTheo B.Owes you10.00'])
+  })
+
+  test('Split by amount: the button holds what is unassigned, and the blanks can take the rest (06-add-expense-exact-left-to-assign)', async ({ page }) => {
+    await addScreen(page)
+    await keys(page, '42.5')
+    const split = await openSheet(page, 'Split', 'Split 42.50')
+    await tap(page, split.getByRole('button', { name: 'By amount' }))
+    await typeInto(page, split.getByRole('textbox', { name: 'You' }), '12')
+    await typeInto(page, split.getByRole('textbox', { name: 'Maya O.' }), '8')
+    // The field taking input shows the typing border (§3 States).
+    await expect(split.getByRole('textbox', { name: 'Maya O.' }).locator('xpath=..')).toHaveCSS('border-top-color', INK)
+    await expect(button(page, 'Assign 22.50 more to finish')).toHaveAttribute('aria-disabled', 'true')
+    await expect(split.getByText('20.00 of 42.50 assigned')).toBeVisible()
+    await expectScreenAssertions(page)
+    await tap(page, split.getByRole('button', { name: 'Put the 22.50 on Theo’s share' }))
+    await expect(split.getByRole('textbox', { name: 'Theo B.' })).toHaveValue('22.50')
+    await expect(split.getByText('Adds up')).toBeVisible()
+    await tap(page, split.getByRole('button', { name: 'Done' }))
+    await expect(row(page, 'Split')).toHaveText('SplitBy amount')
+    await expect(perHead(page)).toHaveCount(0)
+    await tap(page, button(page, 'Add 42.50'))
+    await expect(section(page, 'Owe you')).toHaveText(['TTheo B.Owes you22.50', 'MMaya O.Owes you8.00'])
+  })
+
+  test('Split by amount: two left blank share the rest', async ({ page }) => {
+    await addScreen(page)
+    await keys(page, '42.5')
+    const split = await openSheet(page, 'Split', 'Split 42.50')
+    await tap(page, split.getByRole('button', { name: 'By amount' }))
+    await typeInto(page, split.getByRole('textbox', { name: 'You' }), '12.5')
+    await tap(page, split.getByRole('button', { name: 'Split the 30.00 between the two left blank' }))
+    await expect(split.getByRole('textbox', { name: 'Maya O.' })).toHaveValue('15.00')
+    await expect(split.getByRole('textbox', { name: 'Theo B.' })).toHaveValue('15.00')
+  })
+
+  test('Split by percentage: the same sheet in percent, Done only at 100% (06-add-expense-percentage)', async ({ page }) => {
+    await addScreen(page)
+    await keys(page, '42.5')
+    const split = await openSheet(page, 'Split', 'Split 42.50')
+    await tap(page, split.getByRole('button', { name: 'By percentage' }))
+    await typeInto(page, split.getByRole('textbox', { name: 'You' }), '50')
+    await typeInto(page, split.getByRole('textbox', { name: 'Maya O.' }), '25')
+    await expect(button(page, 'Assign 25% more to finish')).toHaveAttribute('aria-disabled', 'true')
+    await expect(split.getByText('75% of 42.50')).toBeVisible()
+    await typeInto(page, split.getByRole('textbox', { name: 'Theo B.' }), '25')
+    await expect(split.getByText('Adds up')).toBeVisible()
+    await expect(split.locator('li', { hasText: 'Theo B.' })).toContainText(/10\.6[23]/)
+    await expectScreenAssertions(page)
+    await tap(page, split.getByRole('button', { name: 'Done' }))
+    await expect(row(page, 'Split')).toHaveText('SplitBy percentage')
+    await tap(page, button(page, 'Add 42.50'))
+    await expect(section(page, 'Owe you')).toHaveCount(2)
+    for (const name of ['Maya O.', 'Theo B.']) await expect(section(page, 'Owe you').filter({ hasText: name })).toHaveText(/Owes you10\.6[23]$/)
+  })
+
+  test('Cancel on a sheet keeps what the form had', async ({ page }) => {
+    await addScreen(page)
+    await keys(page, '30')
+    const split = await openSheet(page, 'Split', 'Split 30.00')
+    await tap(page, split.getByRole('button', { name: /^Theo B\./ }))
+    await tap(page, split.getByRole('button', { name: 'Cancel' }))
+    await expect(split).toHaveCount(0)
+    await expect(row(page, 'Split')).toHaveText('SplitEqually, all three')
   })
 })
 
 test('add expense: every digit-only element is set in Roboto Flex, typing and after saving (assertion 25)', async ({ page }) => {
   await addScreen(page)
   await keys(page, '42.5')
-  await expect(page.getByText('14.17 each, three of you')).toBeVisible()
+  await expect(perHead(page)).toBeVisible()
   await expectFiguresFace(page)
-  await page.getByRole('button', { name: 'ADD 42.50' }).click()
-  await expect(recent(page)).toHaveText(['YYou paid42.50'])
+  await tap(page, button(page, 'Add 42.50'))
+  await expect(section(page, 'Recent')).toHaveText(['YYou paid42.50'])
   await expectFiguresFace(page)
 })
 
@@ -267,7 +420,7 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
   })
 
   // Opens the currency sheet on a fresh create-group form, settled in place.
-  const openSheet = async (page: Page) => {
+  const openCurrencies = async (page: Page) => {
     await page.goto('/')
     await typeInto(page, page.getByLabel('What should people call you?'), ME)
     await tap(page, button(page, `Continue as ${ME}`))
@@ -298,14 +451,14 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
     test.skip(({ browserName }) => browserName === 'webkit', 'Playwright has no touch-move input for WebKit, only taps')
 
     test('past a third of its height, it slides away and the currency stays', async ({ page }) => {
-      await openSheet(page)
+      await openCurrencies(page)
       const height = (await handle(page).locator('xpath=ancestor::dialog').boundingBox())?.height ?? 0
       expect(await closesAnimated(page, () => touchDrag(page, handle(page), height * 0.5, { steps: 30, ms: 1500 }))).toBe(true)
       await expect(button(page, 'Currency, EUR')).toBeFocused()
     })
 
     test('short of a third, slowly, it springs back and stays open', async ({ page }) => {
-      const currencies = await openSheet(page)
+      const currencies = await openCurrencies(page)
       await touchDrag(page, handle(page), 80, { steps: 20, ms: 800 })
       await expect(currencies).toBeVisible()
       await expect(currencies).not.toHaveAttribute('data-dragging')
@@ -316,19 +469,19 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
     })
 
     test('a quick downward flick closes it, however short', async ({ page }) => {
-      await openSheet(page)
+      await openCurrencies(page)
       expect(await closesAnimated(page, () => touchDrag(page, handle(page), 60, { steps: 3, ms: 45 }))).toBe(true)
     })
 
     test('a tap on the handle is not a drag: Cancel still works', async ({ page }) => {
-      await openSheet(page)
+      await openCurrencies(page)
       await tap(page, sheet(page, 'Group currency').getByRole('button', { name: 'Cancel' }))
       await expect(sheet(page, 'Group currency')).toHaveCount(0)
     })
   })
 
   test('Escape and a tap on the backdrop close it with the slide; reduced motion closes it at once', async ({ page }) => {
-    await openSheet(page)
+    await openCurrencies(page)
     expect(await closesAnimated(page, () => page.keyboard.press('Escape'))).toBe(true)
     await tap(page, button(page, 'Currency, EUR'))
     await expect(sheet(page, 'Group currency')).toHaveCSS('translate', 'none')

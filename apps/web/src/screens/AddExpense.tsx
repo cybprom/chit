@@ -1,78 +1,142 @@
-// Screen 01. Opens with the keypad up and the amount taking input; everything below is
-// pre-answered (paid by me, split equally among everyone), so type-and-save is two taps.
-// The save is local either way: no state here knows about the network (assertion 19).
-import type { GroupId, MemberId } from 'chit-ledger'
-import { useEffect, useRef, useState } from 'react'
-import { amount, currencyOf, firstName } from '../format.ts'
+// 06-add-expense-*: opens with the keypad up and the amount taking input; everything below is
+// pre-answered (today, paid by you, split equally among everyone), so type-and-save is two
+// taps. The save is local either way: nothing here knows about the network (assertion 19).
+import type { GroupId, SplitInput } from 'chit-ledger'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { addCommand } from '../commands.ts'
+import { amount, currencies, currencyOf } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useView } from '../ledger/hooks.ts'
-import { addCommand, keypadCursor } from '../obligation.ts'
+import { faceOf, stack } from '../people.ts'
 import { groupPath, navigate } from '../route.ts'
-import { ToggleChip } from '../ui/Chip.tsx'
-import { CommandBar, CommandButton } from '../ui/CommandBar.tsx'
+import { Command } from '../ui/Command.tsx'
+import { Field, FieldBox, Input } from '../ui/Field.tsx'
 import { footerLine } from '../ui/footer-state.ts'
-import { Header, HeaderAction } from '../ui/Header.tsx'
+import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
+import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
-import { Rail } from '../ui/Rail.tsx'
-import { Screen } from '../ui/Screen.tsx'
-import { Section } from '../ui/Section.tsx'
-import { Picker, Sheet } from '../ui/Sheet.tsx'
+import { Page } from '../ui/Page.tsx'
+import { Sheet } from '../ui/Sheet.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
-import { InlineField } from '../ui/TextField.tsx'
-import { dateWords, isoDate, whenRows } from '../when.ts'
-import { type Key, minorOf, perHead, press } from './add-expense-model.ts'
+import { CancelBar } from '../ui/TopBar.tsx'
+import { type Segment, Sentence, Words } from '../ui/Words.tsx'
+import { dateWords, isoDate } from '../when.ts'
+import {
+  EVERYONE,
+  entryText,
+  type Key,
+  minorOf,
+  type PayerDraft,
+  payerGap,
+  payersOf,
+  perHead,
+  press,
+  shortNames,
+  type SplitDraft,
+  sharingOf,
+  splitGap,
+  splitInput,
+  splitWords,
+} from './add-expense-model.ts'
+import { PaidBySheet, type SheetPerson } from './PaidBySheet.tsx'
+import { SplitSheet } from './SplitSheet.tsx'
+import { WhenSheet } from './WhenSheet.tsx'
 
 const KEYS = new Set<string>(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.'])
+const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
+// Above 99,999.99 the amount steps down a role, as the hero total does (DESIGN §3 Long content).
+const STEP_DOWN_FROM_DIGITS = 8
 
 // The keypad stays where it is under a sheet; only the description puts it away.
-type Picking = 'payer' | 'when' | null
+type Picking = 'currency' | 'when' | 'payer' | 'split' | null
+
+// The caret, 3 wide, radius 2, blinking while the keypad types into the amount; no spacing
+// token for either (DESIGN §10.28).
+function Caret() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 3 52" width="3" height="52" className="caret-blink shrink-0 fill-current text-ink">
+      <rect width="3" height="52" rx="2" />
+    </svg>
+  )
+}
+
+// A row of the details list (06-add-expense-*): its label, the value, a chevron; it opens a sheet.
+function DetailRow({ label, children, onOpen, last = false }: { label: string; children: ReactNode; onOpen: (from: HTMLElement) => void; last?: boolean }) {
+  return (
+    <li className={last ? '' : 'border-b border-line'}>
+      <button
+        type="button"
+        onClick={(event) => onOpen(event.currentTarget)}
+        className={`focus-ring flex min-h-tap w-full items-center gap-10 rounded-tile px-12 py-10 text-left ${RELEASE} hover:bg-field active:bg-selected`}
+      >
+        <span className="shrink-0 type-body text-ink-secondary">{label}</span>
+        <span className="flex min-w-0 flex-1 items-center justify-end gap-8">{children}</span>
+        <span className="text-ink-secondary">
+          <ChevronRight size={16} />
+        </span>
+      </button>
+    </li>
+  )
+}
 
 function AddTo({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const sync = useSync(ledger)
   const me = ledger.replica.member
   const back = () => navigate(groupPath(ledger.replica.group), { replace: true })
+  const descriptionId = useId()
 
   const [today] = useState(() => isoDate(new Date()))
   const [entry, setEntry] = useState('')
   const [description, setDescription] = useState('')
   const [date, setDate] = useState(today)
-  const [payer, setPayer] = useState<MemberId>(me)
-  const [left, setLeft] = useState<ReadonlySet<MemberId>>(new Set())
+  const [payers, setPayers] = useState<PayerDraft>({ member: me })
+  const [split, setSplit] = useState<SplitDraft>(EVERYONE)
   const [keypad, setKeypad] = useState(true)
   const [picking, setPicking] = useState<Picking>(null)
   const amountButton = useRef<HTMLButtonElement>(null)
-  const opener = useRef<HTMLElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
   const saving = useRef(false)
 
-  const { glyph, digits } = currencyOf(view.group?.currency ?? '')
+  const code = view.group?.currency ?? ''
+  const { glyph, digits } = currencyOf(code)
   const people = [...view.members.filter((m) => m.id === me), ...view.members.filter((m) => m.id !== me)]
-  const nameOf = (id: MemberId) => (id === me ? 'You' : (people.find((p) => p.id === id)?.name ?? ''))
-  // First names keep the chips on one row, so the per-head line stays on screen; a shared
-  // first name falls back to the full name.
-  const chipName = (id: MemberId) => {
-    if (id === me) return 'You'
-    const name = nameOf(id)
-    const first = firstName(name)
-    return people.filter((p) => p.id !== me && firstName(p.name) === first).length > 1 ? name : first
-  }
-  const among = people.filter((p) => !left.has(p.id))
+  const ids = people.map((p) => p.id)
+  const short = shortNames(people, me)
+  const sheetPeople: readonly SheetPerson[] = people.map((p) => ({ id: p.id, name: p.id === me ? 'You' : p.name, short: short(p.id), face: faceOf(view, p.id, p.id === me ? 'You' : p.name) }))
   const amountMinor = minorOf(entry, digits)
-  const command = addCommand(amountMinor, among.length, digits)
+  const splitting: SplitInput = splitInput(split, ids, digits)
+  const paying = payersOf(payers, amountMinor, ids, digits)
+  const gap = splitGap(splitting, amountMinor)
+  const command = addCommand({ amountMinor, sharing: sharingOf(splitting), payerGap: 'member' in payers ? 0 : payerGap(paying, amountMinor), splitGap: gap, percent: splitting.kind === 'percent', digits })
+
+  // The shares the save would write now: the core's split with its next rotation (assertion 22).
+  const preview = (input: SplitInput) => {
+    try {
+      return amountMinor > 0 && sharingOf(input) > 0 ? ledger.replica.sharesOf(amountMinor, input) : null
+    } catch {
+      return null
+    }
+  }
+  const shares = splitting.kind === 'equal' ? preview(splitting) : null
+  const head: readonly Segment[] | null = shares === null ? null : perHead(shares, people, me, digits)
 
   const key = (k: Key) => setEntry((current) => press(current, k, digits))
-  const toggle = (id: MemberId) => setLeft((current) => (current.has(id) ? new Set([...current].filter((x) => x !== id)) : new Set([...current, id])))
   const typeAmount = () => {
     setKeypad(true)
     amountButton.current?.focus()
   }
+  const open = (sheet: Exclude<Picking, null>) => (from: HTMLElement) => {
+    opener.current = from
+    setPicking(sheet)
+  }
+  const close = () => setPicking(null)
 
   const save = async () => {
-    if ('inactive' in command || saving.current) return
+    if (!command.ready || saving.current) return
     saving.current = true
     try {
-      const members = among.map((p) => p.id)
-      await ledger.replica.addExpense({ amountMinor, payers: [{ member: payer, amountMinor }], split: { kind: 'equal', members }, description: description.trim(), date })
+      await ledger.replica.addExpense({ amountMinor, payers: paying, split: splitting, description: description.trim(), date })
       back()
     } catch {
       saving.current = false
@@ -96,109 +160,111 @@ function AddTo({ ledger }: { ledger: Ledger }) {
     return () => removeEventListener('keydown', onKey)
   })
 
-  const head = perHead(amountMinor, among, me, digits)
+  const shown = entry === '' ? amount(0, digits) : entryText(entry)
+  const long = shown.replace(/\D/g, '').length >= STEP_DOWN_FROM_DIGITS
+  const payerFaces = paying.map((p) => sheetPeople.find((s) => s.id === p.member)?.face).filter((f) => f !== undefined)
+  const splitValue = splitWords(splitting, people.length, gap, digits)
+  const currencyName = currencies().find((c) => c.code === code)?.name ?? code
 
   return (
-    <Screen
-      header={<Header label={`ADD TO ${(view.group?.name ?? '').toUpperCase()}`} aside={<HeaderAction onClick={back}>CLOSE</HeaderAction>} />}
+    <Page
+      form
       keypad={keypad && <Keypad onKey={key} decimal={digits > 0} />}
       bottom={
-        <>
+        <div className="flex flex-col gap-12">
+          {/* Above the command, so it stays on screen with the keypad up (DESIGN §10.26). */}
+          {head !== null && (
+            <p data-per-head className="pb-4 text-center type-secondary text-ink-secondary">
+              <Sentence parts={head} strong />
+            </p>
+          )}
+          <Command command={command} onClick={save} />
           <SyncFooter line={footerLine(sync.status)} />
-          <CommandBar
-            action={
-              <CommandButton {...('inactive' in command ? { inactive: true } : { signal: command.signal })} onClick={save}>
-                {command.words}
-              </CommandButton>
-            }
-          />
-        </>
+        </div>
       }
     >
-      <section className="border-t-2 border-line pb-5">
-        <div className="relative">
-          {keypad && <Rail signal={keypadCursor()} />}
-          {/* The group's currency, no caret: an expense has no currency of its own yet (DESIGN §10.42). */}
-          <button
-            ref={amountButton}
-            type="button"
-            data-amount
-            // biome-ignore lint/a11y/noAutofocus: the screen opens with the amount taking input (screen 01)
-            autoFocus
-            onClick={typeAmount}
-            className="flex w-full min-w-0 items-baseline gap-2 px-6 pt-6 pb-3 text-left focus-ring-in"
-          >
-            <span className="sr-only">Amount</span>
-            <span className="type-symbol-entry text-ink-quiet">{glyph}</span>
-            {keypad && entry === '' && <span aria-hidden="true" className="self-stretch border-l-2 border-ink" />}
-            <span className={`min-w-0 truncate type-entry ${entry === '' ? 'text-ink-disabled' : 'text-ink'}`}>
-              {entry === '' ? amount(0, digits) : entry}
+      <CancelBar title="New expense" onCancel={back} />
+      <section className="flex flex-col items-center gap-6">
+        {/* The group's currency; another currency for one expense waits for multi-currency. */}
+        <button type="button" aria-label={`Currency, ${code}`} onClick={(event) => open('currency')(event.currentTarget)} className="focus-ring group flex min-h-tap items-center rounded-pill">
+          <span className={`flex items-center gap-6 rounded-pill bg-surface py-6 pr-10 pl-12 ${RELEASE} group-hover:bg-field group-active:bg-selected`}>
+            <span className="type-section-label type-figure-plain text-ink">{code}</span>
+            <span className="text-ink-secondary">
+              <ChevronDown size={14} />
             </span>
-            {keypad && entry !== '' && <span aria-hidden="true" className="self-stretch border-l-2 border-ink" />}
-          </button>
-        </div>
-        <div className="flex items-end gap-4 px-6">
-          <InlineField label="What was it for?" placeholder="What was it for?" value={description} onChange={setDescription} onFocus={() => setKeypad(false)} onEnter={save} />
-          <Picker label="WHEN" value={dateWords(date, today)} onOpen={(from) => {
-              opener.current = from
-              setPicking('when')
-            }} end />
-        </div>
+          </span>
+        </button>
+        <button
+          ref={amountButton}
+          type="button"
+          data-amount
+          // biome-ignore lint/a11y/noAutofocus: the screen opens with the amount taking input
+          autoFocus
+          onClick={typeAmount}
+          className="focus-ring flex max-w-full min-w-0 items-center gap-4 rounded-tile"
+        >
+          <span className="sr-only">Amount</span>
+          <span className={`${long ? 'type-symbol-move' : 'type-symbol-entry'} text-ink-secondary`}>{glyph}</span>
+          {/* Before the placeholder while nothing is typed, after the digits once they are. */}
+          {keypad && entry === '' && <Caret />}
+          <span className={`${long ? 'type-move' : 'type-entry'} ${entry === '' ? 'text-placeholder' : 'text-ink'}`}>{shown}</span>
+          {/* Keyed by the entry, so each key restarts the blink and the caret shows while typing. */}
+          {keypad && entry !== '' && <Caret key={entry} />}
+        </button>
       </section>
-      <section className="grid grid-cols-2 border-t-2 border-line">
-        <div className="min-w-0 px-6 py-3">
-          <Picker label="PAID BY" value={nameOf(payer)} onOpen={(from) => {
-              opener.current = from
-              setPicking('payer')
-            }} />
-        </div>
-        {/* One mode until exact and percentage arrive, so no caret. */}
-        <div className="flex min-w-0 flex-col justify-center gap-1 border-l border-line px-6 py-3">
-          <span className="type-label text-ink-meta">SPLIT</span>
-          <span className="type-row text-ink">Equally</span>
-        </div>
-      </section>
-      <Section label="BETWEEN — TAP TO LEAVE SOMEONE OUT">
-        <ul className="flex flex-wrap gap-2 px-6 pt-2">
-          {people.map((p) => (
-            <li key={p.id} className="max-w-full">
-              <ToggleChip name={chipName(p.id)} on={!left.has(p.id)} onToggle={() => toggle(p.id)} />
-            </li>
-          ))}
-        </ul>
-        {head !== null && <p className="px-6 pt-3 pb-6 type-sentence text-ink">{head}</p>}
-      </Section>
-      {picking === 'payer' && (
-        <Sheet
-          label="PAID BY"
-          rows={people.map((p) => ({ key: p.id, name: nameOf(p.id) }))}
-          current={payer}
-          onPick={(id) => {
-            setPayer(id)
-            setPicking(null)
-          }}
-          onClose={() => setPicking(null)}
-          returnTo={opener}
-        />
+      <Field label="What was it for?" htmlFor={descriptionId}>
+        <FieldBox>
+          <Input id={descriptionId} placeholder="Dinner, taxi, groceries…" value={description} onChange={setDescription} onFocus={() => setKeypad(false)} onEnter={save} />
+        </FieldBox>
+      </Field>
+      <ul className="rounded-card bg-surface px-4">
+        <DetailRow label="When" onOpen={open('when')}>
+          <span className="truncate type-row-name-move text-ink">
+            <Words text={dateWords(date, today)} />
+          </span>
+        </DetailRow>
+        <DetailRow label="Paid by" onOpen={open('payer')}>
+          {'member' in payers ? (
+            <>
+              {payerFaces[0] !== undefined && <Initials face={payerFaces[0]} size="value" />}
+              <span className="truncate type-row-name-move text-ink">{short(payers.member)}</span>
+            </>
+          ) : (
+            <>
+              <InitialsStack {...stack(payerFaces)} size="inline" on="surface" />
+              <span className="truncate type-row-name-move text-ink">
+                <Sentence parts={paying.flatMap((p, i): Segment[] => [`${i === 0 ? '' : ', '}${short(p.member)} `, { figure: amount(p.amountMinor, digits) }])} />
+              </span>
+            </>
+          )}
+        </DetailRow>
+        <DetailRow label="Split" onOpen={open('split')} last>
+          {/* Nobody picked yet is said in the row itself, where the command's words point (assertion 24). */}
+          <span className={`truncate type-row-name-move ${splitValue === null ? 'text-placeholder' : 'text-ink'}`}>
+            <Words text={splitValue ?? 'Nobody picked yet'} />
+          </span>
+        </DetailRow>
+      </ul>
+      {picking === 'currency' && (
+        <Sheet label="Currency" rows={[{ key: code, name: code, aside: currencyName, line: 'This group’s currency' }]} current={code} onPick={close} onClose={close} returnTo={opener} />
       )}
-      {picking === 'when' && (
-        <Sheet
-          label="WHEN"
-          rows={whenRows(today).map((row) => ({ key: row.date, name: row.words }))}
-          current={date}
-          onPick={(picked) => {
-            setDate(picked)
-            setPicking(null)
-          }}
-          onClose={() => setPicking(null)}
-          returnTo={opener}
-        />
-      )}
-    </Screen>
+      {picking === 'when' && <WhenSheet date={date} today={today} onPick={(d) => {
+            setDate(d)
+            close()
+          }} onClose={close} returnTo={opener} />}
+      {picking === 'payer' && <PaidBySheet people={sheetPeople} payers={payers} amountMinor={amountMinor} digits={digits} onPick={(p) => {
+            setPayers(p)
+            close()
+          }} onClose={close} returnTo={opener} />}
+      {picking === 'split' && <SplitSheet people={sheetPeople} me={me} draft={split} amountMinor={amountMinor} digits={digits} preview={preview} onDone={(d) => {
+            setSplit(d)
+            close()
+          }} onClose={close} returnTo={opener} />}
+    </Page>
   )
 }
 
-// Until storage is open, or for a group this device is not in: --field only (DESIGN §10.8).
+// Until storage is open, or for a group this device is not in: --page only (DESIGN §10.10).
 export default function AddExpense({ group }: { group: GroupId }) {
   const ledger = useLedger(group)
   return ledger ? <AddTo ledger={ledger} /> : null

@@ -20,8 +20,9 @@ export function Words({ text }: { text: string }) {
   )
 }
 
-// A sentence with money in it: the amounts are figures (DESIGN §6 ruling 1).
-export function Sentence({ parts }: { parts: readonly Segment[] }) {
+// A sentence with money in it: the amounts are figures (DESIGN §6 ruling 1). `strong` sets
+// them in --ink inside an --ink-secondary line, as the per-head line draws them.
+export function Sentence({ parts, strong = false }: { parts: readonly Segment[]; strong?: boolean }) {
   return (
     <>
       {parts.map((part, i) =>
@@ -29,7 +30,7 @@ export function Sentence({ parts }: { parts: readonly Segment[] }) {
           part
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed sentence
-          <span key={i} className="type-figure-inline">
+          <span key={i} className={`type-figure-inline ${strong ? 'text-ink' : ''}`}>
             {part.figure}
           </span>
         ),

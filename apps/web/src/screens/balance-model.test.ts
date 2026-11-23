@@ -212,6 +212,22 @@ describe('balanceScreen: Recent', () => {
     await g.spend(ME, 4250, [ME, 'Theo B.'], '')
     expect(screenOf(g).recent.map((r) => [r.title, r.line])).toEqual([['You paid', null]])
   })
+
+  it('names everyone who paid when several did, in member order', async () => {
+    const g = await testGroup(ME)
+    const theo = await g.member('Theo B.')
+    const maya = await g.member('Maya O.')
+    const payers = [
+      { member: g.me, amountMinor: 2000 },
+      { member: theo, amountMinor: 1500 },
+      { member: maya, amountMinor: 750 },
+    ]
+    await g.replica.addExpense({ amountMinor: 4250, payers, split: { kind: 'equal', members: [g.me, theo, maya] }, description: 'Fondue night', date: '2026-11-23' })
+    // Payers are stored in member id order (payersOf); I am "you" mid-sentence.
+    const names = new Map([[g.me, 'You'], [theo, 'Theo'], [maya, 'Maya']])
+    const named = [...payers].sort((a, b) => (a.member < b.member ? -1 : 1)).map((p, i) => (i > 0 && p.member === g.me ? 'you' : names.get(p.member)))
+    expect(screenOf(g).recent.map((r) => r.line)).toEqual([`${named[0]}, ${named[1]} and ${named[2]} paid`])
+  })
 })
 
 describe('balanceScreen: contested (the attend rule, assertion 07)', () => {
