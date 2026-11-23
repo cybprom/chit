@@ -206,17 +206,24 @@
   letter-spacing: 0;
 }
 
-/* Summary row expand: height only (DESIGN §3 Motion). The rows' fade needs opacity, which
-   is reserved for behind-sheet; not built. The child takes min-h-0 and overflow-hidden. */
+/* Summary row expand (DESIGN §3 Motion): height 220ms, then the rows fade in 150ms; under
+   reduced motion the height cuts and the rows crossfade in 120ms. Opacity animates content
+   entering or leaving and never rests below 1 on screen: closed, the rows have no height
+   and are inert (§3 Motion, Opacity). The child takes min-h-0 and overflow-hidden. */
 @utility expand {
   display: grid;
   grid-template-rows: 0fr;
   transition: grid-template-rows var(--duration-expand) var(--ease-release);
+  & > * { opacity: 0; transition: opacity var(--duration-expand-rows) var(--ease-release); }
   &[data-open] { grid-template-rows: 1fr; }
-  @media (prefers-reduced-motion: reduce) { transition-duration: var(--duration-reduced); }
+  &[data-open] > * { opacity: 1; transition: opacity var(--duration-expand-rows) var(--ease-release) var(--duration-expand); }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    & > *, &[data-open] > * { transition: opacity var(--duration-reduced) var(--ease-release); }
+  }
 }
 
-/* The one sanctioned opacity (DESIGN §3 Surface). */
+/* Behind an open sheet. The one opacity allowed at rest (DESIGN §3 Surface, Motion). */
 @utility behind-sheet { opacity: 0.45; }
 
 @utility focus-ring {

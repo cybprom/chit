@@ -86,7 +86,7 @@ export function Disclosure({ open, onToggle, closed, opened }: { open: boolean; 
   )
 }
 
-// The summary row's expansion: height only, 220ms (DESIGN §3 Motion).
+// The summary row's expansion: height, then the rows fade in (DESIGN §3 Motion).
 export function Expand({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div className="expand" data-expand data-open={open || undefined}>

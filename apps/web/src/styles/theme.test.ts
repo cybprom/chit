@@ -90,14 +90,18 @@ describe('theme', () => {
     expect(out).toContain('font-size: var(--text-caption)')
   })
 
-  it('expand animates height only, 220ms ease-out, 120ms under reduced motion (DESIGN §3 Motion)', async () => {
+  it('expand: height 220ms, then the rows fade in 150ms; reduced motion, a 120ms crossfade (DESIGN §3 Motion)', async () => {
     const all = await build(['expand'])
     const out = all.slice(all.indexOf('.expand {'), all.indexOf('@font-face'))
     expect(out).toContain('grid-template-rows: 0fr')
     expect(out).toContain('grid-template-rows: 1fr')
-    expect(out).toContain('var(--duration-expand)')
-    expect(out).toContain('var(--duration-reduced)')
-    expect(out).not.toContain('opacity')
+    expect(out).toContain('grid-template-rows var(--duration-expand) var(--ease-release)')
+    // Closed rows are out of view; open, they fade in after the height has opened.
+    expect(out).toContain('opacity: 0')
+    expect(out).toContain('opacity: 1')
+    expect(out).toContain('opacity var(--duration-expand-rows) var(--ease-release) var(--duration-expand)')
+    expect(out).toContain('opacity var(--duration-reduced) var(--ease-release)')
+    expect(out).toContain('transition: none')
   })
 
   it.each([

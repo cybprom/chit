@@ -188,6 +188,19 @@ async function expectPalette(page: Page) {
   expect(offenders, 'an off-token colour, or a person colour off an initials circle (assertions 14, 23)').toEqual([])
 }
 
+// 13, with DESIGN §3 Motion, Opacity: once motion ends nothing visible rests below opacity
+// 1, except the screen behind an open sheet. Collapsed, inert content is not on screen.
+async function expectNoResting(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+  const dimmed = await page.evaluate(() =>
+    [...document.querySelectorAll('body *')]
+      .filter((el) => el.closest('[inert], .behind-sheet') === null && el.getClientRects().length > 0)
+      .filter((el) => Number.parseFloat(getComputedStyle(el).opacity) < 1)
+      .map((el) => `${el.outerHTML.slice(0, 80)} at ${getComputedStyle(el).opacity}`),
+  )
+  expect(dimmed, 'an element resting below opacity 1 (DESIGN §3 Motion, Opacity)').toEqual([])
+}
+
 // 15: no clock time anywhere.
 async function expectNoClock(page: Page) {
   expect(await page.evaluate(() => document.body.textContent?.match(/\b\d{1,2}:\d{2}\b|\b(?:am|pm)\b/gi) ?? [])).toEqual([])
@@ -222,6 +235,7 @@ export async function expectScreenAssertions(page: Page) {
   await expectWordsFace(page)
   await expectContrast(page)
   await expectShadowsAndRadii(page)
+  await expectNoResting(page)
   await expectPalette(page)
   await expectNoClock(page)
   await expectFloorAndTargets(page)

@@ -410,7 +410,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
   color: var(--initials-ink);
 }
 
-/* Behind an open sheet. The one sanctioned opacity (§3 Surface). */
+/* Behind an open sheet. The one opacity allowed at rest (§3 Surface). */
 @utility behind-sheet { opacity: 0.45; }
 
 /* Focus (§3 Focus) */
@@ -441,7 +441,8 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
 What changes in `scripts/check-design.ts` from ADR-0012's list, recorded in ADR-0020:
 `rounded-` is allowed only with a radius token (`rounded-pill`, `rounded-t-sheet` …);
 `rounded-full` and `rounded-none` stay banned; `opacity-*` stays banned and
-`behind-sheet` is the one exception; `text-page`, `text-surface` and every other
+`behind-sheet` is the one resting exception (opacity animated in `theme.css` for content
+entering or leaving is allowed, §3 Motion); `text-page`, `text-surface` and every other
 `text-{surface}` (including `text-inactive`) are banned; `dark:` stays banned. `shadow-`, `ring-`, arbitrary values,
 hex literals outside `theme.css`, raw size and family utilities, and the words `primary`,
 `muted`, `error`, `success`, `warning` as class or variant names stay banned. The
@@ -573,7 +574,7 @@ QUIET CARD    --surface, radius 20, optional 1px --line border
 SHEET         --surface, top radius 28, grabber 36 × 5 --line radius 3,
               title row with Cancel or Done on the right
 SCRIM         --scrim fills the screen; the screen behind sits at 45%
-              opacity (behind-sheet). This is the only opacity in the app
+              opacity (behind-sheet). This is the only opacity at rest in the app
 KEYPAD        --surface tray, top radius 28; keys --page, radius 14, 50 high
 BARRIER       1px --ink-secondary rules either side of a pill that names
               the settlement ("You and Nkem settled"); entries before it
@@ -648,6 +649,13 @@ New expense in Recent  fades in 180ms; no toast, no bounce
 Settled                no celebration. The settlement line simply appears
 Reduced motion         all of the above become a 120ms crossfade
 ```
+
+**Opacity (owner, 2026-11-23).** Opacity may animate content entering or leaving: the
+summary row's fade, a new Recent row, the reduced-motion crossfade, the scrim. Opacity as
+a resting state, dimming something to mean "less", stays banned. Once motion ends every
+element is at opacity 1, except the screen behind an open sheet (`behind-sheet`, 45%).
+Content collapsed out of view (height 0 and `inert`) is not at rest on screen. Checked in
+Playwright: no visible element rests below opacity 1 outside `behind-sheet`.
 
 Carried from the previous design, not on the board, and still binding:
 
@@ -897,7 +905,7 @@ How each is checked:
 | 10 | `scripts/check-design` bans raw size and family utilities; type utilities bind the face. Review for amounts inside words-face strings. |
 | 11 | This file's §1 table, recomputed when a token changes. Playwright samples computed colours against their background, at 3:1 for `--placeholder` text and 4.5 / 5.5 for the rest. |
 | 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink` (`--page` inside the dark card), offset 2px, never the colour behind it. |
-| 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. |
+| 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. Playwright: no shadow, every radius a token, and no visible element rests below opacity 1 outside `behind-sheet` (§3 Motion, Opacity). |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
 | 15–16 | Copy review; `scripts/check-design` flags time formatting (`toLocaleTimeString`, `HH:mm`) in app code. Core types make it hard: the fold never sees a wall clock (ARCHITECTURE §7). |
 | 17–18 | Enforced in the core, not the UI (ADR-0004). Property-tested. |
@@ -1310,7 +1318,7 @@ For each: what is missing, and the principle that should guide the choice.
     keeps the wash; the group rows beneath it are plain (`02-groups-four-need-you-2-expanded`).
 
 21. **Presence.** "Inés is adding something" with three dots at full, 60% and 30%. Pulsing
-    dots are banned (§3 Motion) and opacity is reserved for the sheet. Principle: three
+    dots are banned (§3 Motion) and dimming at rest is banned (§3 Motion, Opacity). Principle: three
     static dots in `--ink-secondary`, or none.
 
 ### Layout

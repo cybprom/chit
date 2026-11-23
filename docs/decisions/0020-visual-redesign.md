@@ -162,3 +162,16 @@ house text floor, with a floor of 3:1, on one condition, now assertion 24: a pla
 never the only label, and inactive wording is never the only place its information
 appears. `--ink-secondary` keeps `#4F5C54`. The design file's `$placeholder` and the
 exported frames show `#738177`.
+
+## Third amendment, 2026-11-23: opacity in motion
+
+DESIGN.md said both that the summary row's rows "fade in 150ms" and that `behind-sheet` is
+"the only opacity in the app", so the fade could not be built. The owner resolved it:
+opacity may animate content entering or leaving (the summary row's fade, a new Recent row,
+crossfades under reduced motion, the scrim); opacity as a resting state, dimming something
+to mean "less", stays banned, and `behind-sheet` stays its one exception. The
+alternative, keeping opacity out of motion and fading by colour alone, lost: a fade between
+two fills is a colour animation the tokens do not define, and the frames' motion spec asks
+for a fade. `opacity-*` utilities and opacity outside `theme.css` stay banned in
+`scripts/check-design.ts`; animated opacity lives in `theme.css` utilities, and Playwright
+checks that nothing visible rests below opacity 1 outside `behind-sheet`.

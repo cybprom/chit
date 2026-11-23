@@ -73,6 +73,30 @@ test.describe('the action rule (assertions 01–05)', () => {
   })
 })
 
+test.describe('summary row motion (DESIGN §3 Motion)', () => {
+  const timing = (page: Page) =>
+    page.locator('[data-expand]').evaluate((track) => {
+      const rows = getComputedStyle(track.firstElementChild as Element)
+      const t = getComputedStyle(track)
+      return { height: t.transitionProperty === 'none' ? 'cut' : t.transitionDuration, fade: rows.transitionDuration, after: rows.transitionDelay, opacity: rows.opacity }
+    })
+
+  test('opening: height 220ms, then the rows fade in over 150ms; they rest at opacity 1', async ({ page }) => {
+    await seed(page, SKI_HOUSE)
+    await page.getByRole('button', { name: /^Show all 4/ }).click()
+    expect(await timing(page)).toMatchObject({ height: '0.22s', fade: '0.15s', after: '0.22s' })
+    await expect.poll(async () => (await timing(page)).opacity).toBe('1')
+  })
+
+  test('reduced motion: the height cuts and the rows crossfade in 120ms', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await seed(page, SKI_HOUSE)
+    await page.getByRole('button', { name: /^Show all 4/ }).click()
+    expect(await timing(page)).toMatchObject({ height: 'cut', fade: '0.12s', after: '0s' })
+    await expect.poll(async () => (await timing(page)).opacity).toBe('1')
+  })
+})
+
 test.describe('every other assertion that reads off the screen, in each state', () => {
   for (const [state, group] of [
     ['one debt', LISBON],
