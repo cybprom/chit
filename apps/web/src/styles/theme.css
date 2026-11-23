@@ -231,14 +231,19 @@
 @utility focus-ring {
   &:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
 }
-/* A field's box around its input and anything sharing the row (an icon, a chip): typing turns
-   the border 1.5px --ink and the ring goes round the box, so it follows the field's radius
-   (DESIGN §3 States, Focus). Only the input counts: a focused chip has its own ring. */
+/* A field's box around its input and anything sharing the row (an icon, a chip): focus in
+   the input turns the border 1.5px --ink, a field's one focus indicator (DESIGN §3 Focus).
+   Only the input counts: a focused chip has its own ring. */
 @utility field-typing {
   &:has(input:focus) { border: 1.5px solid var(--ink); }
 }
-@utility field-ring {
-  &:has(input:focus-visible) { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
+/* Sheet open and close (DESIGN §3 Motion): up at 260ms on the sheet curve, down at 200ms
+   ease-in; a finger dragging it moves it with no transition. Reduced motion closes in JS. */
+@utility sheet-motion {
+  transition: translate var(--duration-sheet-open) var(--ease-sheet);
+  @starting-style { translate: 0 100%; }
+  &[data-dragging] { transition: none; }
+  &[data-closing] { translate: 0 100%; transition: translate var(--duration-sheet-close) var(--ease-close); }
 }
 
 /* One per role: face, size, weight, line height, tracking (ADR-0012, DESIGN §2). */

@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react'
 
 // The field of DESIGN §3 States, as the specimen draws it: --surface, radius 18, padding 18
-// across; hover turns the border --key-pressed; typing (focus) turns it 1.5px --ink, and the
-// ring shows around the box as well (§3 Focus: two separate states). The ring is on the box,
-// not the input, so it follows the field's radius when an icon or chip shares the row.
-const BOX = 'flex h-button items-center gap-10 rounded-field border border-line bg-surface px-18 hover:border-key-pressed field-typing field-ring'
+// across; hover turns the border --key-pressed; focus turns it 1.5px --ink, its one focus
+// indicator: no ring (§3 Focus, owner 2026-11-23).
+const BOX = 'flex h-button items-center gap-10 rounded-field border border-line bg-surface px-18 hover:border-key-pressed field-typing'
 
 export function FieldBox({ children }: { children: ReactNode }) {
   return (
-    <div data-ring className={BOX}>
+    <div data-field className={BOX}>
       {children}
     </div>
   )

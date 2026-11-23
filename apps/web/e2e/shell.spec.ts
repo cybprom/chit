@@ -10,7 +10,7 @@ const QUESTION = 'What should people call you?'
 const footer = '[data-sync-footer]'
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 const section = (page: Page, label: string) => page.locator('section', { has: page.getByRole('heading', { name: label, exact: true }) })
-const box = (page: Page, label: string) => page.getByLabel(label, { exact: true }).locator('xpath=ancestor::*[@data-ring][1]')
+const box = (page: Page, label: string) => page.getByLabel(label, { exact: true }).locator('xpath=ancestor::*[@data-field][1]')
 const addField = (page: Page) => page.getByRole('textbox', { name: 'People', exact: true })
 
 // A fold (Expand) closed: no height, out of the accessibility tree and the tab order.
@@ -106,19 +106,17 @@ test.describe('first run asks one question (01-first-run-name-*)', () => {
     await expect(page.locator('h1')).toHaveText('New group')
   })
 
-  test('a placeholder in --placeholder, never the only label; focus shows the ring and the 1.5px --ink border (assertions 12, 24)', async ({ page }) => {
+  test('a placeholder in --placeholder, never the only label; focus shows one indicator, the --ink border, and no ring (assertions 12, 24)', async ({ page }) => {
     await page.goto('/')
     const field = page.getByLabel(QUESTION)
     await expect(field).toHaveAttribute('placeholder', 'Your first name')
     expect(await field.evaluate((el) => getComputedStyle(el, '::placeholder').color)).toBe(PLACEHOLDER)
-    // Focused on opening: both states, the ring around the box and the typing border.
+    // Focused on opening: the border turns --ink, and nothing draws a ring (DESIGN §3 Focus).
     await expect(field).toBeFocused()
     const around = box(page, QUESTION)
     // Colours, not widths: Chromium snaps a 1.5px border to device pixels.
     await expect(around).toHaveCSS('border-top-color', INK)
-    await expect(around).toHaveCSS('outline-style', 'solid')
-    await expect(around).toHaveCSS('outline-width', '2px')
-    await expect(around).toHaveCSS('outline-offset', '2px')
+    await expect(around).toHaveCSS('outline-style', 'none')
     await expect(field).toHaveCSS('outline-style', 'none')
     await expect(field).toHaveCSS('caret-color', INK)
     await field.blur()
@@ -152,7 +150,7 @@ test.describe('create group (03-create-group-*)', () => {
     await tap(page, button(page, 'Add'))
     await expect(page.getByText('No phone yet')).toHaveCount(2)
     await expect(section(page, 'People').locator('li').first()).toContainText(`YouOthers see you as ${ME}`)
-    await expect(section(page, 'People')).toContainText('3 people')
+    await expect(section(page, 'People')).toContainText('3 so far')
 
     // The button repeats the name it will create (assertion 04); confirm style, no terracotta.
     const create = button(page, 'Create Ski house, Jan')
@@ -217,6 +215,27 @@ test.describe('create group (03-create-group-*)', () => {
     await expect(page.locator('header')).toContainText('You and two friends')
   })
 
+  test('a person keeps their colour from the form to the group: colour follows the order they were added', async ({ page }) => {
+    await named(page)
+    await tap(page, button(page, 'Start a group'))
+    await typeInto(page, page.getByLabel('Group name'), 'Ski house, Jan')
+    const names = ['Theo B.', 'Priya S.', 'Inés R.']
+    for (const name of names) {
+      await typeInto(page, addField(page), name)
+      await page.keyboard.press('Enter')
+    }
+    const fill = (circle: Locator) => circle.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const people = section(page, 'People').locator('li')
+    const before = await Promise.all(names.map((n) => fill(people.filter({ hasText: n }).locator('[data-initials]'))))
+    expect(new Set(before).size).toBe(3)
+    await tap(page, button(page, 'Create Ski house, Jan'))
+    await expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    const header = page.locator('header [data-initials]')
+    // In the header, as in the form, in the order they were added.
+    await expect(header).toHaveText(['T', 'P', 'I'])
+    expect(await Promise.all(['T', 'P', 'I'].map((_, i) => fill(header.nth(i))))).toEqual(before)
+  })
+
   test('past three people the rest fold into "N more"; one just added stays in view', async ({ page }) => {
     await named(page)
     await tap(page, button(page, 'Start a group'))
@@ -231,10 +250,10 @@ test.describe('create group (03-create-group-*)', () => {
     await tap(page, more)
     await expect(more).toHaveAttribute('aria-expanded', 'false')
     await folded(section(page, 'People'))
-    await expect(section(page, 'People')).toContainText('5 people')
+    await expect(section(page, 'People')).toContainText('5 so far')
   })
 
-  test('every control: the ring 2px outside, on the field’s box for a field (assertion 12)', async ({ page }) => {
+  test('every control: the ring 2px outside; a field, its --ink border and no ring (assertion 12)', async ({ page }) => {
     await named(page)
     await tap(page, button(page, 'Start a group'))
     await typeInto(page, addField(page), 'Nkem A.')

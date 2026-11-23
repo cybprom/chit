@@ -31,14 +31,47 @@ const rename = (memberId: string, name: string): Body => ({ type: 'member.rename
 const meta = (name: string, currency = 'EUR'): Body => ({ type: 'group.meta', name, currency })
 
 describe('members', () => {
-  it('lists added members in id order with their names', () => {
+  // A person's colour is their place in this list, so the order must never change once
+  // someone is in it: the order they were added, not their random id.
+  it('lists added members in the order they were added, with their names', () => {
     const p = new Peer('r1')
     p.write(add('theo', 'Theo'))
     p.write(add('maya', 'Maya'))
+    p.write(add('anna', 'Anna'))
     expect(foldMembers(p.ordered())).toEqual([
-      { id: 'maya', name: 'Maya' },
       { id: 'theo', name: 'Theo' },
+      { id: 'maya', name: 'Maya' },
+      { id: 'anna', name: 'Anna' },
     ])
+    expect(foldMembers(p.ordered().reverse())).toEqual(foldMembers(p.ordered()))
+  })
+
+  it('orders members added concurrently by lamport, then replica, the same on every peer', () => {
+    const a = new Peer('r-a')
+    const b = new Peer('r-b')
+    a.write(add('ade', 'Ade'))
+    sync(a, b)
+    b.write(add('abe', 'Abe'))
+    a.write(add('zoe', 'Zoe'))
+    sync(a, b)
+    // Equal lamports: the lower replica first, wherever the records arrived from. By id the
+    // order would be abe, ade, zoe.
+    const order = [
+      { id: 'ade', name: 'Ade' },
+      { id: 'zoe', name: 'Zoe' },
+      { id: 'abe', name: 'Abe' },
+    ]
+    expect(foldMembers(a.ordered())).toEqual(order)
+    expect(foldMembers(b.ordered())).toEqual(order)
+  })
+
+  it('keeps a member in the place of their first add, and a later add or rename does not move them', () => {
+    const p = new Peer('r1')
+    p.write(add('maya', 'Maya'))
+    p.write(add('theo', 'Theo'))
+    p.write(add('maya', 'Maya again'))
+    p.write(rename('maya', 'M'))
+    expect(foldMembers(p.ordered()).map((m) => m.id)).toEqual(['maya', 'theo'])
   })
 
   it('takes the later rename of a member', () => {

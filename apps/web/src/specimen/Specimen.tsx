@@ -358,7 +358,7 @@ export default function Specimen() {
               placeholder="0.00"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className={`focus-ring h-button rounded-field border border-line bg-surface px-18 type-row-figure placeholder-quiet hover:border-key-pressed ${amount ? 'border-ink' : ''}`}
+              className="h-button rounded-field border border-line bg-surface px-18 type-row-figure placeholder-quiet outline-none hover:border-key-pressed focus:border-ink focus-visible:outline-none"
             />
             <span className="flex h-button items-center rounded-field bg-field-inactive px-18 type-body text-placeholder">Inactive field</span>
           </div>

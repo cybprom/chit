@@ -28,10 +28,18 @@ const readNaming = (record: Ordered): Naming | undefined => {
 }
 
 // A member exists once added. A rename counts only if its author had seen the member added.
+// Members are in the order of their first add, by (lamport, replica): the same on every
+// peer, and a member already listed never moves, so a place can carry their colour.
 export function foldMembers(records: readonly Ordered[]): MemberView[] {
   const namings = records.map(readNaming).filter((n): n is Naming => n !== undefined)
   const adds = namings.filter((n) => n.adds)
   const ids = [...new Set(adds.map((n) => n.memberId))].sort(compareText)
+  const first = new Map(ids.map((id) => [id, adds.filter((n) => n.memberId === id).sort(later)[0]]))
+  ids.sort((a, b) => {
+    const x = first.get(a)
+    const y = first.get(b)
+    return x === undefined || y === undefined ? compareText(a, b) : later(x, y) || compareText(a, b)
+  })
   return ids.map((id) => {
     const added = adds.filter((n) => n.memberId === id)
     const counted = namings.filter((n) => n.memberId === id && (n.adds || added.some((a) => inPast(a.dot, n))))

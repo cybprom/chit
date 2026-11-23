@@ -274,21 +274,39 @@ export async function expectScreenAssertions(page: Page) {
 }
 
 // 12: tab through every control; each shows a 2px ring 2px out, --ink, or --page inside the
-// dark card, never terracotta and never the colour behind it. Returns the controls in order.
+// dark card, never terracotta and never the colour behind it. A text field instead shows
+// its 1.5px --ink border and no outline (DESIGN §3 Focus). Returns the controls in order.
 export async function expectFocusRings(page: Page, count: number): Promise<string[]> {
   const seen: string[] = []
   for (let i = 0; i < count; i++) {
     await tabToNext(page)
     const ring = await page.evaluate(() => {
-      const focused = document.activeElement as HTMLElement
-      // A field's ring is on its box, so it follows the field's radius (DESIGN §3 Focus).
-      const el = focused.closest<HTMLElement>('[data-ring]') ?? focused
+      const el = document.activeElement as HTMLElement
       const s = getComputedStyle(el)
+      const field = el.matches('input, textarea')
+      const box = field ? (el.closest<HTMLElement>('[data-field]') ?? el) : el
       let behind = 'rgba(0, 0, 0, 0)'
       for (let at = el.parentElement; at !== null && behind === 'rgba(0, 0, 0, 0)'; at = at.parentElement) behind = getComputedStyle(at).backgroundColor
-      return { text: focused.getAttribute('aria-label') ?? (focused.textContent?.trim() || focused.tagName), onCard: el.closest('[data-attend]') !== null, style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset, behind }
+      return {
+        text: el.getAttribute('aria-label') ?? (el.textContent?.trim() || el.tagName),
+        field,
+        border: getComputedStyle(box).borderTopColor,
+        boxOutline: getComputedStyle(box).outlineStyle,
+        onCard: el.closest('[data-attend]') !== null,
+        style: s.outlineStyle,
+        width: s.outlineWidth,
+        color: s.outlineColor,
+        offset: s.outlineOffset,
+        behind,
+      }
     })
     seen.push(ring.text)
+    if (ring.field) {
+      expect(ring.style, `${ring.text}: a field has no ring`).toBe('none')
+      expect(ring.boxOutline, `${ring.text}: a field's box has no ring`).toBe('none')
+      expect(ring.border, `${ring.text}: a focused field's border is --ink`).toBe(INK)
+      continue
+    }
     expect(ring.style, ring.text).toBe('solid')
     expect(ring.width, ring.text).toBe('2px')
     expect(ring.offset, ring.text).toBe('2px')

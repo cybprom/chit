@@ -49,7 +49,7 @@ describe('theme', () => {
     'text-ink', 'text-ink-secondary', 'placeholder-quiet', 'text-placeholder', 'border-ink', 'fill-progress',
     'move', 'move-wash', 'rule-move-wash', 'edge-wash', 'card-attend', 'text-attend-quiet', 'attend-button',
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `initials-${n}`),
-    'behind-sheet', 'focus-ring', 'field-typing', 'field-ring',
+    'behind-sheet', 'focus-ring', 'field-typing', 'sheet-motion',
     ...SPACING.map((s) => `p-${s}`), 'inset-0', 'size-initials-row', 'h-button', 'min-h-tap', '-mt-4',
     ...RADII.map((r) => `rounded-${r}`), 'rounded-t-sheet',
     'ease-sheet', 'ease-release', 'ease-close', 'duration-(--duration-release)',

@@ -676,9 +676,10 @@ RING        2px solid --ink, set 2px outside the element, following its
             card the ring is --page (owner, 2026-11-23): --ink would sit
             on --ink and vanish
 APPEARS     on :focus-visible only
-EVERYWHERE  buttons (all three kinds), rows, chips, keypad keys, fields
-FIELDS      a focused field shows the ring; typing also turns its
-            border 1.5px --ink. The two are separate states (frame 11)
+EVERYWHERE  buttons (all three kinds), rows, chips, keypad keys
+FIELDS      a focused text field shows one indicator: its border turns
+            1.5px --ink. No ring on a field (owner, 2026-11-23; frame 11
+            drew both)
 NEVER       --terracotta, dashed, removed
 ```
 
@@ -854,7 +855,8 @@ Each is checkable. Cite the number in code review and in commit messages.
     clear 3:1 instead, under assertion 24.
 12  Keyboard focus is a 2px --ink outline (--page inside the
     dark card) 2px outside the control, following its radius. Never terracotta, never
-    removed, visible on buttons, rows, chips, keys and fields.
+    removed, visible on buttons, rows, chips and keys. A focused text field shows its
+    1.5px --ink border instead, and no outline.
 13  No box-shadow anywhere. Every radius is a radius token.
 14  No red, no green, no error, success or warning colour.
     Offline is not an error state.
@@ -904,7 +906,7 @@ How each is checked:
 | 09 | Automated: computed `font-variant-numeric` on every element containing a digit. |
 | 10 | `scripts/check-design` bans raw size and family utilities; type utilities bind the face. Review for amounts inside words-face strings. |
 | 11 | This file's §1 table, recomputed when a token changes. Playwright samples computed colours against their background, at 3:1 for `--placeholder` text and 4.5 / 5.5 for the rest. |
-| 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink` (`--page` inside the dark card), offset 2px, never the colour behind it. |
+| 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink` (`--page` inside the dark card), offset 2px, never the colour behind it. A focused text field: no outline, its box's border `--ink`. |
 | 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. Playwright: no shadow, every radius a token, and no visible element rests below opacity 1 outside `behind-sheet` (§3 Motion, Opacity). |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
 | 15–16 | Copy review; `scripts/check-design` flags time formatting (`toLocaleTimeString`, `HH:mm`) in app code. Core types make it hard: the fold never sees a wall clock (ARCHITECTURE §7). |
@@ -1327,7 +1329,9 @@ For each: what is missing, and the principle that should guide the choice.
     bar. Where the phone layout gives way to the top bar is not given. Principle: one
     centred column, never a second pane.
 23. **Copy that differs between frames.** Known: "Owes you" and "owes you" (`06-saved-2`).
-    Principle: ask. Words are design here.
+    Principle: ask. Words are design here. **Decided (owner, 2026-11-23):** a count of
+    people reads "N so far" in the create-group form, while the group is being made, and
+    "N people" everywhere else.
 24. **Long content. Answered by `11-long-text` (2026-11-23):** §3 Long content.
 
 25. **Scrolling and where the actions sit.** Frames are drawn at full height with the actions

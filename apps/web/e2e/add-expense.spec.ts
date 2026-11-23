@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { expectScreenAssertions, SCRIM } from './assertions.ts'
 import { expectFiguresFace } from './figures.ts'
 import { ACTION, actionElements, link } from './seed.ts'
-import { expectStill, tap, typeInto } from './touch.ts'
+import { centre, expectStill, tap, touchDrag, typeInto } from './touch.ts'
 
 const footer = '[data-sync-footer]'
 const ME = 'Aleks R.'
@@ -264,6 +264,81 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
     await tap(page, button(page, 'Add the first expense'))
     await expect(amount(page)).toHaveText(/^Amount¥0$/)
     await expect(button(page, 'Decimal point')).toHaveCount(0)
+  })
+
+  // Opens the currency sheet on a fresh create-group form, settled in place.
+  const openSheet = async (page: Page) => {
+    await page.goto('/')
+    await typeInto(page, page.getByLabel('What should people call you?'), ME)
+    await tap(page, button(page, `Continue as ${ME}`))
+    await tap(page, button(page, 'Start a group'))
+    await tap(page, button(page, 'Currency, EUR'))
+    const currencies = sheet(page, 'Group currency')
+    await expect(currencies).toHaveCSS('translate', 'none')
+    return currencies
+  }
+  const handle = (page: Page) => sheet(page, 'Group currency').locator('[data-sheet-handle]')
+  const closesAnimated = async (page: Page, act: () => Promise<void>) => {
+    // Watches the dialog for the closing state while the act runs.
+    await page.evaluate(() => {
+      const w = window as unknown as { __closing: boolean }
+      w.__closing = false
+      const dialog = document.querySelector('dialog')
+      if (dialog === null) throw new Error('no sheet')
+      new MutationObserver(() => {
+        if (dialog.hasAttribute('data-closing')) w.__closing = true
+      }).observe(dialog, { attributes: true })
+    })
+    await act()
+    await expect(sheet(page, 'Group currency')).toHaveCount(0)
+    return page.evaluate(() => (window as unknown as { __closing: boolean }).__closing)
+  }
+
+  test.describe('dragged down by a finger', () => {
+    test.skip(({ browserName }) => browserName === 'webkit', 'Playwright has no touch-move input for WebKit, only taps')
+
+    test('past a third of its height, it slides away and the currency stays', async ({ page }) => {
+      await openSheet(page)
+      const height = (await handle(page).locator('xpath=ancestor::dialog').boundingBox())?.height ?? 0
+      expect(await closesAnimated(page, () => touchDrag(page, handle(page), height * 0.5, { steps: 30, ms: 1500 }))).toBe(true)
+      await expect(button(page, 'Currency, EUR')).toBeFocused()
+    })
+
+    test('short of a third, slowly, it springs back and stays open', async ({ page }) => {
+      const currencies = await openSheet(page)
+      await touchDrag(page, handle(page), 80, { steps: 20, ms: 800 })
+      await expect(currencies).toBeVisible()
+      await expect(currencies).not.toHaveAttribute('data-dragging')
+      await expect(currencies).toHaveCSS('translate', 'none')
+      // Still usable after springing back.
+      await tap(page, currencies.getByRole('button', { name: /^EUR/ }))
+      await expect(currencies).toHaveCount(0)
+    })
+
+    test('a quick downward flick closes it, however short', async ({ page }) => {
+      await openSheet(page)
+      expect(await closesAnimated(page, () => touchDrag(page, handle(page), 60, { steps: 3, ms: 45 }))).toBe(true)
+    })
+
+    test('a tap on the handle is not a drag: Cancel still works', async ({ page }) => {
+      await openSheet(page)
+      await tap(page, sheet(page, 'Group currency').getByRole('button', { name: 'Cancel' }))
+      await expect(sheet(page, 'Group currency')).toHaveCount(0)
+    })
+  })
+
+  test('Escape and a tap on the backdrop close it with the slide; reduced motion closes it at once', async ({ page }) => {
+    await openSheet(page)
+    expect(await closesAnimated(page, () => page.keyboard.press('Escape'))).toBe(true)
+    await tap(page, button(page, 'Currency, EUR'))
+    await expect(sheet(page, 'Group currency')).toHaveCSS('translate', 'none')
+    const { x } = await centre(sheet(page, 'Group currency'))
+    // Above the sheet is the backdrop: the tap lands on the dialog itself.
+    const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
+    expect(await closesAnimated(page, () => (touch ? page.touchscreen.tap(x, 40) : page.mouse.click(x, 40)))).toBe(true)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await tap(page, button(page, 'Currency, EUR'))
+    expect(await closesAnimated(page, () => tap(page, sheet(page, 'Group currency').getByRole('button', { name: 'Cancel' })))).toBe(false)
   })
 
   test('Cancel closes the sheet and keeps the currency', async ({ page }) => {

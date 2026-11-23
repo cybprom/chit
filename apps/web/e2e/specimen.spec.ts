@@ -159,7 +159,7 @@ test('every digit-only element is set in Roboto Flex (assertion 25)', async ({ p
   await expectFiguresFace(page)
 })
 
-test('keyboard focus is a 2px --ink outline 2px outside every control (assertion 12)', async ({ page }) => {
+test('keyboard focus is a 2px --ink outline 2px outside every control; a field shows its --ink border instead (assertion 12)', async ({ page }) => {
   await page.goto('/specimen')
   await expect(page.locator('[data-states]')).toBeVisible()
   const controls = page.locator('button, input')
@@ -180,6 +180,7 @@ test('keyboard focus is a 2px --ink outline 2px outside every control (assertion
       }
       return {
         text: el.textContent?.trim() || el.tagName,
+        border: s.borderTopColor,
         style: s.outlineStyle,
         width: s.outlineWidth,
         color: s.outlineColor,
@@ -188,6 +189,12 @@ test('keyboard focus is a 2px --ink outline 2px outside every control (assertion
       }
     })
     seen.push(ring.text)
+    if (ring.text === 'INPUT') {
+      // One indicator on a text field: the border, no ring (DESIGN §3 Focus).
+      expect(ring.style).toBe('none')
+      expect(ring.border).toBe(INK)
+      continue
+    }
     expect(ring.style, ring.text).toBe('solid')
     expect(ring.width, ring.text).toBe('2px')
     expect(ring.color, ring.text).not.toBe(TERRACOTTA)

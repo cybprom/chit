@@ -7,7 +7,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 type Box = { x: number; y: number; width: number; height: number }
 
 // A person scrolls to a control and taps it once it has stopped moving.
-async function centre(target: Locator): Promise<{ x: number; y: number }> {
+export async function centre(target: Locator): Promise<{ x: number; y: number }> {
   await expect(target).toBeVisible()
   await target.scrollIntoViewIfNeeded()
   let box = await target.boundingBox()
@@ -80,4 +80,20 @@ export async function expectStill(page: Page, target: Locator, act: () => Promis
 export async function tabToNext(page: Page): Promise<void> {
   const webkit = page.context().browser()?.browserType().name() === 'webkit'
   await page.keyboard.press(webkit ? 'Alt+Tab' : 'Tab')
+}
+
+// A real finger drag on Chromium: touch events through the browser's input pipeline (CDP),
+// so touch-action and pointer events behave as on a phone. Playwright has no touch-move
+// input for WebKit, so callers skip it there.
+export async function touchDrag(page: Page, target: Locator, dy: number, { steps, ms }: { steps: number; ms: number }): Promise<void> {
+  const { x, y } = await centre(target)
+  const cdp = await page.context().newCDPSession(page)
+  const at = (to: number) => [{ x, y: to, id: 1 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(y) })
+  for (let i = 1; i <= steps; i++) {
+    await page.waitForTimeout(ms / steps)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(y + (dy * i) / steps) })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
 }

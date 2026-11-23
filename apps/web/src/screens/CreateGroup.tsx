@@ -42,14 +42,14 @@ function PersonLine({ face, name, line, last, children }: { face: Face; name: st
   )
 }
 
-// A name being edited in place: the row takes the typing border and the ring (§3 States).
+// A name being edited in place: the row takes the field's focus border (§3 States, Focus).
 // The input is a full 44px target (assertion 20), so it takes the row's two lines; the
 // frame keeps "No phone yet" under it, and the rule wins.
 function EditLine({ face, value, last, onChange, onDone }: { face: Face; value: string; last: boolean; onChange: (name: string) => void; onDone: () => void }) {
   const id = useId()
   return (
     <li className={divided(last)}>
-      <div className="flex items-center gap-12 rounded-tile border border-line px-12 py-8 field-typing field-ring">
+      <div className="flex items-center gap-12 rounded-tile border border-line px-12 py-8 field-typing">
         <Initials face={face} size="row" />
         <div className="flex min-h-tap min-w-0 flex-1">
           {/* No placeholder, so the row is its label: the name it holds (assertion 24). */}
@@ -176,7 +176,8 @@ export default function CreateGroup({ me }: { me: string }) {
         />
       )}
       <div className="flex flex-col gap-10">
-        <ListSection label="People" labelId={ids.people} aside={people.length > 0 ? `${people.length + 1} people` : null}>
+        {/* "so far" while the group is being made, "people" once it exists (DESIGN §10.23). */}
+        <ListSection label="People" labelId={ids.people} aside={people.length > 0 ? `${people.length + 1} so far` : null}>
           <ListSheet>
             <ul>
               <PersonLine face={faceAt(0, 'you', 'You')} name="You" line={`Others see you as ${me}`} last={people.length === 0} />
