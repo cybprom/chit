@@ -28,7 +28,7 @@ supersedes it and link both ways.
 | [0017](0017-server-state-and-hibernation.md) | The relay rebuilds its set from SQLite; a session survives hibernation as a saved lower bound | Accepted |
 | [0018](0018-auth-handshake.md) | A signed nonce before `ready`; only the creator's key binds an empty group | Accepted |
 | [0019](0019-invite-redemption.md) | A signed `redeem` in place of `auth`; the server learns invites from records | Accepted |
-| [0020](0020-visual-redesign.md) | Visual redesign: Kitchen Table; the rules kept, the look replaced | Accepted, supersedes the visual parts of 0012 |
+| [0020](0020-visual-redesign.md) | Visual redesign: Kitchen Table; the rules kept, the look replaced | Accepted, supersedes the visual parts of 0012; amended 2026-11-23 |
 
 ## Template
 

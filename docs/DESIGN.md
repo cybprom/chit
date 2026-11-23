@@ -23,6 +23,7 @@ has a copying error: fix the copy, do not change the value.
 | A person's initials colour | §1 Person colours |
 | A font size, weight or tracking | §2 Type |
 | Padding, gaps, radii | §3 Spacing · Radius |
+| What happens to a long name or a large total | §3 Long content |
 | What a pressed, hovered or inactive control looks like | §3 States |
 | Whether something may animate | §3 Motion |
 | What a focus ring looks like | §3 Focus |
@@ -39,7 +40,9 @@ has a copying error: fix the copy, do not change the value.
 
 ## 1. Colour
 
-Verbatim from `13-tokens`. Each colour has one job. Do not edit values here without an ADR.
+Verbatim from `13-tokens`, except `--placeholder` and `--ink-secondary`, which the owner
+had darkened on 2026-11-23 to clear the contrast floor (see Contrast). Each colour has one
+job. Do not edit values here without an ADR.
 
 ```css
 :root {
@@ -59,10 +62,13 @@ Verbatim from `13-tokens`. Each colour has one job. Do not edit values here with
   /* text */
   --ink:                  #1D2920;  /* primary text and icons; fill of the dark card;
                                        confirm-button outline; focus ring */
-  --ink-secondary:        #526057;  /* secondary text, section labels, sync footer,
-                                       quiet icons, progress fill */
-  --placeholder:          #8A968D;  /* placeholder text; labels of inactive controls.
-                                       Fails the contrast floor everywhere: see Contrast */
+  --ink-secondary:        #4F5C54;  /* secondary text, section labels, sync footer,
+                                       quiet icons, progress fill. Darkened from
+                                       #526057 (2026-11-23) to clear 5.5 on --selected */
+  --placeholder:          #565F58;  /* placeholder text, inactive labels, calendar future
+                                       days, empty amounts. Darkened from #8A968D
+                                       (2026-11-23) to clear the floor; the .pen variable
+                                       $placeholder holds the same value */
 
   /* the money signal: your next money move, nothing else */
   --terracotta:           #A94B25;  /* Pay, Settle up, I've sent, Yes it arrived */
@@ -96,7 +102,7 @@ Verbatim from `13-tokens`. Each colour has one job. Do not edit values here with
 | Primary text and icons; confirm-button outline; focus ring | `--ink` |
 | Fill of the dark card | `--ink` (only there: §4 attend rule) |
 | Secondary text, section labels, sync footer, quiet icons, progress fill | `--ink-secondary` |
-| Placeholder text; labels of inactive controls | `--placeholder` |
+| Placeholder text, inactive labels, calendar future days, empty amounts | `--placeholder` |
 | Fill of the control that performs your next money move | `--terracotta` (and `-pressed`, `-hover`) |
 | Rows that are your money move | `--terracotta-wash` |
 | Dividers inside the wash | `--terracotta-wash-line` |
@@ -154,39 +160,38 @@ are the ones the frames use.
 | `--ink` | `--chip-hover` | 12.74 | 13 | 5.5 | pass |
 | `--ink` | `--key-pressed` | 10.88 | 24 | 4.5 | pass |
 | `--ink` | `--cream` (button on dark card) | 13.37 | 14 | 5.5 | pass |
-| `--ink-secondary` | `--page` | 5.53 | 12–48 | 5.5 | pass, by 0.03 |
-| `--ink-secondary` | `--surface` | 6.63 | 11–22 | 5.5 | pass |
-| `--ink-secondary` | `--field` | 5.98 | 10–16 | 5.5 | pass |
-| `--ink-secondary` | `--selected` | **5.19** | 10, 12, 13 | 5.5 | **FAIL** |
-| `--ink-secondary` | `--inactive` | 4.87 | 16 | 4.5 | pass |
-| `--placeholder` | `--page` | **2.57** | 15, 24, 68 | 4.5 / 5.5 | **FAIL** |
-| `--placeholder` | `--surface` | **3.08** | 15, 16, 18 | 4.5 / 5.5 | **FAIL** |
-| `--placeholder` | `--field` | **2.78** | 13 | 5.5 | **FAIL** |
-| `--placeholder` | `--field-inactive` | **2.70** | 15 | 5.5 | **FAIL** |
+| `--ink-secondary` | `--page` | 5.86 | 12–48 | 5.5 | pass |
+| `--ink-secondary` | `--surface` | 7.02 | 12–22 | 5.5 | pass |
+| `--ink-secondary` | `--field` | 6.34 | 12–16 | 5.5 | pass |
+| `--ink-secondary` | `--selected` | 5.50 | 12, 13 | 5.5 | pass (the value was set by this pair) |
+| `--placeholder` | `--page` | 5.53 | 15, 24, 68 | 5.5 | pass |
+| `--placeholder` | `--surface` | 6.62 | 15, 16, 18 | 5.5 | pass |
+| `--placeholder` | `--field` | 5.98 | 13, 15 | 5.5 | pass |
+| `--placeholder` | `--field-inactive` | 5.80 | 15 | 5.5 | pass |
+| `--placeholder` | `--inactive` (inactive button labels) | 4.87 | 16 | 4.5 | pass |
 | `--cream` | `--ink` (dark card) | 13.37 | 13–18 | 5.5 | pass |
 | `--cream-dim` | `--ink` (dark card) | 9.24 | 13, 14 | 5.5 | pass |
 | `--on-terracotta` | `--terracotta` | 5.64 | 16 | 4.5 | pass |
-| `--on-terracotta` | `--terracotta-hover` | 4.67 | 16 | 4.5 | pass, by 0.17 |
+| `--on-terracotta` | `--terracotta-hover` | 4.67 | 16 | 4.5 | pass |
 | `--on-terracotta` | `--terracotta-pressed` | 7.41 | 16 | 4.5 | pass |
-| `--initials-ink` | each person colour | 10.63 (Priya) to 12.77 (Ade) | 7–19 | 5.5 | pass |
+| `--initials-ink` | each person colour | 10.63 (Priya) to 12.77 (Ade) | 12–19 | 5.5 | pass |
 
-**Failing pairs, reported to the owner, not changed here:**
+**How the two darkened values were chosen (owner, 2026-11-23).** `--placeholder` is the
+lightest colour of the original hue (HSL 135°, saturation 5.4%) that clears the floor on
+every surface it is used on; the binding pair is `--page` at 13–15px (5.5). `--ink-secondary`
+is the lightest of its hue that clears 5.5 on `--selected`. Every text on terracotta is
+16px, so `--terracotta-hover` (4.67 against a 4.5 floor) is unchanged. The off-token
+`#A9B2A5` (future calendar days) and `#9AA59C` (empty amount fields, unticked toggle
+borders) are now `--placeholder`.
 
-1. `--placeholder` fails on every surface it appears on, at every size, including the
-   68px `0.00` of an empty amount (2.57:1, below even 3:1). Its job includes "labels of
-   inactive controls" (inactive rows, chips and keys in frame 11). WCAG exempts
-   placeholders and inactive controls; the house floor has no exemption.
-2. `--ink-secondary` on `--selected` (5.19:1) fails the small-text floor where a selected
-   row carries a 12–13px second line ("Your phone's region", "This group's currency")
-   and where a selected month tile carries its 10px year.
+**`--placeholder` can no longer be told apart from `--ink-secondary`.** They are 1.06:1
+against each other (they were 2.15:1). A placeholder now looks like secondary text, and an
+inactive label looks like a quiet active one. What still separates them is form: a
+placeholder sits inside a field, an inactive button has the `--inactive` fill and no
+outline, and an inactive command says what is missing. Raised with the owner.
 
-Two off-token text colours in the frames also fail and are not to be built: `#A9B2A5`
-(days after today in the WHEN calendar, 2.19:1 on `--surface`) and `#9AA59C` (unfilled
-`0.00` in exact-amount fields, 2.30:1 on `--field`).
-
-Not text, recorded for completeness: `#9AA59C` as an unticked toggle's border is 2.55:1
-on `--surface` (WCAG's non-text minimum is 3:1); `--line` on `--surface` is 1.25:1 and is
-decorative.
+The token board and the frames still draw `--ink-secondary` as `#526057`; it is not a
+variable in the `.pen` file. The token here wins.
 
 `--terracotta` itself is never text, so it has no text ratio.
 
@@ -309,7 +314,8 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
   --spacing-key: 50px;
   --spacing-button: 56px;
   --spacing-initials-row: 32px;
-  --spacing-initials-dense: 28px;   /* also the header circles */
+  --spacing-initials-dense: 28px;
+  --spacing-initials-header: 30px;  /* header circles, 12px initials */
   --spacing-initials-inline: 24px;
   --spacing-initials-value: 22px;
 
@@ -341,8 +347,8 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
   /* Restricted colours: not in --color-*, so no text-, bg- or border- utility exists
      for them. Reached only through the purpose-named utilities below. */
   --ink: #1D2920;
-  --ink-secondary: #526057;
-  --placeholder: #8A968D;
+  --ink-secondary: #4F5C54;
+  --placeholder: #565F58;
   --terracotta: #A94B25;
   --terracotta-pressed: #8E3D1D;
   --terracotta-hover: #B65A33;
@@ -368,7 +374,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
 @utility text-ink { color: var(--ink); }
 @utility text-ink-secondary { color: var(--ink-secondary); }
 @utility placeholder-quiet { &::placeholder { color: var(--placeholder); } }
-@utility text-inactive { color: var(--placeholder); }   /* inactive row, chip, key only */
+@utility text-inactive { color: var(--placeholder); }   /* inactive labels, future days, empty amounts */
 
 /* Lines */
 @utility border-ink { border-color: var(--ink); }        /* confirm outline, typing field */
@@ -462,7 +468,12 @@ Section label        BG     14     600      font    0       type-section-label  
 Secondary            BG     13     400      1.45    0       type-secondary        second line of rows, footer, notes
 Caption              BG     12     400      font    0       type-caption          small print under fields
 
-FLOOR       12px. Nothing smaller ships (assertion 20).
+FLOOR       12px. Nothing smaller ships (assertion 20), with one
+            exemption: initials beside the person's full name are
+            decorative (aria-hidden) and may follow the 40% rule
+            below 12px. Standalone initials (header circles,
+            stacks with no name beside them) and "+N" are not
+            exempt. The frames draw every initial at 12px or more.
 NUMERALS    font-variant-numeric: tabular-nums on :root, inherited
             everywhere, in both faces, including buttons.
 CASE        Sentence case everywhere. No all-caps labels, so no
@@ -483,8 +494,7 @@ settle them; the split is this file's, not the board's:
 **Sizes in the frames that are not on the board** are not tokens and are not to be built
 as drawn: 26/600 (empty-state titles), 17/600 (the "4 groups need you" summary), 18
 (first-run name field), 20/600 and 24/600 Roboto Flex (group-list figures), 14/500 and
-15 (the compact owed-to-you list), 10 and 11 (initials, `+N`, calendar years). Each maps
-to the nearest role or is listed in §10.28.
+15 (the compact owed-to-you list). Each maps to the nearest role or is listed in §10.28.
 
 ---
 
@@ -511,7 +521,8 @@ Keypad                                       tray 14, 14, 28; gap 8; key height 
 Button height                                56
 Status bar                                   54  (the OS draws it; the app does not)
 Initials: row / dense / inline / value       32 / 28 / 24 / 22
-Header circles                               28, overlapping 8, max four then +N
+Header circles                               30 with 12px initials, overlapping 8, max
+                                             four then +N at 12px
 Minimum tap target                           44  (carried rule, assertion 20)
 ```
 
@@ -557,6 +568,31 @@ BARRIER       1px --ink-secondary rules either side of a pill that names
               drop to --ink-secondary
 ```
 
+### Long content
+
+From `11-long-text`. Amounts are never cut and never wrap. Names give way first, with an
+ellipsis. Sentences wrap.
+
+```
+GROUP NAME     up to two lines, then an ellipsis
+ROW            the name truncates on one line; the direction line
+               and the amount stay whole
+MAIN BUTTON    when the words and amount do not fit beside Add,
+               Add becomes a plus: a 56px --surface circle with
+               the plus icon
+BUTTON NAME    a long name truncates; the verb and the amount stay
+               ("I've sent Anna-Katharina O… 1,284.50")
+LEFTOVER CENTS the sentence wraps and names everyone who gets a cent
+HERO TOTAL     steps down from Display (60) to Move (48) above
+               99,999.99, symbol from 27 to 22
+GROUPING       amounts over 999.99 group thousands with a comma
+               (1,284.50; 124,880.50); the decimal mark by locale
+               is still open (§10.27)
+```
+
+Width-axis narrowing is not used: names shorten by ellipsis, totals by stepping down a
+role.
+
 ### States
 
 From `11-interaction-states`. A change of state is a fill or border swap between tokens.
@@ -565,14 +601,14 @@ No scale, no ripple, no new colours, no opacity.
 ```
 CONTROL        DEFAULT                PRESSED             HOVER               INACTIVE
 Money move     --terracotta, white    --terracotta-       --terracotta-       --inactive fill,
-               text                   pressed             hover               ink-secondary text
+               text                   pressed             hover               --placeholder text
 Confirm        --surface, 1.5px       --selected          --field             --inactive fill,
-               --ink outline                                                  ink-secondary text, no outline
+               --ink outline                                                  --placeholder text, no outline
 Secondary      --surface              --selected          --field             --inactive fill,
-                                                                              ink-secondary text
-Row            --surface              --selected          --field             text in --placeholder (fails, §1)
-Chip           --field                --selected          --chip-hover        text in --placeholder (fails, §1)
-Keypad key     --page on the tray     --key-pressed       --selected          digit in --placeholder (fails, §1)
+                                                                              --placeholder text
+Row            --surface              --selected          --field             text in --placeholder
+Chip           --field                --selected          --chip-hover        text in --placeholder
+Keypad key     --page on the tray     --key-pressed       --selected          digit in --placeholder
 Field          --surface              typing: 1.5px       border              --field-inactive fill
                                       --ink border        --key-pressed
 ```
@@ -666,11 +702,25 @@ THE ACTION RULE
   twice and only twice: once in content, as one contiguous
   region of at most three rows on --terracotta-wash, and once
   as the fill of the control that performs that same move.
-  The pair only holds if the button repeats the row's words:
-  "Pay Theo 18.00", never "Continue". At four rows or more,
+  The pair only holds if the button names the same action,
+  person and amount as its row: "Pay Theo 18.00" under "You
+  owe Theo 18.00"; "I've sent Nkem 22.20" under "Pay Nkem A.
+  22.20"; never "Continue". At four rows or more,
   the rows go neutral and one summary row carries the wash
   ("Settle 5 debts", "4 groups need you"). Two regions means
   two next moves, which means two screens.
+
+  The button's amount is the figure on the row it repeats,
+  or the sum of the rows when it names several. And that
+  figure is what the tap leads you to pay: a row whose tap
+  opens the settlement plan shows your payment in the plan
+  ("Settle 5 debts 22.20": one payment of 22.20 to Nkem), not
+  a sum of balances. A count in the button counts what the
+  tap settles, in the row's own words.
+
+  The payee's answer is a money move too: "Yes, it arrived"
+  on the payee's confirm card is terracotta (owner,
+  2026-11-23). It marks the payee's move, not the money.
 
   A money move is paying, settling up, saying you've sent,
   and saying it arrived. Adding, saving, joining, choosing a
@@ -699,7 +749,9 @@ THE REVERSAL RULE
   answering. The direction of the change is the permission.
   So there are no confirmation dialogs and nothing asks "are
   you sure": an action happens at once and is undone the same
-  way ("Remove", then "Put it back"). A request to the other
+  way ("Remove", then "Put it back"). A sheet that collects
+  input before acting (the reopen request with its optional
+  note) is a form, not a confirmation. A request to the other
   side leaves the settlement barrier standing until it is
   answered.
 
@@ -718,7 +770,10 @@ DATE VS ORDER
   written as words ("Today", "Last night", "Thu 12 Mar"). Sync
   ORDER is computed causality: never editable, never shown as
   a clock time, always phrased causally ("while you were
-  offline"). They are different concepts and never share a
+  offline"). No clock time appears anywhere in the app.
+  Coarse relative ages ("just now", "invited today", "offline
+  for 6 days") are allowed for human facts and in the footer,
+  and are never used to order anything. They are different concepts and never share a
   line. A date never resolves a conflict: two people's clocks
   disagree, and the later date is not the truer edit.
 
@@ -753,8 +808,11 @@ Each is checkable. Cite the number in code review and in commit messages.
     performs the same move (--terracotta fill).
 03  That region is at most three rows. At four or more, the
     rows go neutral and one summary row carries the wash.
-04  A terracotta control repeats the words of its region.
-    Never OK, Continue, Done.
+04  A terracotta control names the same action, person and
+    amount as its region ("I've sent Nkem 22.20" for "Pay
+    Nkem A. 22.20" qualifies). Its amount is the region's
+    figure, or the sum of its rows, and is what the tap leads
+    you to pay. Never OK, Continue, Done.
 05  Terracotta never marks money owed to me.
 06  Terracotta is only a fill: the money-move button (with
     its pressed and hover fills) and the wash. Never text, a
@@ -777,7 +835,9 @@ Each is checkable. Cite the number in code review and in commit messages.
 13  No box-shadow anywhere. Every radius is a radius token.
 14  No red, no green, no error, success or warning colour.
     Offline is not an error state.
-15  Sync language is causal, never a clock time.
+15  No clock time anywhere. Sync language is causal. Coarse
+    relative ages are allowed for human facts and the footer,
+    never to order anything.
 16  Expense date and sync order never share a line. A date
     never resolves a conflict.
 17  A balance may be moved against oneself alone; in one's
@@ -788,9 +848,11 @@ Each is checkable. Cite the number in code review and in commit messages.
 19  Joining a group needs signal exactly once. Nothing else
     requires it, and no network message appears outside the
     sync footer, the storage state and the join screens.
-20  Type floor 12px. Tap targets at least 44px.
+20  Type floor 12px, except initials beside a full name,
+    which are aria-hidden. Tap targets at least 44px.
 21  No confirmation dialog and no "are you sure". An action
-    happens at once; undoing it is another action.
+    happens at once; undoing it is another action. A sheet
+    that collects input first is a form and is allowed.
 22  Leftover cents go one per person, rotating between
     expenses, and the copy names everyone who gets one.
 23  A person colour appears only as an initials fill.
@@ -810,10 +872,10 @@ How each is checked:
 | 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink`, offset 2px. |
 | 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
-| 15–16 | Copy review. Core types make it hard: the fold never sees a wall clock (ARCHITECTURE §7). |
+| 15–16 | Copy review; `scripts/check-design` flags time formatting (`toLocaleTimeString`, `HH:mm`) in app code. Core types make it hard: the fold never sees a wall clock (ARCHITECTURE §7). |
 | 17–18 | Enforced in the core, not the UI (ADR-0004). Property-tested. |
 | 19 | Playwright offline suite: every flow but join completes with the network off. |
-| 20 | Automated: computed font-size ≥ 12px; interactive bounding boxes ≥ 44px. |
+| 20 | Automated: computed font-size ≥ 12px except inside `aria-hidden` initials next to a name; interactive bounding boxes ≥ 44px. |
 | 21 | `scripts/check-design` bans `confirm(`, `window.confirm`, `<dialog` and "are you sure" in app code; review. |
 | 22 | Unit test of the per-head copy against the core's split (ADR-0016 largest remainder). |
 | 23 | `initials-*` is the only exposure of `--person-*`. |
@@ -969,9 +1031,8 @@ real faces. OFL 1.1 requires the licence to travel with the fonts: keep each `OF
 beside its woff2.
 
 **Subset before shipping, and report the size.** Roboto Flex with all thirteen axes is
-large. Instance it to the axes used (`wght`, `opsz`; `wdth` only if §10.24 narrows
-figures) and subset to the characters used, then state the woff2 sizes in the commit, as
-for any dependency. Bricolage likewise (`wght`, `opsz`, `wdth`).
+large. Instance it to the axes used (`wght`, `opsz`) and subset to the characters used, then state the woff2 sizes in the commit, as
+for any dependency. Bricolage likewise (`wght`, `opsz`).
 
 **Fallback stacks, chosen for uniform digits:**
 
@@ -1025,31 +1086,37 @@ It is an annotation, not UI.
 
 | Flow | Frames | What it is for | Known wrong or invented |
 |---|---|---|---|
-| 01 First run | `01-first-run-name-empty`, `-filled` | One question: what people call you. Inactive command names what is missing | Field text 18px (not a token); placeholder fails contrast; "Tally" wordmark at 15/600 `--ink-secondary` has no role; the keyboard is the OS |
-| 02 Groups | `02-groups-list-default`, `-empty`, `-four-need-you-1-collapsed`, `-2-expanded`, `-3-opens-ski-house` | Which groups need me (wash rows), what is contested (dark card), what ticks along, what is settled (one folded row). The four-group cap and its summary row | Initials 10px and `+N` 11px (floor); figures at 20 and 24 (not tokens); the expanded summary puts four rows in the wash (assertion 03, §10.20); Lisbon is contested and I owe Theo there, yet it shows only as the dark card (§10.19); "Nothing new this week" is a clock phrase (§10.29); "I have an invite link" leads nowhere drawn (§10.3) |
-| 03 Create group | `03-create-group-empty` → `-missing-people` → `-adding-people` → `-editing-name` → `-ready`; `-currency` | Offline creation, names before phones, names editable in place, currency on a sheet | The second "Cancel" in the top bar is an invisible spacer: do not build it; currency suggestion reasons ("Common for ski trips you've logged") are invented copy that need history the app does not keep; "Add at least one person" is a new requirement (a group needs someone besides you) |
-| 04 Invite, edit name, join | `04-invite-1` … `-6`; `04-edit-name-1` … `-3`; `04-join-1` … `-7` | Where an invite is issued (People, person sheet, share sheet), renaming someone before they join, joining under a chosen name, waiting with no signal, an expired link, the line others see when a phone joins | `04-invite-5-message-compose` is the OS messaging app; the share-target grid is not an OS share sheet (§10.5); "Theo's phone" pills are annotations; `04-join-1` presents the expense count as current (§10.15); `04-join-7` prints "14:05", a clock time (assertion 15); "Not Theo?" and "Ask Priya for a new link" lead nowhere drawn (§10.3); who may rename another member (§10.6); "Invited today" (§10.29) |
-| 05 Balance | `05-balance-four-people`, `-four-people-conflict`, `-nine-people-settle-5-debts`, `-nine-people-expanded`, `-no-expenses`; `05-history-1`, `-2`; `05-settle-1`, `-2` | **The balance screen.** Hero total, your move as wash rows, owed-to-you as a quiet list, Recent, actions, footer. Nine people: the summary row and its expansion. Group history by expense date. Entry to the plan | "Settle up" does not repeat "Settle 5 debts", nor the two rows of `-expanded` (assertion 04); money inside words-face strings (§6); `05-settle-2-plan` has no footer (§10.12); empty-state title 26px (not a token) |
-| 06 Add expense | form states `06-add-expense-empty`, `-typing`, `-pick-who-shared`, `-ready`, `-extra-cents-several`, `-several-payers`, `-other-currency`; sheets `-split-equally`, `-exact-left-to-assign`, `-percentage`, `-sheet-currency`, `-sheet-when`, `-sheet-paid-by`, `-sheet-several-payers`; `-saved-1`, `-saved-2` | Keypad up, amount first, defaults pre-answered, the per-head line, every sheet the form opens, several payers, saving offline and landing on the balance | **Leftover cents**: "The extra 0.02 goes on Maya's share" (`-typing`, `-ready`, `-several-payers`, `-saved-1`), Maya at 5.33 in `-split-equally`, "0.02 on Jonas" in `-other-currency` break assertion 22 (two cents go to two people); only `-extra-cents-several` is right. "Split 42.50", "Who paid 42.50?" (§6). Year labels 10px; off-token `#A9B2A5` and `#9AA59C` (§1). "Assign 4.50 more to finish" is drawn on `--field`, not `--inactive`; its bar uses `--key-pressed`, not `--progress-track`. "Last night" shown, not offered (§10.8). "just now" in Recent (§10.29). The currency chip and rate line belong to multi-currency work, not equal split |
-| 07 Expense detail | `07-expense-1` … `-6` | Detail with causal "What happened"; edit with "Was 42.50"; **remove is immediate and "Put it back" undoes it**: no confirmation | "Extra cent: Maya's share" for a two-cent remainder (assertion 22); amounts inside history sentences (§6) |
-| 08 Conflict | `08-conflict-1`, `-2`, `-3`; `08-merged-no-clash`, `08-not-counted-foreign-currency`, `08-not-counted-unknown-person` | Two versions at equal weight, buttons that name their outcome, the resolution with no dark card after; the merge receipt; an expense that counts for nothing and why | "no phone has had signal to get a Swiss franc rate" is a network message in content (assertion 19, §10.14); "Enter the rate", "Add Rui to the group", "Pick who Rui is" are new actions (§10.7, §10.14) |
-| 09 Settle | `09-settle-1-action-view`, `09-settle-audit-1`, `-2`, `09-settle-nothing-to-simplify`; `09-settle-2`, `-3`, `-4`; `09-never-arrived-1` … `-4`; `09-reopen-1` … `-6b` | The plan (your move, the others, the count), every position, a claim on both phones, the barrier in history, money that never arrived and putting it back, asking to reopen and both answers | "I've sent Nkem 22.20" does not repeat "Pay Nkem A." (assertion 04); the payee's confirm card is washed (see note below); `09-reopen-3-ask` is a second step titled "Ask Nkem to reopen?" with Cancel (see note below); "You can take the request back" leads nowhere drawn; no late arrival is drawn (§10.18) |
-| 10 Sync footer | `10-sync-1` … `-7` | The footer states in context (§3 Sync footer), the storage warning and its folded form | "offline for 6 days" (§10.29); the three graded dots for presence (§10.21) |
-| 11 Interaction states | `11-interaction-states` | Default, pressed, hover, focus, inactive for every control type (§3 States) | Ring drawn 3px out (§3 Focus); inactive labels in `--placeholder` (§1) |
-| 12 Wide | `12-wide-balance-laptop` | Above phone width: one centred 480px column on `--page`, a top bar with a breadcrumb | The "/" separators in `--placeholder` |
-| 13 Tokens | `13-tokens` | **The specification** for §1–§3 | — |
+| 01 First run | `01-first-run-name-empty`, `-filled` | One question: what people call you. Inactive command names what is missing | Field text 18px (not a token); "Tally" wordmark at 15/600 `--ink-secondary` has no role; the keyboard is the OS |
+| 02 Groups | `02-groups-list-default`, `-empty`, `-four-need-you-1-collapsed`, `-2-expanded`, `-3-opens-ski-house` | Which groups need me (wash rows), what is contested (dark card), what ticks along, what is settled (one folded row). The four-group cap: expanded, only the summary row keeps the wash | Figures at 20 and 24 (not tokens); Lisbon is contested and I owe Theo there, yet it shows only as the dark card (§10.19); "I have an invite link" leads nowhere drawn (§10.3) |
+| 03 Create group | `03-create-group-empty` → `-missing-people` → `-adding-people` → `-editing-name` → `-ready`; `-currency` | Offline creation, names before phones, names editable in place, currency on a sheet. A group needs at least one person besides you | The second "Cancel" in the top bar is an invisible spacer: do not build it; currency suggestion reasons ("Common for ski trips you've logged") are invented copy that need history the app does not keep |
+| 04 Invite, edit name, join | `04-invite-1` … `-6`; `04-edit-name-1` … `-3`; `04-join-1` … `-7` | Where an invite is issued (People, person sheet, share), renaming someone before they join, joining under a chosen name, waiting with no signal, an expired link, the line others see when a phone joins ("…joined from Priya's invite while you were away") | `04-invite-4-share-link` draws its own app grid; build the OS share sheet with a copy-link fallback instead (§10.5); `04-invite-5-message-compose` is the OS messaging app; "Theo's phone" pills are annotations; `04-join-1` presents the expense count as current (§10.15); "Not Theo?" and "Ask Priya for a new link" lead nowhere drawn (§10.3); who may rename another member (§10.6) |
+| 05 Balance | `05-balance-four-people`, `-four-people-conflict`, `-nine-people-settle-5-debts`, `-nine-people-expanded`, `-no-expenses`; `05-history-1`, `-2`; `05-settle-1`, `-2` | **The balance screen.** Hero total, your move as wash rows, owed-to-you as a quiet list, Recent, actions, footer. Nine people: the summary row and its expansion. Group history by expense date. Entry to the plan | Button amounts in `-expanded` (see "Settle N debts" below); money inside words-face strings (§6); `05-settle-2-plan` has no footer (§10.12); empty-state title 26px (not a token) |
+| 06 Add expense | form states `06-add-expense-empty`, `-typing`, `-pick-who-shared`, `-ready`, `-extra-cents-several`, `-several-payers`, `-other-currency`; sheets `-split-equally`, `-exact-left-to-assign`, `-percentage`, `-sheet-currency`, `-sheet-when`, `-sheet-paid-by`, `-sheet-several-payers`; `-saved-1`, `-saved-2` | Keypad up, amount first, defaults pre-answered, the per-head line naming everyone who gets a cent, every sheet the form opens, several payers, saving offline and landing on the balance | "Split 42.50", "Who paid 42.50?" set money in the words face (§6). "Assign 4.50 more to finish" is drawn on `--field`, not `--inactive`; its bar uses `--key-pressed`, not `--progress-track`. Button amount in `-saved-2` (see below). The currency chip and rate line belong to multi-currency work, not equal split |
+| 07 Expense detail | `07-expense-1` … `-6` | Detail with causal "What happened"; edit with "Was 42.50"; **remove is immediate and "Put it back" undoes it**: no confirmation | Amounts inside history sentences (§6); button amount in `-1` (same screen as `06-…-saved-2`) |
+| 08 Conflict | `08-conflict-1`, `-2`, `-3`; `08-merged-no-clash`, `08-not-counted-unknown-person` | Two versions at equal weight, buttons that name their outcome, the resolution with no dark card after; the merge receipt; an expense that counts for nothing and why. There is no foreign-currency case: an expense is never saved without a rate | "Pick who Rui is" is not in v1: build only "Add Rui to the group" (§10.7) |
+| 09 Settle | `09-settle-1-action-view`, `09-settle-audit-1`, `-2`, `09-settle-nothing-to-simplify`; `09-settle-2`, `-3`, `-4`; `09-never-arrived-1` … `-4`; `09-reopen-1` … `-6b` | The plan (your move, the others, the count), every position, a claim on both phones (the payee's "Yes, it arrived" is terracotta, confirmed), the barrier in history, money that never arrived and putting it back, asking to reopen (a form with an optional note, not a confirmation) and both answers | Money inside words-face strings (§6); "You can take the request back" leads nowhere drawn (§10.3); the late arrival is drawn only on the v3 board (§10.18) |
+| 10 Sync footer | `10-sync-1` … `-7` | The footer states in context (§3 Sync footer), the storage warning and its folded form | The three graded dots for presence (§10.21) |
+| 11 Interaction states | `11-interaction-states` | Default, pressed, hover, focus, inactive for every control type (§3 States) | Ring drawn 3px out (§3 Focus) |
+| 11 Long text | `11-long-text` | How long names, group names, button labels, cent sentences and totals behave (§3 Long content) | — |
+| 12 Wide | `12-wide-balance-laptop` | Above phone width: one centred 480px column on `--page`, a top bar with a breadcrumb | — |
+| 13 Tokens | `13-tokens` | **The specification** for §1–§3 | Still shows `--ink-secondary` as `#526057` (§1) |
 
-**Note on the payee's confirm card** (`09-settle-3-claim-payee`, `09-never-arrived-1`). The
-token board names "the payee's confirm card" as a wash row and "Yes it arrived" as a
-money move. The money is owed to the payee, but the answer is the payee's move; the
-previous design did the same (old screen 11). This file reads it as consistent with
-assertion 05. The owner should confirm.
+**"Settle N debts" buttons.** Every terracotta button's amount was checked against the row
+or rows it repeats and against the payment its tap leads to:
 
-**Note on `09-reopen-3-ask`.** Tapping "Ask Nkem to reopen it" opens a second sheet with the
-consequence, an optional note and "Ask Nkem". It does not say "are you sure", and it
-composes a request rather than guarding a destructive act, but it is a second step before
-an action with a question for a title. The owner should confirm it is not a confirmation
-dialog under assertion 21.
+| Frame | Row(s) | Button | Payment the tap leads to | Verdict |
+|---|---|---|---|---|
+| `05-balance-nine-people-settle-5-debts` and every frame with the same row (`02-…-3-opens-ski-house`, `04-invite-1`, `05-settle-1`, `09-never-arrived-4`, `09-reopen-6a`, `10-sync-1` … `-7`, `12-wide`) | "Settle 5 debts", 22.20 | Settle 5 debts 22.20 | Pay Nkem 22.20 | Amount matches the row and the payment. The 22.20 is your net position, which here is the plan payment. "5 debts" counts five balances, three of which (Inés, Maya, Jonas) are people who owe you (see `-expanded`); the plan's own copy calls them "your five balances" |
+| `05-balance-nine-people-expanded` | You owe Theo 18.00, Priya 64.20 | Settle 2 debts 82.20 | Pay Nkem 22.20 | **Mismatch.** The sum of the rows is not what you will pay. The same group shows "Settle 5 debts 22.20" when collapsed |
+| `06-add-expense-saved-2-back-on-balance`, `07-expense-1-balance-tap-expense` | You owe Priya 59.48, Theo 13.28 | Settle 2 debts 72.76 | Not drawn; you are owed 15.58 overall, so the plan would not have you pay 72.76 | **Mismatch** |
+| `05-balance-four-people` (and `-conflict`, `05-history-1`, `08-conflict-1`) | You owe Theo 18.00 | Pay Theo 18.00 | Pay Theo 18.00 | Matches |
+| `09-settle-1-action-view`, `-audit-1`, `05-settle-2-plan` | Pay Nkem A. 22.20 | I've sent Nkem 22.20 | — | Matches (assertion 04) |
+| `09-settle-nothing-to-simplify` | Pay Maya O. 12.40 | I've sent Maya 12.40 | — | Matches |
+| `11-long-text` | You owe Anna-Katharina 1,284.50 | Settle 12 debts 1,284.50 | — | Illustrates layout only; one row against "12 debts" |
+
+The rule is in §4 and assertion 04: the amount is the row's figure, and that is what the
+tap leads you to pay. When a group has pairwise rows *and* a plan that pays someone else,
+what the rows and the button should say is open (§10.34).
 
 ### Old screen numbers
 
@@ -1116,31 +1183,30 @@ For each: what is missing, and the principle that should guide the choice.
    (`10-sync-5`, ADR-0014 export). Principle: if the target is out of v1 scope, omit the
    link rather than stub it; ask before omitting any of these, since each frame implies it
    works.
-4. **Icons.** The previous design used four drawn marks and banned icon libraries. The
-   frames use 33 Lucide glyphs: chevrons (left, right, down, up), check, plus, pencil,
-   arrow-right, arrow-right-left, arrow-up, split, users, user-plus, search, delete (the
-   keypad key), link, message-circle, send, mail, share, receipt, archive, git-merge,
-   undo-2, rotate-ccw, hourglass, calendar-x, circle-slash, smartphone, wifi-off; plus
-   signal, wifi and battery-full, which belong to the OS status bar. Not decided: whether
-   these ship as inline SVG copied from Lucide (ISC licence, no runtime dependency), as
-   a package, or are cut back. Principle until ruled: no icon package at runtime; inline
-   SVG, `currentColor`, sized to the text beside it; an icon never stands without a word,
-   except the keypad delete and the chevrons.
-5. **Invite share targets.** `04-invite-4-share-link` draws its own grid (Messages, WhatsApp,
-   Email, More). A web app cannot target a named app through the OS share sheet.
-   Principle: "Copy" and the OS share sheet (`navigator.share`) are the floor; a named
-   target only where a plain link scheme exists for it.
+4. **Icons. Decided 2026-11-23 (owner).** Allowed: exactly the icons the frames use, copied
+   into the repo as inline SVG components (from Lucide, ISC licence). No icon package as a
+   dependency. A new icon needs the owner's approval. The set: chevron-left, chevron-right,
+   chevron-down, chevron-up, check, plus, pencil, arrow-right, arrow-right-left, arrow-up,
+   split, users, user-plus, search, delete (the keypad key), link, message-circle, send,
+   mail, share, receipt, archive, git-merge, undo-2, rotate-ccw, hourglass, calendar-x,
+   circle-slash, smartphone, wifi-off. (signal, wifi and battery-full belong to the OS
+   status bar and are not built.) Each is `currentColor`, sized to the text beside it.
+
+5. **Invite share. Decided 2026-11-23 (owner).** The OS share sheet (Web Share API) with a
+   "Copy link" fallback where it is unavailable. Not the app-target grid drawn on
+   `04-invite-4-share-link`.
+
 6. **Renaming another member.** `04-edit-name` lets Ade rename Theo before Theo joins, and
    Theo can rename themself on joining (`04-join-2`). Who may rename whom, and after
    joining, is not stated. Principle: ADR-0007; anyone may name a member with no phone
    yet; once a member has a phone, only that member.
-7. **An unknown name on an expense.** `08-not-counted-unknown-person` offers "Add Rui to the
-   group" and "Pick who Rui is". The second maps a typed name to an existing member,
-   which the core has no record for. Principle: no new record type without an ADR; until
-   then, offer only "Add Rui to the group".
-8. **WHEN shows "Last night", the sheet does not offer it.** The form and detail show "Last
-   night"; `06-add-expense-sheet-when` offers Today, Yesterday and a calendar. Principle:
-   the stored value is a calendar date; the row shows what the sheet offers.
+7. **An unknown name on an expense. Decided 2026-11-23 (owner).** "Pick who Rui is" (mapping
+   a typed name to an existing member) is not in v1. `08-not-counted-unknown-person` offers
+   only "Add Rui to the group".
+
+8. **WHEN's value. Answered by the frames (2026-11-23).** The row always shows what the date
+   sheet offers: Today, Yesterday, or a date. "Last night" is gone.
+
 9. **Circle toggle or checkbox.** Who shared uses a circle (`--radius-toggle`), who paid uses
    a checkbox (`--radius-check`). The board lists both without saying when. Principle,
    inferred: circle where everyone starts included, checkbox where people opt in.
@@ -1162,12 +1228,13 @@ For each: what is missing, and the principle that should guide the choice.
     amount. Three versions, split against split, or a clash on the description are not
     drawn. Principle: same geometry, one card per version, equal size, equal wording,
     buttons that name their outcome.
-14. **Foreign currency after it counts.** Drawn: entering it (`06-add-expense-other-currency`)
-    and an expense with no rate (`08-not-counted-foreign-currency`). Not drawn: a counted
-    foreign expense on detail and in lists; where "today's rate" comes from offline; how
-    the no-rate state is worded without a network message. Principle: the group-currency
-    figure is the value; the original amount and rate are a `type-secondary` line under
-    it; the no-rate sentence says no rate is known, not that there was no signal.
+14. **Foreign currency after it counts.** An expense is never saved without a rate, so there
+    is no uncounted foreign-currency state (the frame was removed). Drawn: entering it
+    (`06-add-expense-other-currency`, "About €47.95 at today's rate, fixed when you add
+    it"). Not drawn: a foreign expense on detail and in lists; entering a rate by hand when
+    none is cached. Principle: the group-currency figure is the value; the original amount
+    and rate are a `type-secondary` line under it.
+
 15. **Join preview data.** `04-join-1` and the invite message say "4 expenses are already
     waiting" before the phone has reached the group. That can only come from the invite
     link (ADR-0007) and may be stale. Principle: say it as of the invite ("when Priya
@@ -1175,20 +1242,25 @@ For each: what is missing, and the principle that should guide the choice.
 16. **An uncounted expense in lists.** Its detail is drawn (`08-not-counted-*`). How it shows
     in Recent, history and the group list is not. Principle: a `type-secondary` second line
     saying it does not count yet; no signal colour unless someone can act on it.
-17. **An all-square group.** Nobody owes anybody. Promised by the part 1 board's title, not
-    drawn. Principle: hero at `0.00`, a sentence in place of the lists, Add as the only
-    action (confirm style), no terracotta.
+17. **An all-square group.** Nobody owes anybody. Not on the final boards; drawn only on the
+    v3 board ("Direction 03++ — Kitchen Table, v3", frame "All square", "Everyone is
+    square"). Principle: follow that frame in the final tokens; hero at `0.00`, Add as the
+    only action (confirm style), no terracotta.
+
 18. **A late arrival after a settlement.** An expense written before a confirm and synced
-    after it (ADR-0004). History groups by expense date (`05-history-2`) while the barrier
-    is causal (`09-settle-4`). Where such an expense sits is not drawn. Principle:
-    assertion 18; it lands after the barrier, with a causal sentence, whatever its date.
+    after it (ADR-0004). Not on the final boards; drawn only on the v3 board (frame "Late
+    arrival": a "Next round" section above the settlement). History groups by expense date
+    (`05-history-2`) while the barrier is causal (`09-settle-4`). Principle: assertion 18;
+    it lands after the barrier, with a causal sentence, whatever its date; follow the v3
+    frame in the final tokens.
+
 19. **Contested and owing, on the group list.** In `02-groups-list-default` Lisbon is
     contested and appears only as the dark card, though I owe Theo there. Principle,
     carried: one signal per group; the dark card wins; the owed amount appears on the
     group's own screen.
-20. **The expanded summary row.** `02-groups-four-need-you-2-expanded` opens the summary into
-    four rows inside the wash, which assertion 03 caps at three. Principle: the summary
-    row keeps the wash; expanded rows go neutral beneath it.
+20. **The expanded summary row. Answered by the frames (2026-11-23).** Only the summary row
+    keeps the wash; the group rows beneath it are plain (`02-groups-four-need-you-2-expanded`).
+
 21. **Presence.** "Inés is adding something" with three dots at full, 60% and 30%. Pulsing
     dots are banned (§3 Motion) and opacity is reserved for the sheet. Principle: three
     static dots in `--ink-secondary`, or none.
@@ -1200,10 +1272,8 @@ For each: what is missing, and the principle that should guide the choice.
     centred column, never a second pane.
 23. **Copy that differs between frames.** Known: "Owes you" and "owes you" (`06-saved-2`).
     Principle: ask. Words are design here.
-24. **Long content.** Long names, long group titles, six-digit totals, five or more members
-    (answered: four circles then `+N`). Principle: narrow Bricolage on its width axis
-    (down to wdth 85 of 75–100) before reducing size; truncate names with an ellipsis
-    before wrapping a figure; never drop below a token size.
+24. **Long content. Answered by `11-long-text` (2026-11-23):** §3 Long content.
+
 25. **Scrolling and where the actions sit.** Frames are drawn at full height with the actions
     at the end of the content. Principle: the next move is always on screen, so the
     actions row is fixed above the footer when the content scrolls.
@@ -1212,30 +1282,29 @@ For each: what is missing, and the principle that should guide the choice.
     per-head line stays above it.
 27. **Number formatting.** Drawn: the symbol beside the figure, smaller and in
     `--ink-secondary` (`€ 128.40`, `Fr 45.02`); a foreign amount in a button by code
-    ("Add CHF 45.02"). Not drawn: grouping separators, the decimal mark by locale,
-    currencies with no minor unit. Principle: follow the frames' form; assertion 08
-    forbids signs.
+    ("Add CHF 45.02"); thousands grouped with a comma (`1,284.50`, `11-long-text`). Not
+    drawn: the decimal mark and grouping by locale, currencies with no minor unit.
+    Principle: follow the frames' form; assertion 08 forbids signs.
 
 ### System
 
 28. **Token gaps.** Listed so they are closed on purpose:
     - No token for text on terracotta; `--on-terracotta` aliases `--surface` (§1).
     - Initials text `#1F1D1A` is defined in the person-colour note, not the colour table.
-    - Initials text at 40% of the circle is below the 12px floor at every circle under
-      30px (32 → 12.8 is the smallest that passes; 28 → 11.2, 24 → 9.6, 22 → 8.8). The
-      frames draw 10–13. Assertion 20 is broken by the board itself.
+    - Initials at 40% of the circle fall below 12px under a 30px circle; the board now says
+      "never under 12px" and the owner exempts initials beside a full name (assertion 20).
+      Header circles are 30 (`--spacing-initials-header`).
     - How a member gets a person colour, and what happens past nine members.
     - Spacing used in frames but not on the board: 2 (between a row's two lines), 22
       (between sections on the group list), 5 and 7 (small gaps).
     - The sync dot is 7px; no token.
     - Focus inside the dark card: an `--ink` ring on `--ink` is invisible.
     - Off-scale type sizes in frames (§2).
-29. **Ages and times in copy.** The previous design allowed one age ("2 MIN AGO", up to date
-    only). The frames drop it from the footer but use "just now" (Recent), "offline for 6
-    days" (storage warning), "Invited today" (People), "Nothing new this week" (group
-    list) and "14:05" (a phone joined). Principle: assertion 15 bans clock times outright,
-    so "14:05" goes; an age is allowed only where it is the point (how long records have
-    been at risk), and is never used to order anything.
+29. **Ages and times in copy. Decided 2026-11-23 (owner).** No clock times anywhere. Coarse
+    relative ages ("just now", "invited today", "offline for 6 days") are allowed for human
+    facts and the footer, never used to order anything (§4, assertion 15). "Nothing new
+    this week" on the group list is such an age.
+
 30. **App icon, splash screen, manifest colours.** Principle: `--page` background, the word
     "Tally" in Bricolage 600 `--ink`. No illustration.
 31. **Forced colours, dark OS theme, reduced transparency.** Light-only is decided
@@ -1245,6 +1314,13 @@ For each: what is missing, and the principle that should guide the choice.
 32. **Screen transitions.** Only sheets, the summary row and a new Recent row animate.
     Principle: everything else cuts.
 33. **Haptics and sound.** None.
+34. **Pairwise rows and a plan payment to someone else.** The rule (§4, assertion 04) says a
+    button's amount is what its tap leads you to pay. In `05-balance-nine-people-expanded`
+    the washed rows are what you owe Theo and Priya (82.20) while the plan has you pay
+    Nkem 22.20; in `06-add-expense-saved-2` you owe Priya and Theo 72.76 but are owed 15.58
+    overall. What the rows, the count and the button say in that case is not decided.
+    Principle: the button names the payment you will make; the rows can stay pairwise
+    (ADR-0005), with the button leading to the plan.
 
 ### Old item numbers
 
@@ -1268,15 +1344,15 @@ Code comments written for the previous design cite `DESIGN §10.N`. Where each i
 | 14 | Join preview data | 10.15 |
 | 15 | Above phone width | answered: `12-wide`; open part 10.22 |
 | 16 | Copy that differs | 10.23 |
-| 17 | Long content | 10.24 |
+| 17 | Long content | answered: §3 Long content (`11-long-text`) |
 | 18 | Scrolling | 10.25 |
 | 19 | Small viewports | 10.26 |
 | 20 | Number formatting | 10.27 |
 | 21 | Token gaps | 10.28 (the old list closed under the old tokens) |
 | 22 | Text-field focus | superseded: §3 Focus |
-| 23 | Marks | 10.4 |
+| 23 | Marks | decided: 10.4 |
 | 24 | App icon | 10.30 |
-| 25 | Relative time in the footer | 10.29 |
+| 25 | Relative time in the footer | decided: 10.29 |
 | 26 | Forced colours, light OS theme | 10.31 |
 | 27 | Screen transitions | 10.32 |
 | 28 | Haptics and sound | 10.33 |

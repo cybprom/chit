@@ -1,6 +1,6 @@
 # 0020 — Visual redesign: Kitchen Table
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-23
 **Date:** 2026-11-23
 **Supersedes:** the visual parts of [0012](0012-tailwind-theme.md) and of the previous
 DESIGN.md. 0012's mechanism stands.
@@ -129,3 +129,25 @@ old numbers.
 - The dark card is needed for a third kind of thing. That means the attend rule is wrong,
   not that the card should stretch.
 - Roboto Flex's figures prove not to be uniform in a browser at the sizes used.
+
+## Amendment, 2026-11-23: the owner's answers to the first DESIGN.md
+
+- **Contrast.** `--placeholder` is darkened from `#8A968D` to `#565F58`, the lightest value
+  of its hue that clears the floor on every surface it is used on; `--ink-secondary` from
+  `#526057` to `#4F5C54`, to clear 5.5:1 on `--selected`. The two are now 1.06:1 apart and
+  cannot be told apart by colour; form (field, inactive fill, words that say what is
+  missing) separates them. `--terracotta-hover` is unchanged because no text on it is under
+  16px. The design file's `$placeholder` variable holds the new value.
+- **Button words.** A terracotta button names the same action, person and amount as its
+  row; its amount is what the tap leads you to pay (assertion 04).
+- **Time.** No clock times anywhere; coarse relative ages are allowed for human facts and
+  the footer, never to order anything (assertion 15).
+- **Icons.** The icons the frames use are copied in as inline SVG components; no icon
+  package; a new icon needs the owner's approval (DESIGN §10.4).
+- **Forms are not confirmations.** A sheet that collects input first, such as the reopen
+  request with its note, is allowed (assertion 21). The payee's terracotta "Yes, it
+  arrived" is confirmed.
+- **Initials** beside a full name are decorative (`aria-hidden`) and exempt from the 12px
+  floor; standalone initials are not (assertion 20).
+- **Scope.** "Pick who Rui is" is not in v1. Inviting uses the OS share sheet with a
+  copy-link fallback, not an app-target grid.

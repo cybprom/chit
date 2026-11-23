@@ -10,7 +10,13 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 - The dark card marks something contested or something that could be lost, and nothing else.
 - On your own phone you are "You". On everyone else's phone you are "Ade".
 - Tally never asks "are you sure". Actions happen at once and can be undone.
-- Leftover cents go one per person and rotate between expenses. The copy names everyone who gets one.
+- Leftover cents go one per person and rotate between expenses. The copy names everyone who gets one, and each of their shares shows the extra cent (8 sharing 42.50: 5.31 each, Maya and Sam 5.32).
+- A main button repeats the words of the row it acts on: "Settle 5 debts 22.20" under a "Settle 5 debts" row, "Settle 2 debts 82.20" under two "You owe" rows, "I’ve sent Nkem 22.20" under "Pay Nkem A.".
+- Never more than three terracotta rows on a screen. When "4 groups need you" is expanded, only the summary row keeps terracotta.
+- Nothing is smaller than 12px. Header initials circles are 30px with 12px initials; "+N" is 12px.
+- No clock times anywhere; history is told by cause ("while you were away").
+- The When value always matches what the date sheet offers: Today, Yesterday, or a date.
+- Placeholder and inactive text, calendar future days and empty amounts all use the colour variable `$placeholder` (#565F58).
 
 ## 01 First run
 - 01-first-run-name-empty
@@ -21,7 +27,7 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 - 02-groups-empty
 - Flow: four groups need you
   1. 02-groups-four-need-you-1-collapsed — tap the "4 groups need you" row
-  2. 02-groups-four-need-you-2-expanded — tap the "Ski house, Jan" row
+  2. 02-groups-four-need-you-2-expanded — only the summary row stays terracotta; the four group rows are plain. Tap the "Ski house, Jan" row
   3. 02-groups-four-need-you-3-opens-ski-house
 
 ## 03 Create group (states of one form)
@@ -47,20 +53,21 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
   4. 04-join-4-joined (online)
   5. 04-join-5-waiting-for-signal (the same tap with no signal)
   6. 04-join-6-link-expired (opening an expired link instead of step 1)
-  7. 04-join-7-others-see-new-phone-joined (Ade’s phone afterwards)
+  7. 04-join-7-others-see-new-phone-joined (Ade’s phone afterwards: "A new phone joined as Theo Brandt · was Theo B. · joined from Priya’s invite while you were away")
 
 ## 05 Balance
 - 05-balance-four-people, 05-balance-four-people-conflict
-- 05-balance-nine-people-settle-5-debts (default once there are 4+ debts), 05-balance-nine-people-expanded
+- 05-balance-nine-people-settle-5-debts (default once there are 4+ debts; button "Settle 5 debts 22.20"), 05-balance-nine-people-expanded (button "Settle 2 debts 82.20")
 - 05-balance-no-expenses
 - Flow: history — 05-history-1-balance-tap-see-all (tap "See all") → 05-history-2-history
-- Flow: settle — 05-settle-1-balance-tap-settle-up (tap "Settle up") → 05-settle-2-plan (same screen as 09-settle-1-action-view)
+- Flow: settle — 05-settle-1-balance-tap-settle-up (tap "Settle 5 debts 22.20") → 05-settle-2-plan (same screen as 09-settle-1-action-view)
 
 ## 06 Add expense
 - States of the form: 06-add-expense-empty → -typing → -pick-who-shared → -ready; -extra-cents-several; -several-payers; -other-currency
 - Sheets: 06-add-expense-split-equally, -exact-left-to-assign, -percentage, -sheet-currency, -sheet-when, -sheet-paid-by, -sheet-several-payers
 - Flow: saved offline — 06-add-expense-saved-1-tap-add (tap "Add 42.50") → 06-add-expense-saved-2-back-on-balance
-  - On that balance: owed to you 15.58 overall. "You owe" shows Priya 59.48 and Theo 13.28 as terracotta rows (your moves). The six who owe you (Inés 39.72, Maya 19.74, Jonas 14.72, Sam, Nkem, Hanna 4.72 each) are a compact quiet list. "Settle up" is terracotta; Add is plain. 07-expense-1 is the same screen.
+  - On that balance: owed to you 15.58 overall. "You owe" shows Priya 59.48 and Theo 13.28 as terracotta rows (your moves). The six who owe you (Inés 39.72, Maya 19.73, Jonas 14.72, Sam 4.73, Nkem 4.72, Hanna 4.72; 88.34 in all) are a compact quiet list. The main button is terracotta "Settle 2 debts 72.76"; Add is plain. 07-expense-1 is the same screen.
+- Fondue night, 42.50 split nine ways: 4.72 each; the extra 0.02 goes on Maya’s and Sam’s shares, one cent each. Other currency, CHF 45.02: 5.00 each; the extra 0.02 goes on Jonas’s and Hanna’s shares.
 
 ## 07 Expense detail
 1. 07-expense-1-balance-tap-expense — tap the "Fondue night" row
@@ -74,7 +81,7 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 1. 08-conflict-1-balance-tap-choose — tap "Choose a version"
 2. 08-conflict-2-decision — tap "Keep Maya’s 150.00"
 3. 08-conflict-3-resolved
-- Standalone: 08-merged-no-clash, 08-not-counted-foreign-currency, 08-not-counted-unknown-person
+- Standalone: 08-merged-no-clash, 08-not-counted-unknown-person (an expense is never saved without a rate, so there is no foreign-currency case)
 
 ## 09 Settle
 - Flow: claim and confirm
@@ -103,4 +110,4 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 - 10-sync-7-ines-adding
 
 ## 11–13 Reference
-- 11-interaction-states, 12-wide-balance-laptop, 13-tokens (the specification)
+- 11-interaction-states, 11-long-text (how long names, labels and totals behave), 12-wide-balance-laptop, 13-tokens (the specification)
