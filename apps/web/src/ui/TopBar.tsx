@@ -19,7 +19,7 @@ export function TopBar({ href, label }: { href: string; label: string }) {
 export function CancelBar({ title, onCancel }: { title: string; onCancel: () => void }) {
   return (
     <header className="grid grid-cols-3 items-center">
-      <button type="button" onClick={onCancel} className="focus-ring min-h-tap justify-self-start type-body text-ink-secondary">
+      <button type="button" onClick={onCancel} className="focus-ring min-h-tap min-w-tap justify-self-start text-left type-body text-ink-secondary">
         Cancel
       </button>
       <h1 className="justify-self-center whitespace-nowrap type-card-title text-ink">{title}</h1>

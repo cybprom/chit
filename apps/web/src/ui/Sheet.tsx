@@ -158,7 +158,7 @@ export function Sheet({ label, rows, current, onPick, onClose, returnTo, search 
             <h2 id={title} className="type-sheet-title text-ink">
               {label}
             </h2>
-            <button type="button" onClick={() => dismiss()} className="focus-ring min-h-tap type-body text-ink-secondary">
+            <button type="button" onClick={() => dismiss()} className="focus-ring min-h-tap min-w-tap text-right type-body text-ink-secondary">
               Cancel
             </button>
           </div>
