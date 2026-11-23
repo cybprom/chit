@@ -186,7 +186,8 @@
 @utility rule-move-wash { border-color: var(--terracotta-wash-line); }
 
 /* The dark card. There is no bg-ink (assertion 07). */
-@utility card-attend { background-color: var(--ink); color: var(--cream); }
+/* An --ink ring would vanish on the card; it is --page there (DESIGN §3 Focus). */
+@utility card-attend { background-color: var(--ink); color: var(--cream); --focus-color: var(--color-page); }
 @utility text-attend-quiet { color: var(--cream-dim); }
 @utility attend-button { background-color: var(--cream); color: var(--ink); }
 
@@ -199,7 +200,7 @@
 @utility behind-sheet { opacity: 0.45; }
 
 @utility focus-ring {
-  &:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
 }
 
 /* One per role: face, size, weight, line height, tracking (ADR-0012, DESIGN §2). */

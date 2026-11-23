@@ -1,4 +1,5 @@
-// Fails on styling that escapes the token system (ADR-0012, ADR-0020, DESIGN.md §1, §5, §7).
+// Fails on styling that escapes the token system, confirmation dialogs and clock times
+// (ADR-0012, ADR-0020, DESIGN.md §1, §5 assertions 15 and 21, §7).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,6 +40,11 @@ const classRules: [string, RegExp][] = [
 const RESTRICTED_VAR = /var\(--(?:terracotta|on-terracotta|cream|person-|initials-ink)/g
 const INK_FILL = /background(?:-color)?\s*:\s*var\(--ink\)/g
 const OPACITY_PROPERTY = /(?<![\w-])opacity\s*:/g
+
+// Assertion 21: no confirmation dialog. Assertion 15: no clock time anywhere.
+const CONFIRM = /(?<![\w$])(?:window\.)?(?:confirm|alert)\s*\(/g
+const CLOCK =
+  /(?<![\w$])(?:toLocaleTimeString|get(?:UTC)?(?:Hours|Minutes)|timeStyle|hour12|hourCycle)\b|(?<![\w$-])(?:hour|minute)\s*:\s*['"`]|HH:mm/g
 
 type Scanned = { code: string; strings: { start: number; text: string }[] }
 
@@ -124,6 +130,8 @@ export function checkSource(file: string, source: string): Violation[] {
   }
 
   if (!css) {
+    for (const m of code.matchAll(CONFIRM)) add('confirm', m.index, m[0])
+    for (const m of code.matchAll(CLOCK)) add('clock', m.index, m[0])
     for (const m of code.matchAll(/<[A-Za-z][\w.]*(?:\s[^<>]*?)?\s(primary|muted|error|success|warning)(?=[\s=/>])/g)) {
       add('variant', m.index, m[1] ?? m[0])
     }

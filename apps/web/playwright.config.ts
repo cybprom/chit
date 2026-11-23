@@ -18,7 +18,8 @@ const channel = process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIG
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? 'github' : 'list',
+  // In CI, list as well: the log names every test and whether it ran, skipped or passed.
+  reporter: process.env.CI ? [['github'], ['list']] : 'list',
   projects: [
     { name: 'chromium', use: { ...devices['Pixel 7'], ...channel, baseURL: PREVIEW } },
     { name: 'webkit', use: { ...devices['iPhone 14'], baseURL: PREVIEW } },

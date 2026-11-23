@@ -380,10 +380,13 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
 @utility text-ink { color: var(--ink); }
 @utility text-ink-secondary { color: var(--ink-secondary); }
 @utility placeholder-quiet { &::placeholder { color: var(--placeholder); } }
-@utility text-inactive { color: var(--placeholder); }   /* inactive labels, future days, empty amounts; 3:1, assertion 24 */
+@utility text-placeholder { color: var(--placeholder); }   /* inactive labels, future days, empty amounts; 3:1, assertion 24.
+   Not text-inactive: --color-inactive generates that, and Tailwind merges the two with the fill winning. */
 
 /* Lines */
-@utility border-ink { border-color: var(--ink); }        /* confirm outline, typing field */
+/* Confirm outline and typing field, both 1.5px (§3 States). It carries its width because
+   Tailwind v4 has no fractional border-* width. */
+@utility border-ink { border: 1.5px solid var(--ink); }
 @utility fill-progress { background-color: var(--ink-secondary); }
 
 /* The money signal. One utility per job; there is no text-terracotta. */
@@ -397,7 +400,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
 @utility rule-move-wash { border-color: var(--terracotta-wash-line); }
 
 /* The dark card. There is no bg-ink. */
-@utility card-attend { background-color: var(--ink); color: var(--cream); }
+@utility card-attend { background-color: var(--ink); color: var(--cream); --focus-color: var(--color-page); }
 @utility text-attend-quiet { color: var(--cream-dim); }  /* inside card-attend only */
 @utility attend-button { background-color: var(--cream); color: var(--ink); }
 
@@ -412,7 +415,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
 
 /* Focus (§3 Focus) */
 @utility focus-ring {
-  &:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
 }
 
 /* Type: one utility per role, binding face, size, weight, line height, tracking.
@@ -437,7 +440,7 @@ What changes in `scripts/check-design.ts` from ADR-0012's list, recorded in ADR-
 `rounded-` is allowed only with a radius token (`rounded-pill`, `rounded-t-sheet` …);
 `rounded-full` and `rounded-none` stay banned; `opacity-*` stays banned and
 `behind-sheet` is the one exception; `text-page`, `text-surface` and every other
-`text-{surface}` are banned; `dark:` stays banned. `shadow-`, `ring-`, arbitrary values,
+`text-{surface}` (including `text-inactive`) are banned; `dark:` stays banned. `shadow-`, `ring-`, arbitrary values,
 hex literals outside `theme.css`, raw size and family utilities, and the words `primary`,
 `muted`, `error`, `success`, `warning` as class or variant names stay banned. The
 `initials-*` utility and the `behind-sheet` opacity must be verified against Tailwind
@@ -658,7 +661,9 @@ MUST NOT ANIMATE
 
 ```
 RING        2px solid --ink, set 2px outside the element, following its
-            radius (outline, never box-shadow or ring)
+            radius (outline, never box-shadow or ring). Inside the dark
+            card the ring is --page (owner, 2026-11-23): --ink would sit
+            on --ink and vanish
 APPEARS     on :focus-visible only
 EVERYWHERE  buttons (all three kinds), rows, chips, keypad keys, fields
 FIELDS      a focused field shows the ring; typing also turns its
@@ -667,8 +672,8 @@ NEVER       --terracotta, dashed, removed
 ```
 
 Frame 11 draws the ring 3px out (padding 3 inside a 2px stroke). The token board says
-2px; the token wins. On the dark card an `--ink` ring would sit on `--ink` and vanish;
-not specified (§10.28).
+2px; the token wins. On the dark card the ring is `--page`: `card-attend` sets
+`--focus-color`, which `focus-ring` reads (12.6:1 on `--ink`).
 
 ### Sync footer
 
@@ -836,8 +841,8 @@ Each is checkable. Cite the number in code review and in commit messages.
 11  Text floor: >=16px clears 4.5:1 on its surface, <16px
     clears 5.5:1. Placeholders and inactive-control labels
     clear 3:1 instead, under assertion 24.
-12  Keyboard focus is a 2px --ink outline 2px outside the
-    control, following its radius. Never terracotta, never
+12  Keyboard focus is a 2px --ink outline (--page inside the
+    dark card) 2px outside the control, following its radius. Never terracotta, never
     removed, visible on buttons, rows, chips, keys and fields.
 13  No box-shadow anywhere. Every radius is a radius token.
 14  No red, no green, no error, success or warning colour.
@@ -883,7 +888,7 @@ How each is checked:
 | 09 | Automated: computed `font-variant-numeric` on every element containing a digit. |
 | 10 | `scripts/check-design` bans raw size and family utilities; type utilities bind the face. Review for amounts inside words-face strings. |
 | 11 | This file's §1 table, recomputed when a token changes. Playwright samples computed colours against their background, at 3:1 for `--placeholder` text and 4.5 / 5.5 for the rest. |
-| 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink`, offset 2px. |
+| 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink` (`--page` inside the dark card), offset 2px, never the colour behind it. |
 | 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
 | 15–16 | Copy review; `scripts/check-design` flags time formatting (`toLocaleTimeString`, `HH:mm`) in app code. Core types make it hard: the fold never sees a wall clock (ARCHITECTURE §7). |
@@ -1317,7 +1322,7 @@ For each: what is missing, and the principle that should guide the choice.
     - Spacing used in frames but not on the board: 2 (between a row's two lines), 22
       (between sections on the group list), 5 and 7 (small gaps).
     - The sync dot is 7px; no token.
-    - Focus inside the dark card: an `--ink` ring on `--ink` is invisible.
+    - ~~Focus inside the dark card.~~ Closed 2026-11-23 (owner): the ring is `--page` there (§3 Focus).
     - Off-scale type sizes in frames (§2).
 29. **Ages and times in copy. Decided 2026-11-23 (owner).** No clock times anywhere. Coarse
     relative ages ("just now", "invited today", "offline for 6 days") are allowed for human

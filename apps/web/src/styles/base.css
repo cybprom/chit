@@ -27,12 +27,12 @@
   *,
   ::before,
   ::after {
-    outline-color: var(--ink);
+    outline-color: var(--focus-color, var(--ink));
   }
 
   /* A control without focus-ring still gets the DESIGN §3 ring, never the browser's. */
   :focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--focus-color, var(--ink));
     outline-offset: 2px;
   }
 }

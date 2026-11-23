@@ -196,7 +196,8 @@ test('keyboard focus is a 2px --ink outline 2px outside every control (assertion
     expect(ring.style, ring.text).toBe('solid')
     expect(ring.width, ring.text).toBe('2px')
     expect(ring.color, ring.text).not.toBe(TERRACOTTA)
-    expect(ring.color, ring.text).toBe(INK)
+    // DESIGN §3 Focus: --page inside the dark card, --ink everywhere else.
+    expect(ring.color, ring.text).toBe(ring.text === 'Decide' ? PAGE : INK)
     expect(ring.offset, ring.text).toBe('2px')
     if (ring.color === ring.behind) invisible.push(ring.text)
   }
@@ -205,8 +206,8 @@ test('keyboard focus is a 2px --ink outline 2px outside every control (assertion
     'Pay Theo', 'Pay Theo', 'Add', 'Add', 'Not yet', 'Not yet', 'Theo B.', 'Theo B.', 'Copy', 'Copy', '7', '7',
     'INPUT',
   ])
-  // DESIGN §10.28: an --ink ring on the dark card is invisible. Open; this flips when it is closed.
-  expect(invisible).toEqual(['Decide'])
+  // The ring never takes the colour it is drawn on, the dark card included.
+  expect(invisible).toEqual([])
 })
 
 test('pointer focus on a button draws no ring', async ({ page }) => {

@@ -86,6 +86,8 @@ describe('theme', () => {
     ['move', 'var(--on-terracotta)'],
     ['behind-sheet', 'opacity: 0.45'],
     ['card-attend', 'var(--cream)'],
+    ['card-attend', '--focus-color: var(--color-page)'],
+    ['focus-ring', 'var(--focus-color, var(--ink))'],
     ['border-ink', 'border: 1.5px solid var(--ink)'],
     ['rounded-t-sheet', 'var(--radius-sheet)'],
     ['p-0', 'var(--spacing-0)'],
