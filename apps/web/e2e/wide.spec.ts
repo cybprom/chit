@@ -240,13 +240,13 @@ test.describe(`at ${WIDE}px`, () => {
   test.use(at(WIDE))
 
   test('a long group name gives way in the trail; the bar stays one line', async ({ page }) => {
-    const name = 'The very long weekend away with everyone from the old flat and their partners, again'
+    const name = 'The very long weekend away with everyone from the old flat, their partners, their partners’ friends and the dog, again'
     await seed(page, { ...LISBON, name })
     const nav = breadcrumb(page)
     const current = nav.locator('[aria-current="page"]')
     await expect(current).toHaveText(name)
     // An untruncated copy of the crumb is wider than the crumb, which ends inside the window.
-    // Linux WebKit reports neither scrollWidth nor a Range past an ellipsis, so measure a copy.
+    // The name must overflow at 768 on every runner: Linux fonts set it narrower than macOS.
     const fit = await current.evaluate((el) => {
       const copy = el.cloneNode(true) as HTMLElement
       copy.classList.remove('truncate')
