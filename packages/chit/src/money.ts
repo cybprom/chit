@@ -190,9 +190,9 @@ export function convert(amountMinor: number, rate: Ratio): number | undefined {
   return out <= SAFE ? Number(out) : undefined
 }
 
-// Rows summing to `from`, converted to sum exactly to `to` by largest remainder, ties by
-// member order. For payers and shares of a converted expense.
-export function scale(rows: readonly Share[], from: number, to: number): Share[] {
+// Rows summing to `from`, converted to sum exactly to `to` by largest remainder, ties
+// rotated as splits are. For payers and shares of a converted expense.
+export function scale(rows: readonly Share[], from: number, to: number, rotation = 0): Share[] {
   if (!isWhole(to)) throw new MoneyError('amount')
   const sorted = byMember(rows)
   if (!isAmount(from) || !sumsTo(from, sorted)) throw new MoneyError('sum')
@@ -200,7 +200,7 @@ export function scale(rows: readonly Share[], from: number, to: number): Share[]
     to,
     sorted.map(({ member, amountMinor }) => ({ member, weight: amountMinor })),
     from,
-    0,
+    rotation,
   )
 }
 

@@ -1117,6 +1117,33 @@ describe('a rate frozen into the money group (ADR-0006)', () => {
     expect(body).toEqual({ type: 'expense.rev', expenseId: w.id, money: inFrancs({ ...CHF, numerator: 5400 }) })
   })
 
+  it('names the seq of the version that wrote the money shown, as `rotation`', () => {
+    const w = dinner()
+    expect(w.maya.expense(w.id).rotation).toBe(1)
+    w.maya.edit(w.id, { description: 'Supper' })
+    expect(w.maya.expense(w.id).rotation).toBe(1)
+    w.maya.edit(w.id, { amountMinor: 15000 })
+    expect(w.maya.expense(w.id).rotation).toBe(3)
+    // Contested, the money shown is the interim value, written at maya:3.
+    sync(w.maya, w.theo)
+    w.maya.edit(w.id, { amountMinor: 16000 })
+    w.theo.edit(w.id, { amountMinor: 17000 })
+    expect(converged(w, w.id)).toMatchObject({ contested: ['money'], rotation: 3 })
+    const v = dinner()
+    v.maya.remove(v.id)
+    expect(v.maya.expense(v.id).rotation).toBe(0)
+  })
+
+  it('takes the lowest dot among agreeing money changes, so every peer rotates alike', () => {
+    const w = dinner()
+    w.theo.edit(w.id, { amountMinor: 15000 })
+    w.theo.edit(w.id, { description: 'Supper' })
+    w.maya.edit(w.id, { amountMinor: 15000 })
+    const e = converged(w, w.id)
+    expectSettled(e)
+    expect(e.rotation).toBe(2)
+  })
+
   it('contests two concurrent edits that differ only in the rate, and not two that agree', () => {
     const w = dinner()
     writeMoney(w.maya, w.id, inFrancs())

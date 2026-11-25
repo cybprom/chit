@@ -19,20 +19,20 @@ type Counted = { readonly payers: readonly Payer[]; readonly shares: readonly Sh
 
 // In the group's currency: as written, or converted at the rate frozen into it (ADR-0006).
 // Undefined if it has no rate to the group's currency or converts past a safe integer.
-const inGroupCurrency = (money: Money, group: GroupView | null): Counted | undefined => {
+const inGroupCurrency = (money: Money, group: GroupView | null, rotation: number): Counted | undefined => {
   if (group === null) return undefined
   const { amountMinor, currency, payers, split, rate } = money
   if (currency === group.currency) return { payers, shares: split.shares }
   if (rate?.to !== group.currency) return undefined
   const to = convert(amountMinor, rate)
-  return to === undefined ? undefined : { payers: scale(payers, amountMinor, to), shares: scale(split.shares, amountMinor, to) }
+  return to === undefined ? undefined : { payers: scale(payers, amountMinor, to, rotation), shares: scale(split.shares, amountMinor, to, rotation) }
 }
 
 // Why a live expense counts for nothing: money the fold cannot fully interpret is not
 // counted rather than counted wrongly. With no group there is no currency to match.
 export function uncounted(e: ExpenseView, members: ReadonlySet<MemberId>, group: GroupView | null): Uncounted | undefined {
   if (e.status !== 'live') return undefined
-  if (inGroupCurrency(e.money, group) === undefined) return 'foreign-currency'
+  if (inGroupCurrency(e.money, group, e.rotation) === undefined) return 'foreign-currency'
   const named = [...e.money.payers, ...e.money.split.shares]
   if (!named.every((x) => members.has(x.member))) return 'unknown-member'
   return undefined
@@ -54,7 +54,7 @@ export function foldBalances(expenses: readonly ExpenseView[], members: readonly
 
   for (const e of expenses) {
     if (e.status !== 'live' || uncounted(e, known, group) !== undefined) continue
-    const counted = inGroupCurrency(e.money, group)
+    const counted = inGroupCurrency(e.money, group, e.rotation)
     if (counted === undefined) continue
     const { payers, shares } = counted
     for (const payer of payers) net.set(payer.member, (net.get(payer.member) ?? 0) + payer.amountMinor)

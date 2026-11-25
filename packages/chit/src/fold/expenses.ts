@@ -152,12 +152,14 @@ export type State = (Values & { readonly status: 'live' }) | { readonly status: 
 // current: per group, the changes no other change to it had seen, in dot order.
 // contested: groups whose current changes differ. open: groups showing the interim value,
 // which is what a resolution decides. parts: each group before the two are joined; null is removed.
+// moneyFrom: the version that wrote the money shown, whose seq rotates conversion ties (ADR-0006).
 export type Graph = {
   readonly heads: readonly Version[]
   readonly current: { readonly money: readonly Dot[]; readonly words: readonly Dot[] }
   readonly contested: readonly Group[]
   readonly open: readonly Group[]
   readonly parts: { readonly money: Money | null; readonly words: Words | null }
+  readonly moneyFrom: Dot | null
   readonly state: State
 }
 
@@ -193,7 +195,8 @@ function resolve(versions: readonly Version[], all: readonly Version[]): Graph {
 
   // The versions every head had seen: strictly fewer, so this terminates.
   const common = versions.filter((version) => heads.every((head) => inPast(version.dot, head)))
-  const interim = open.length > 0 && common.length > 0 ? resolve(common, all).state : REMOVED
+  const inner = open.length > 0 && common.length > 0 ? resolve(common, all) : undefined
+  const interim = inner?.state ?? REMOVED
 
   const part = <G extends Group>(g: G): Values[G] | null => {
     if (open.includes(g)) return interim.status === 'live' ? pick(interim, g) : null
@@ -203,7 +206,16 @@ function resolve(versions: readonly Version[], all: readonly Version[]): Graph {
   const money = part('money')
   const words = part('words')
   const dots = (g: Group): Dot[] => max[g].map((version) => version.dot)
-  return { heads, current: { money: dots('money'), words: dots('words') }, contested, open, parts: { money, words }, state: money && words ? { status: 'live', money, words } : REMOVED }
+  const moneyFrom = money === null ? null : open.includes('money') ? (inner?.moneyFrom ?? null) : (max.money[0]?.dot ?? null)
+  return {
+    heads,
+    current: { money: dots('money'), words: dots('words') },
+    contested,
+    open,
+    parts: { money, words },
+    moneyFrom,
+    state: money && words ? { status: 'live', money, words } : REMOVED,
+  }
 }
 
 // For the writer and for tests. Undefined if no readable version of the expense is held.
@@ -241,9 +253,12 @@ export type ExpenseEvent = {
 }
 
 // `interim`: groups counted at the last state every side had seen, until someone decides.
-// `sides` and `removal` are empty and null unless contested.
+// `sides` and `removal` are empty and null unless contested. `rotation`: the seq of the
+// version that wrote the money shown, 0 when removed; it rotates conversion ties as the
+// seq rotated the split (ADR-0006).
 export type ExpenseView = Shown & {
   readonly id: ExpenseId
+  readonly rotation: number
   readonly contested: readonly Group[]
   readonly interim: readonly Group[]
   readonly sides: readonly Side[]
@@ -299,6 +314,7 @@ const viewOf = (id: ExpenseId, versions: readonly Version[]): ExpenseView => {
   return {
     id,
     ...shown(graph.state.status === 'live' ? graph.state : null),
+    rotation: graph.state.status === 'live' ? (graph.moneyFrom?.seq ?? 0) : 0,
     contested: graph.contested,
     interim: graph.open,
     sides: contested ? graph.heads.map((head, i) => ({ event: key(head.dot), author: head.author, ...shown(held(head)), choose: choiceOf(id, graph.heads, i) })) : [],

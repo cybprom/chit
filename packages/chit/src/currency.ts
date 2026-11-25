@@ -1,4 +1,5 @@
-// ISO 4217 minor-unit exponents for active codes (ADR-0006). Writers and screens read it;
+// ISO 4217 minor-unit exponents: every code in SIX List One of 2026-09-17 that has
+// minor units (ADR-0006). Writers and screens read it;
 // the fold does not, because a frozen rate is already in minor units.
 import { compareText } from './clock.ts'
 
@@ -12,7 +13,7 @@ const BY_EXPONENT: readonly (readonly [number, string])[] = [
       'KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN ' +
       'NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR SDG SEK ' +
       'SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN ' +
-      'UYU UZS VED VES WST XCD XCG YER ZAR ZMW ZWG',
+      'UYU UZS VED VES WST XAD XCD XCG YER ZAR ZMW ZWG',
   ],
   [3, 'BHD IQD JOD KWD LYD OMR TND'],
   [4, 'CLF UYW'],

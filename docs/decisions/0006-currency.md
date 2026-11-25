@@ -83,8 +83,11 @@ lets one write alter many expenses. D loses to the design.
   integer.
 - **Conversion.** The amount is converted with BigInt, to the nearest minor unit, ties
   to even. Payers and shares are then each converted by largest remainder over that
-  total: rounded down, the units left over to the largest fractions, ties in member
-  order. Both sum exactly to the converted amount, so I6 and I8 hold after conversion
+  total: rounded down, the units left over to the largest fractions, ties counted from
+  the member at index `seq mod n`, where `seq` is that of the version that wrote the
+  money shown, as the split's rotation was. Among agreeing current changes that is the
+  lowest dot; while money is contested, the interim value's version. Otherwise the
+  lowest id would take every tied unit. The view carries it as `rotation`. Both sum exactly to the converted amount, so I6 and I8 hold after conversion
   and pairwise still adds up to net (ADR-0016). An expense worth less than half a minor
   unit converts to zero and counts nothing.
   Rejected: rounding each share half-even on its own and patching the sum. It needs a

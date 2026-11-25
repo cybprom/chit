@@ -739,12 +739,17 @@ describe('scale', () => {
     ])
   })
 
-  it('breaks a tie by member order', () => {
-    expect(scale(splitEqually(300, ['c', 'a', 'b']).shares, 300, 100)).toEqual([
-      { member: 'a', amountMinor: 34 },
-      { member: 'b', amountMinor: 33 },
-      { member: 'c', amountMinor: 33 },
-    ])
+  it('breaks a tie counting from the member at index rotation mod n, as splits do', () => {
+    const shares = splitEqually(300, ['c', 'a', 'b']).shares
+    const extra = (rotation: number) => scale(shares, 300, 100, rotation).find((row) => row.amountMinor === 34)?.member
+    expect([0, 1, 2, 3, -1].map(extra)).toEqual(['a', 'b', 'c', 'a', 'c'])
+    expect(reasonOf(() => scale(shares, 300, 100, 1.5))).toBe('rotation')
+  })
+
+  it('never lets the rotation outrank a larger fraction', () => {
+    // 334, 333, 333 to 100: fractions .334, .333, .333; the extra unit goes to a whatever the rotation.
+    const shares = splitEqually(1000, ['a', 'b', 'c']).shares
+    for (const rotation of [0, 1, 2]) expect(scale(shares, 1000, 334, rotation)).toEqual(scale(shares, 1000, 334, 0))
   })
 
   it('refuses rows that do not sum to the amount they convert from', () => {

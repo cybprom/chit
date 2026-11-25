@@ -16,14 +16,17 @@ describe('the ISO 4217 exponent table', () => {
     expect(exponentOf('TND')).toBe(3)
     expect(exponentOf('CLF')).toBe(4)
     expect(exponentOf('UYW')).toBe(4)
+    expect(exponentOf('XAD')).toBe(2)
+    expect(exponentOf('XCG')).toBe(2)
   })
 
-  it('knows nothing that is not an active currency code', () => {
-    for (const code of ['', 'eur', 'EURO', 'XAU', 'XXX', 'XTS', 'HRK', 'constructor', 'toString', '__proto__']) expect(exponentOf(code)).toBeUndefined()
+  // Withdrawn codes are on SIX List Three: BGN 2026-01, ANG 2025-03, ZWL 2024-09, SLL 2023-12.
+  it('knows nothing that is not an active currency code with minor units', () => {
+    for (const code of ['', 'eur', 'EURO', 'XAU', 'XDR', 'XXX', 'XTS', 'BGN', 'ANG', 'CUC', 'HRK', 'SLL', 'ZWL', 'constructor', 'toString', '__proto__']) expect(exponentOf(code)).toBeUndefined()
   })
 
   it('lists every code once, in code-unit order, each three capital letters with an exponent from the table', () => {
-    expect(CURRENCIES.length).toBeGreaterThan(150)
+    expect(CURRENCIES.length).toBe(165)
     expect([...CURRENCIES].sort()).toEqual(CURRENCIES)
     expect(new Set(CURRENCIES).size).toBe(CURRENCIES.length)
     for (const code of CURRENCIES) {

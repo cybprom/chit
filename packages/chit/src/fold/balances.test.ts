@@ -200,6 +200,48 @@ describe('an expense in another currency (ADR-0006)', () => {
   })
 })
 
+describe('conversion ties rotate by the version seq (ADR-0006)', () => {
+  // What one expense debited each member: the change in net it made.
+  const debits = (before: Balances, after: Balances): Map<string, number> =>
+    new Map(after.net.map((row) => [row.member, (before.net.find((b) => b.member === row.member)?.amountMinor ?? 0) - row.amountMinor]))
+
+  it('moves the extra converted unit over consecutive expenses with a tie', () => {
+    const seen = { cases: 0 }
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 2, max: 3 }),
+        fc.integer({ min: 1, max: 5000 }),
+        fc.integer({ min: 1, max: 999 }),
+        fc.integer({ min: 2, max: 1000 }),
+        fc.integer({ min: 2, max: 6 }),
+        (n, k, numerator, denominator, count) => {
+          // An equal split with no split tie, converted so the total does not divide by n.
+          const among = ['maya', 'sam', 'theo'].slice(0, n)
+          const amountMinor = n * k
+          const rate: Rate = { to: 'EUR', numerator, denominator }
+          const share = Number((BigInt(k) * BigInt(numerator)) % BigInt(denominator))
+          fc.pre(share !== 0)
+          const l = new Ledger()
+          const extra: string[] = []
+          for (let i = 0; i < count; i += 1) {
+            const before = l.balances()
+            l.add(amountMinor, 'nkem', splitEqually(amountMinor, among), 'CHF', rate)
+            const d = debits(before, l.balances())
+            const most = Math.max(...among.map((m) => d.get(m) ?? 0))
+            const least = Math.min(...among.map((m) => d.get(m) ?? 0))
+            if (most === least) return
+            extra.push(among.filter((m) => d.get(m) === most).join(','))
+          }
+          seen.cases += 1
+          for (let i = 1; i < extra.length; i += 1) expect(extra[i]).not.toBe(extra[i - 1])
+        },
+      ),
+      { numRuns: 500, seed: 20261126 },
+    )
+    expect(seen.cases).toBeGreaterThan(200)
+  })
+})
+
 describe('pairwise balances', () => {
   it('says who owes whom, netted in both directions', () => {
     const l = new Ledger()
