@@ -1,7 +1,8 @@
 // Add expense as data (06-add-expense-*): the amount as typed, the drafts its sheets edit,
 // and the sentences they say. Money stays integer minor units; typed text is joined as
 // digits, never parsed as a float (I7).
-import { type MemberId, type Payer, type Share, type SplitInput, splitEqually } from 'chit-ledger'
+import type { ExpenseInput, MemberId, Money, Payer, Share, SplitInput, Values } from 'chit-ledger'
+import { splitEqually } from 'chit-ledger'
 import { amount } from '../format.ts'
 import type { Segment } from '../ui/Words.tsx'
 
@@ -165,4 +166,49 @@ export function splitWords(split: SplitInput, everyone: number, gap: number, dig
   if (k === 0) return null
   if (k < everyone) return `Equally, ${k} of ${everyone}`
   return everyone === 2 ? 'Equally, both' : `Equally, all ${count(everyone)}`
+}
+
+// Percentages back from stored shares: largest remainder over 10 000, ties in share order.
+// A percent split stores amounts only, so this is what the shares say, not what was typed.
+export function basisPointsOf(shares: readonly Share[], amountMinor: number): readonly number[] {
+  const floors = shares.map((s) => Math.floor((s.amountMinor * WHOLE) / amountMinor))
+  const remainders = shares.map((s, i) => ({ i, r: (s.amountMinor * WHOLE) % amountMinor }))
+  let left = WHOLE - floors.reduce((sum, n) => sum + n, 0)
+  for (const { i } of remainders.sort((a, b) => b.r - a.r || a.i - b.i)) {
+    if (left === 0) break
+    floors[i] = (floors[i] ?? 0) + 1
+    left -= 1
+  }
+  return floors
+}
+
+export type Drafts = { readonly entry: string; readonly payers: PayerDraft; readonly split: SplitDraft }
+
+// A stored expense as the form's drafts, so Edit opens on what is there (07-expense-3-edit).
+export function draftsOf(money: Money, ids: readonly MemberId[], digits: number): Drafts {
+  const text = (minor: number) => amount(minor, digits).replace(/,/g, '')
+  const [only] = money.payers
+  const payers: PayerDraft = money.payers.length === 1 && only !== undefined ? { member: only.member } : { amounts: Object.fromEntries(money.payers.map((p) => [p.member, text(p.amountMinor)])) }
+  const { kind, shares } = money.split
+  const sharing = shares.map((s) => s.member)
+  const split: SplitDraft =
+    kind === 'equal'
+      ? { ...EVERYONE, left: ids.filter((id) => !sharing.includes(id)) }
+      : kind === 'exact'
+        ? { ...EVERYONE, mode: 'exact', amounts: Object.fromEntries(shares.map((s) => [s.member, text(s.amountMinor)])) }
+        : { ...EVERYONE, mode: 'percent', percents: Object.fromEntries(basisPointsOf(shares, money.amountMinor).map((bp, i) => [sharing[i] ?? '', percentText(bp)])) }
+  return { entry: text(money.amountMinor), payers, split }
+}
+
+// What "Put it back" writes: the values as they were, through the form's own drafts.
+export function inputOf({ money, words }: Values, ids: readonly MemberId[], digits: number): ExpenseInput {
+  const drafts = draftsOf(money, ids, digits)
+  return {
+    amountMinor: money.amountMinor,
+    payers: payersOf(drafts.payers, money.amountMinor, ids, digits),
+    split: splitInput(drafts.split, ids, digits),
+    description: words.description,
+    date: words.date,
+    ...(words.note === undefined ? {} : { note: words.note }),
+  }
 }

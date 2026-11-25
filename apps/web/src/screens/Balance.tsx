@@ -6,7 +6,7 @@ import { useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
-import { addPath, navigate } from '../route.ts'
+import { addPath, expensePath, historyPath, navigate } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
@@ -14,7 +14,7 @@ import { footerLine } from '../ui/footer-state.ts'
 import { GroupHeader } from '../ui/GroupHeader.tsx'
 import { Hero } from '../ui/Hero.tsx'
 import { Receipt } from '../ui/icons.tsx'
-import { ListSection, ListSheet } from '../ui/ListSection.tsx'
+import { ListSection, ListSheet, SectionLink } from '../ui/ListSection.tsx'
 import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SettledLine } from '../ui/SettledLine.tsx'
@@ -110,11 +110,11 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       {screen.owed && <Owed owed={screen.owed} />}
       {screen.settled && <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />}
       {screen.recent.length > 0 && (
-        <ListSection label="Recent">
+        <ListSection label="Recent" action={<SectionLink href={historyPath(ledger.replica.group)}>See all</SectionLink>}>
           <ListSheet>
             <ul>
               {screen.recent.map((row) => (
-                <PersonRow key={row.id} face={row.face} name={row.title} line={row.line} amount={row.amount} size="dense" />
+                <PersonRow key={row.id} face={row.face} name={row.title} line={row.line} amount={row.amount} size="dense" href={expensePath(ledger.replica.group, row.id)} />
               ))}
             </ul>
           </ListSheet>

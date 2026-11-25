@@ -1216,11 +1216,13 @@ describe('history', () => {
     const resolution = keyOf(w.sam.resolve(w.id, 0))
     const e = converged(w, w.id)
     expectSettled(e)
+    const dinner_ = values(12000, 'Dinner')
     expect(e.history).toEqual([
-      { id: 'r-maya:1', kind: 'added', author: 'maya', groups: ['money', 'words'], money: money(12000), words: words('Dinner'), unseen: [], between: [], kept: [] },
-      { id: edit, kind: 'changed', author: 'maya', groups: ['money'], money: money(15000), words: words('Dinner'), unseen: [removal], between: [], kept: [] },
-      { id: removal, kind: 'removed', author: 'theo', groups: ['money', 'words'], money: null, words: null, unseen: [edit], between: [], kept: [] },
-      { id: resolution, kind: 'resolved', author: 'sam', groups: ['money', 'words'], money: money(15000), words: words('Dinner'), unseen: [], between: [edit, removal], kept: [edit] },
+      { id: 'r-maya:1', kind: 'added', author: 'maya', groups: ['money', 'words'], money: money(12000), words: words('Dinner'), was: null, unseen: [], between: [], kept: [] },
+      { id: edit, kind: 'changed', author: 'maya', groups: ['money'], money: money(15000), words: words('Dinner'), was: dinner_, unseen: [removal], between: [], kept: [] },
+      { id: removal, kind: 'removed', author: 'theo', groups: ['money', 'words'], money: null, words: null, was: dinner_, unseen: [edit], between: [], kept: [] },
+      // Sam saw a contest, so what Sam was looking at is its interim value.
+      { id: resolution, kind: 'resolved', author: 'sam', groups: ['money', 'words'], money: money(15000), words: words('Dinner'), was: dinner_, unseen: [], between: [edit, removal], kept: [edit] },
     ])
     expect(JSON.stringify(e.history)).not.toMatch(/wall|18000000/)
   })
@@ -1315,6 +1317,28 @@ describe('history', () => {
       ['changed', 'maya'],
     ])
     expect(e.history.at(-2)).toMatchObject({ groups: ['money', 'words'], money: money(9000) })
+  })
+
+  // "You changed the amount from 42.50 to 46.00" (07-expense-4) needs the value replaced.
+  it('says what its author was looking at when each version was written', () => {
+    const w = dinner()
+    w.maya.edit(w.id, { amountMinor: 15000 })
+    sync(w.maya, w.theo)
+    w.theo.remove(w.id)
+    sync(w.theo, w.sam)
+    w.sam.restore(w.id, 9000, 'Lunch')
+    const e = converged(w, w.id)
+    expect(e.history.map((event) => event.was)).toEqual([null, values(12000, 'Dinner'), values(15000, 'Dinner'), null])
+  })
+
+  it('shows a merged state no single version records as what a later author was looking at', () => {
+    const w = dinner()
+    w.maya.edit(w.id, { description: "Dinner at Luca's" })
+    w.theo.edit(w.id, { amountMinor: 15000 })
+    converged(w, w.id)
+    w.sam.remove(w.id)
+    const e = converged(w, w.id)
+    expect(e.history.at(-1)).toMatchObject({ kind: 'removed', was: values(15000, "Dinner at Luca's") })
   })
 
   it('keeps the history of a contested expense, with the open sides last', () => {

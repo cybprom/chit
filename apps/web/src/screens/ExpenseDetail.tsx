@@ -1,0 +1,189 @@
+// Expense detail (07-expense-2, -4, -5, -6): the expense, its details, and what happened in
+// causal order with no clock (assertion 15). Remove happens at once and Put it back undoes
+// it: no confirmation (assertion 21). Nothing here is a money move, so no terracotta.
+import type { ExpenseId, GroupId } from 'chit-ledger'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { currencyOf } from '../format.ts'
+import type { Ledger } from '../ledger/device.ts'
+import { useLedger, useSync, useView } from '../ledger/hooks.ts'
+import { editPath, groupPath, navigate } from '../route.ts'
+import { shownValues } from '../expense.ts'
+import { AttendCard } from '../ui/AttendCard.tsx'
+import { footerLine } from '../ui/footer-state.ts'
+import { Archive } from '../ui/icons.tsx'
+import { Initials, InitialsStack } from '../ui/Initials.tsx'
+import { ListSection, listItem } from '../ui/ListSection.tsx'
+import { Page } from '../ui/Page.tsx'
+import { SyncFooter } from '../ui/SyncFooter.tsx'
+import { TopBar, trails } from '../ui/TopBar.tsx'
+import { Sentence, Words } from '../ui/Words.tsx'
+import { isoDate } from '../when.ts'
+import { inputOf } from './add-expense-model.ts'
+import { type DetailActions, type ExpenseScreen, expenseScreen } from './expense-model.ts'
+
+const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
+const BUTTON = `focus-ring flex h-button items-center justify-center rounded-pill type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
+
+// A row of the details list: label left, value right, as the add form's rows without the
+// chevron, since nothing here opens.
+function Detail({ label, children, last = false }: { label: string; children: ReactNode; last?: boolean }) {
+  return (
+    <li className={listItem(last)}>
+      <div className="flex min-h-tap items-center gap-10 px-12 py-6">
+        <span className="shrink-0 type-body text-ink-secondary">{label}</span>
+        <span className="flex min-w-0 flex-1 items-center justify-end gap-8 type-row-name-move text-ink">{children}</span>
+      </div>
+    </li>
+  )
+}
+
+// Edit (confirm) with Remove (secondary) beside it, as Add sits beside a move on the balance;
+// removed, Put it back alone (DESIGN §3 States).
+function Actions({ actions, onEdit, onRemove, onRestore }: { actions: DetailActions; onEdit: () => void; onRemove: () => void; onRestore: () => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  const first = useRef(actions.kind)
+  // The button pressed goes away; focus moves to the one that undoes it.
+  useEffect(() => {
+    if (first.current === actions.kind) return
+    first.current = actions.kind
+    row.current?.querySelector('button')?.focus()
+  }, [actions.kind])
+  if (actions.kind === 'removed') {
+    return <div ref={row}>{actions.restore && <button type="button" onClick={onRestore} className={`${BUTTON} w-full border-ink bg-surface px-24`}>Put it back</button>}</div>
+  }
+  return (
+    <div ref={row} className="flex gap-10">
+      {actions.edit && (
+        <button type="button" onClick={onEdit} className={`${BUTTON} min-w-0 flex-1 border-ink bg-surface px-24`}>
+          Edit
+        </button>
+      )}
+      <button type="button" onClick={onRemove} className={`${BUTTON} bg-surface px-28 ${actions.edit ? 'shrink-0' : 'w-full'}`}>
+        Remove
+      </button>
+    </div>
+  )
+}
+
+function Head({ screen }: { screen: ExpenseScreen }) {
+  // Removed, the head drops to --ink-secondary as 07-expense-5 draws it; a colour, not an opacity.
+  const ink = screen.removed ? 'text-ink-secondary' : 'text-ink'
+  return (
+    <section className="flex flex-col gap-6">
+      <h1 className={`type-title break-words ${ink}`}>{screen.title}</h1>
+      <p className="flex items-center gap-4">
+        <span className="type-symbol-move text-ink-secondary">{screen.glyph}</span>
+        <span className={`type-move ${ink}`}>{screen.amount}</span>
+      </p>
+    </section>
+  )
+}
+
+function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
+  const view = useView(ledger)
+  const sync = useSync(ledger)
+  const { replica } = ledger
+  const me = replica.member
+  const [today] = useState(() => isoDate(new Date()))
+  const writing = useRef(false)
+  const e = view.expenses.find((x) => x.id === expense)
+  // Unsent lines speak only while this phone has no live sync (DESIGN §4 causal sync language).
+  const unsent = (event: string) => sync.status.state !== 'live' && replica.held(event)
+  const screen = e === undefined ? null : expenseScreen(view, me, e, today, unsent)
+  if (e === undefined || screen === null) return null
+
+  const write = (run: () => Promise<void>) => async () => {
+    if (writing.current) return
+    writing.current = true
+    try {
+      await run()
+    } catch {
+      // Refused writes write nothing; the screen already shows what is true.
+    } finally {
+      writing.current = false
+    }
+  }
+  const remove = write(() => replica.removeExpense(expense))
+  const restore = write(async () => {
+    const values = shownValues(e)
+    if (values === null) return
+    await replica.restoreExpense(expense, inputOf(values, view.members.map((m) => m.id), currencyOf(values.money.currency).digits))
+  })
+
+  return (
+    <Page
+      trail={trails.expense(replica.group, screen.group, screen.title)}
+      detail
+      bottom={
+        <>
+          {screen.actions !== null && (
+            <Actions actions={screen.actions} onEdit={() => navigate(editPath(replica.group, expense))} onRemove={remove} onRestore={restore} />
+          )}
+          <SyncFooter line={footerLine(sync.status)} />
+        </>
+      }
+    >
+      <TopBar href={groupPath(replica.group)} label={screen.group} />
+      <Head screen={screen} />
+      {/* A quiet card (DESIGN §3 Surface): removed is not contested, so never the dark card. */}
+      {screen.removedNote !== null && (
+        <p className="flex items-center gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink-secondary">
+          <Archive size={16} />
+          <span className="min-w-0">{screen.removedNote}</span>
+        </p>
+      )}
+      {screen.contested !== null && <AttendCard title={screen.contested.title} body={screen.contested.body} action={screen.contested.action} />}
+      <ul className="rounded-card bg-surface px-4">
+        <Detail label="When">
+          <span className="truncate">
+            <Words text={screen.when} />
+          </span>
+        </Detail>
+        <Detail label="Paid by">
+          {screen.paidBy.faces.length === 1 && screen.paidBy.faces[0] !== undefined ? (
+            <Initials face={screen.paidBy.faces[0]} size="value" />
+          ) : (
+            <InitialsStack faces={screen.paidBy.faces} more={screen.paidBy.more} size="inline" on="surface" />
+          )}
+          <span className="truncate">
+            <Sentence parts={screen.paidBy.words} />
+          </span>
+        </Detail>
+        <Detail label="Split">
+          <span className="truncate">
+            <Words text={screen.split} />
+          </span>
+        </Detail>
+        <Detail label="Your share" last={screen.extra === null}>
+          <span className="type-figure-plain">{screen.share}</span>
+        </Detail>
+        {screen.extra !== null && (
+          <Detail label={screen.extra.label} last>
+            <span className="truncate">{screen.extra.value}</span>
+          </Detail>
+        )}
+      </ul>
+      <ListSection label="What happened">
+        <ol data-history className="rounded-card bg-surface px-4">
+          {screen.lines.map((line, i) => (
+            <li key={line.key} className={listItem(i === screen.lines.length - 1)}>
+              <div className="flex items-start gap-12 px-12 py-8">
+                <Initials face={line.face} size="inline" />
+                <p className="min-w-0 flex-1 type-body text-ink">
+                  <Sentence parts={line.parts} />
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </ListSection>
+    </Page>
+  )
+}
+
+// Until storage is open, for a group this device is not in, or an expense it does not hold:
+// --page only (DESIGN §10.10).
+export default function ExpenseDetail({ group, expense }: { group: GroupId; expense: ExpenseId }) {
+  const ledger = useLedger(group)
+  return ledger ? <DetailOf ledger={ledger} expense={expense} /> : null
+}

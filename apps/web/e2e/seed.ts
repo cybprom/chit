@@ -1,7 +1,7 @@
 // Seeds groups through the dev console hook (window.tally), as a person at the console would.
 import { type BrowserContext, expect, type Page, type WebSocketRoute } from '@playwright/test'
 
-type Spend = { amountMinor: number; paidBy: string; among?: string[]; description?: string }
+type Spend = { amountMinor: number; paidBy: string; among?: string[]; description?: string; date?: string }
 
 export async function ready(page: Page) {
   await page.goto('/')

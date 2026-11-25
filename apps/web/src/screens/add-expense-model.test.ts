@@ -1,8 +1,11 @@
-import { splitByBasisPoints, splitEqually } from 'chit-ledger'
+import { type Money, sameContent, splitByBasisPoints, splitEqually, splitExactly } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
 import type { Segment } from '../ui/Words.tsx'
 import {
+  basisPointsOf,
   blanksOf,
+  draftsOf,
+  inputOf,
   EVERYONE,
   eachLine,
   entryText,
@@ -210,5 +213,60 @@ describe('payer drafts', () => {
     ])
     expect(payerGap(several, 4250)).toBe(0)
     expect(payerGap(several, 5000)).toBe(750)
+  })
+})
+
+describe('a stored expense back into the form (07-expense-3-edit)', () => {
+  const ids = ['a', 'b', 'c', 'd']
+  const money = (amountMinor: number, split: Money['split'], payers: Money['payers'] = [{ member: 'a', amountMinor }]): Money => ({ amountMinor, currency: 'EUR', payers, split })
+
+  it('opens an equal split with whoever was left out unticked', () => {
+    const drafts = draftsOf(money(4250, splitEqually(4250, ['a', 'c', 'd'])), ids, 2)
+    expect(drafts).toEqual({ entry: '42.50', payers: { member: 'a' }, split: { ...EVERYONE, left: ['b'] } })
+    expect(minorOf(drafts.entry, 2)).toBe(4250)
+  })
+
+  it('opens a large amount ungrouped, as the keypad types it', () => {
+    expect(draftsOf(money(128450, splitEqually(128450, ids)), ids, 2).entry).toBe('1284.50')
+  })
+
+  it('opens exact shares and several payers as the amounts they were', () => {
+    const drafts = draftsOf(money(1000, splitExactly(1000, [{ member: 'a', amountMinor: 250 }, { member: 'b', amountMinor: 750 }]), [{ member: 'a', amountMinor: 400 }, { member: 'c', amountMinor: 600 }]), ids, 2)
+    expect(drafts.payers).toEqual({ amounts: { a: '4.00', c: '6.00' } })
+    expect(drafts.split).toMatchObject({ mode: 'exact', amounts: { a: '2.50', b: '7.50' } })
+    expect(payersOf(drafts.payers, 1000, ids, 2)).toEqual([{ member: 'a', amountMinor: 400 }, { member: 'c', amountMinor: 600 }])
+  })
+
+  // Percentages are not stored; what the shares say must split back to the same shares.
+  it('reads percentages back from shares that split back to the same shares', () => {
+    const parts = [
+      { member: 'a', basisPoints: 3333 },
+      { member: 'b', basisPoints: 3333 },
+      { member: 'c', basisPoints: 3334 },
+    ]
+    let checked = 0
+    for (let amountMinor = 1; amountMinor <= 600; amountMinor += 1) {
+      for (let rotation = 0; rotation < 3; rotation += 1) {
+        const { shares } = splitByBasisPoints(amountMinor, parts, rotation)
+        const bp = basisPointsOf(shares, amountMinor)
+        expect(bp.reduce((sum, n) => sum + n, 0)).toBe(10_000)
+        const back = shares.map((s, i) => ({ member: s.member, basisPoints: bp[i] ?? 0 }))
+        expect([0, 1, 2].some((r) => sameContent(splitByBasisPoints(amountMinor, back, r).shares, shares))).toBe(true)
+        checked += 1
+      }
+    }
+    expect(checked).toBe(1800)
+  })
+
+  it('puts an expense back with the values it had', () => {
+    const values = { money: money(4250, splitEqually(4250, ['a', 'b', 'c'])), words: { description: 'Fondue night', date: '2026-01-14', note: 'cash' } }
+    expect(inputOf(values, ids, 2)).toEqual({
+      amountMinor: 4250,
+      payers: [{ member: 'a', amountMinor: 4250 }],
+      split: { kind: 'equal', members: ['a', 'b', 'c'] },
+      description: 'Fondue night',
+      date: '2026-01-14',
+      note: 'cash',
+    })
   })
 })

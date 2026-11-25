@@ -19,17 +19,19 @@ const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 // The radius is the selected row's, so the fill keeps inside the list's corners.
 const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile px-12 py-8 ${RELEASE} hover:bg-field active:bg-selected`
 
-type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode }
+type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean }
 
-function Row({ lead, title, line, amount, signal, href, trail }: RowProps) {
+function Row({ lead, title, line, amount, signal, href, trail, removed = false }: RowProps) {
+  // A removed expense keeps its words and figure, in --ink-secondary (07-expense-5).
+  const ink = removed ? 'text-ink-secondary' : 'text-ink'
   const content = (
     <>
       {lead}
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} text-ink`}>{title}</span>
+        <span className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} ${ink}`}>{title}</span>
         {line !== null && <span className={`truncate type-secondary ${signal ? 'text-ink' : 'text-ink-secondary'}`}>{line}</span>}
       </div>
-      {amount !== null && <span className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} text-ink`}>{amount}</span>}
+      {amount !== null && <span className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} ${ink}`}>{amount}</span>}
       {trail}
     </>
   )
@@ -80,6 +82,7 @@ export function GroupRow({
 }
 
 // A person and what is between you: the name, a direction line (assertion 08), the amount.
+// Also an expense in Recent and the history, which opens its detail.
 export function PersonRow({
   face,
   name,
@@ -87,8 +90,10 @@ export function PersonRow({
   amount,
   signal,
   size = 'row',
-}: { face: Face; name: string; line: string | null; amount: string; signal?: ActionSignal | undefined; size?: InitialsSize }) {
-  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} />
+  href,
+  removed = false,
+}: { face: Face; name: string; line: string | null; amount: string; signal?: ActionSignal | undefined; size?: InitialsSize; href?: string | undefined; removed?: boolean }) {
+  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} />
 }
 
 // Four or more of your moves, as one washed row (assertion 03).

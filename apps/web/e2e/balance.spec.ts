@@ -124,14 +124,32 @@ test.describe('every other assertion that reads off the screen, in each state', 
 })
 
 test.describe('keyboard focus (assertion 12)', () => {
-  test('one debt: back, Add, the money move', async ({ page }) => {
+  // See all and each Recent row open a screen, so they are controls too (07-expense-1, 05-history-1).
+  test('one debt: back, See all, the Recent rows, Add, the money move', async ({ page }) => {
     await seed(page, LISBON)
-    expect(await expectFocusRings(page, 3)).toEqual(['Groups', 'Add', 'Pay Theo 18.00'])
+    expect(await expectFocusRings(page, 7)).toEqual([
+      'Groups',
+      'See all',
+      'TTaxi to AlfamaTheo paid36.00',
+      'YCleaningYou paid85.00',
+      'YGroceriesYou paid207.80',
+      'Add',
+      'Pay Theo 18.00',
+    ])
   })
 
   test('four debts: the summary toggle is a control too', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    expect(await expectFocusRings(page, 4)).toEqual(['Groups', 'Show all 4: Priya, Theo, Jonas, Nkem', 'Add', 'Settle 4 debts 97.20'])
+    expect(await expectFocusRings(page, 8)).toEqual([
+      'Groups',
+      'Show all 4: Priya, Theo, Jonas, Nkem',
+      'See all',
+      'YCoffeeYou paid9.46',
+      'YSled hireYou paid30.00',
+      'YFondue nightYou paid70.00',
+      'Add',
+      'Settle 4 debts 97.20',
+    ])
   })
 })
 
@@ -313,7 +331,7 @@ test('two profiles: an expense changed on one and removed on the other, offline,
     await expectScreenAssertions(phone)
   }
   // The dark card's ring is --page; the money move is still the only terracotta.
-  expect(await expectFocusRings(t, 3)).toEqual(['Groups', 'Choose a version', 'Add'])
+  expect(await expectFocusRings(t, 5)).toEqual(['Groups', 'Choose a version', 'See all', 'ABoat ticketAleks paid120.00', 'Add'])
   expect((await moveElements(t)).map((p) => p.text)).toEqual(['AAleks R.You owe Aleks60.00', 'Pay Aleks 60.00'])
 
   // On the list the group is the dark card and nothing else, though Theo owes there (DESIGN §10.19).
@@ -332,5 +350,20 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   // Choosing happens on the group's own screen.
   await t.getByRole('button', { name: 'Choose a version' }).click()
   await expect(t.locator('h1')).toHaveText('Lisbon, March')
+
+  // Its detail (07-expense-2): the dark card, no Edit or Remove (ADR-0016), and what happened
+  // told by what each had seen, with no clock (assertions 07, 15).
+  await a.getByRole('link', { name: /Boat ticket/ }).click()
+  await expect(a.locator('h1')).toHaveText('Boat ticket')
+  expect(await darkCards(a)).toEqual(['attend'])
+  await expect(button(a, 'Edit')).toHaveCount(0)
+  await expect(button(a, 'Remove')).toHaveCount(0)
+  await expect(a.locator('[data-history] li p')).toHaveCount(3)
+  expect((await a.locator('[data-history] li p').allTextContents()).sort()).toEqual([
+    'Theo removed it, without seeing your change.',
+    'You added this.',
+    'You changed the amount from 120.00 to 150.00, without seeing Theo’s change.',
+  ])
+  await expectScreenAssertions(a)
   await close()
 })

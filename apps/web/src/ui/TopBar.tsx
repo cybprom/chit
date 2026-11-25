@@ -1,4 +1,4 @@
-import { groupPath } from '../route.ts'
+import { expensePath, groupPath } from '../route.ts'
 import { ChevronLeft } from './icons.tsx'
 import { Link } from './Link.tsx'
 
@@ -27,6 +27,15 @@ export const trails = {
   newGroup: [TALLY, GROUPS, { label: 'New group' }],
   group: (name: string): Crumb[] => [TALLY, GROUPS, { label: name }],
   addExpense: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Add expense' }],
+  history: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'History' }],
+  expense: (group: string, name: string, title: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: title }],
+  editExpense: (group: string, name: string, expense: string, title: string): Crumb[] => [
+    TALLY,
+    GROUPS,
+    { label: name, href: groupPath(group) },
+    { label: title, href: expensePath(group, expense) },
+    { label: 'Edit' },
+  ],
 } satisfies Record<string, Crumb[] | ((...args: string[]) => Crumb[])>
 
 // The top bar above the wide breakpoint (12-wide-balance-laptop): the trail on --page with a

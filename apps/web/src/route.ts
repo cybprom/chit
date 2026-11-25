@@ -1,11 +1,14 @@
 // Client-side routing over the History API (ADR-0011). No router dependency for a handful of routes.
-import type { GroupId } from 'chit-ledger'
+import type { ExpenseId, GroupId } from 'chit-ledger'
 
 export type Route =
   | { readonly screen: 'groups' }
   | { readonly screen: 'new-group' }
   | { readonly screen: 'group'; readonly group: GroupId }
   | { readonly screen: 'add-expense'; readonly group: GroupId }
+  | { readonly screen: 'history'; readonly group: GroupId }
+  | { readonly screen: 'expense'; readonly group: GroupId; readonly expense: ExpenseId }
+  | { readonly screen: 'edit-expense'; readonly group: GroupId; readonly expense: ExpenseId }
   | { readonly screen: 'specimen' }
   | { readonly screen: 'none' }
 
@@ -15,13 +18,21 @@ export function routeOf(pathname: string): Route {
   if (path === '/') return { screen: 'groups' }
   if (path === '/new') return { screen: 'new-group' }
   if (path === '/specimen') return { screen: 'specimen' }
-  const [, group, add] = /^\/g\/([^/]+)(\/add)?$/.exec(path) ?? []
+  const [, group, rest = ''] = /^\/g\/([^/]+)(\/.*)?$/.exec(path) ?? []
   if (group === undefined) return { screen: 'none' }
-  return add === undefined ? { screen: 'group', group } : { screen: 'add-expense', group }
+  if (rest === '') return { screen: 'group', group }
+  if (rest === '/add') return { screen: 'add-expense', group }
+  if (rest === '/history') return { screen: 'history', group }
+  const [, expense, edit] = /^\/e\/([^/]+)(\/edit)?$/.exec(rest) ?? []
+  if (expense === undefined) return { screen: 'none' }
+  return edit === undefined ? { screen: 'expense', group, expense } : { screen: 'edit-expense', group, expense }
 }
 
 export const groupPath = (group: GroupId): string => `/g/${group}`
 export const addPath = (group: GroupId): string => `/g/${group}/add`
+export const historyPath = (group: GroupId): string => `/g/${group}/history`
+export const expensePath = (group: GroupId, expense: ExpenseId): string => `/g/${group}/e/${expense}`
+export const editPath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/edit`
 
 export const onNavigate = (listener: () => void): (() => void) => {
   addEventListener('popstate', listener)

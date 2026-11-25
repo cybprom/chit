@@ -239,7 +239,8 @@ export type ExpenseEventKind = 'added' | 'changed' | 'removed' | 'restored' | 'r
 // One per version, each after everything its author had seen. `id`, `unseen`, `between`
 // and `kept` refer to events of the same expense. `unseen`: events this one's author had
 // not seen and whose authors had not seen this one. `between`: the sides a resolution
-// decided between. `kept`: those of them that held what it chose.
+// decided between. `kept`: those of them that held what it chose. `was`: the expense as its
+// author saw it before writing, null if they saw it removed or it is the add.
 export type ExpenseEvent = {
   readonly id: string
   readonly kind: ExpenseEventKind
@@ -247,6 +248,7 @@ export type ExpenseEvent = {
   readonly groups: readonly Group[]
   readonly money: Money | null
   readonly words: Words | null
+  readonly was: Values | null
   readonly unseen: readonly string[]
   readonly between: readonly string[]
   readonly kept: readonly string[]
@@ -304,6 +306,7 @@ const viewOf = (id: ExpenseId, versions: readonly Version[]): ExpenseView => {
       groups: GROUPS.filter((g) => changes(version, g)),
       money: values?.money ?? null,
       words: values?.words ?? null,
+      was: past?.state.status === 'live' ? { money: past.state.money, words: past.state.words } : null,
       unseen: versions.filter((other) => other !== version && concurrent(other, version)).map((other) => key(other.dot)),
       between: sides ? sides.heads.map((head) => key(head.dot)) : [],
       kept: sides ? sides.heads.filter((head) => keeps(head, sides.open)).map((head) => key(head.dot)) : [],

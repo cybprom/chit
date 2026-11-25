@@ -29,6 +29,11 @@ describe('add expense: the button repeats the amount (06-add-expense-*, assertio
     expect(addCommand({ ...add, amountMinor: 128450 })).toMatchObject({ amount: '1,284.50' })
   })
 
+  it('edit says Save and repeats the new amount (07-expense-3-edit)', () => {
+    expect(addCommand({ ...add, amountMinor: 4600, verb: 'Save' })).toEqual({ words: 'Save', amount: '46.00', ready: true })
+    expect(addCommand({ ...add, amountMinor: 0, verb: 'Save' })).toEqual({ words: 'Type an amount', ready: false })
+  })
+
   it('asks for the amount first, then who shared (06-add-expense-empty, -pick-who-shared)', () => {
     expect(addCommand({ ...add, amountMinor: 0, sharing: 0 })).toEqual({ words: 'Type an amount', ready: false })
     expect(addCommand({ ...add, sharing: 0 })).toEqual({ words: 'Pick who shared', ready: false })

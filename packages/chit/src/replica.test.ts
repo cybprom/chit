@@ -424,6 +424,49 @@ describe('expenses', () => {
     const e = expense(r.getSnapshot(), id)
     expect(e).toMatchObject({ status: 'live', money: { amountMinor: 4500 }, words: { description: 'Half' } })
   })
+
+  // "Put it back" (07-expense-6): the odd unit stays where it was, though the restore's seq differs.
+  it('puts a removed expense back exactly as it was when the values given reproduce it', async () => {
+    const { r, input } = await setup()
+    const id = await r.addExpense(input(100))
+    const before = expense(r.getSnapshot(), id)
+    await r.removeExpense(id)
+    await r.restoreExpense(id, input(100))
+    const after = expense(r.getSnapshot(), id)
+    expect(after.money).toEqual(before.money)
+    expect(after.history.at(-1)?.money).toEqual(before.money)
+  })
+
+  it('writes a new split on restore when the values given are not what was removed', async () => {
+    const { r, input } = await setup()
+    const id = await r.addExpense(input(100))
+    await r.removeExpense(id)
+    await r.restoreExpense(id, input(200))
+    const e = expense(r.getSnapshot(), id)
+    expect(e.status === 'live' && e.money.split.shares.reduce((s, x) => s + x.amountMinor, 0)).toBe(200)
+  })
+})
+
+describe('what has not reached the server (ADR-0009)', () => {
+  it('says which of its own events the server has not acknowledged', async () => {
+    const { r, input } = await setup()
+    const id = await r.addExpense(input(9000))
+    await r.editExpense(id, input(6000))
+    const [added, changed] = expense(r.getSnapshot(), id).history
+    if (added === undefined || changed === undefined) throw new Error('no history')
+    expect([r.held(added.id), r.held(changed.id)]).toEqual([true, true])
+    const seq = Number(added.id.slice(added.id.lastIndexOf(':') + 1))
+    await syncPort(r).saveAcked(seq)
+    expect([r.held(added.id), r.held(changed.id)]).toEqual([false, true])
+  })
+
+  it('never calls another device’s event held, nor something that is not an event', async () => {
+    const { r } = await setup()
+    expect(r.held('someone-else:1')).toBe(false)
+    expect(r.held(`${MAYA}:999`)).toBe(true)
+    expect(r.held('nonsense')).toBe(false)
+    expect(r.held(`${MAYA}:0`)).toBe(false)
+  })
 })
 
 // Exchange what two storages hold, in a causal order, as sync will (ADR-0010).
@@ -994,6 +1037,7 @@ describe('the public surface', () => {
         'decideDuplicate',
         'editExpense',
         'getSnapshot',
+        'held',
         'recordPayment',
         'removeExpense',
         'requestReopen',

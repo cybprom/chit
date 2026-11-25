@@ -1,14 +1,15 @@
 // 06-add-expense-*: opens with the keypad up and the amount taking input; everything below is
 // pre-answered (today, paid by you, split equally among everyone), so type-and-save is two
 // taps. The save is local either way: nothing here knows about the network (assertion 19).
-import type { GroupId, SplitInput } from 'chit-ledger'
+// Edit is the same form opened on what is there (07-expense-3-edit): "Was 42.50", "Save 46.00".
+import { type ExpenseId, ExpenseError, type GroupId, type Payer, sameContent, type SplitInput, type Values } from 'chit-ledger'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { addCommand } from '../commands.ts'
 import { amount, currencies, currencyOf } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useView } from '../ledger/hooks.ts'
 import { faceOf, stack } from '../people.ts'
-import { groupPath, navigate } from '../route.ts'
+import { expensePath, groupPath, navigate } from '../route.ts'
 import { Command } from '../ui/Command.tsx'
 import { Field, FieldBox, Input } from '../ui/Field.tsx'
 import { footerLine } from '../ui/footer-state.ts'
@@ -23,6 +24,7 @@ import { CancelBar, trails } from '../ui/TopBar.tsx'
 import { type Segment, Sentence, Words } from '../ui/Words.tsx'
 import { dateWords, isoDate } from '../when.ts'
 import {
+  draftsOf,
   EVERYONE,
   entryText,
   type Key,
@@ -80,19 +82,25 @@ function DetailRow({ label, children, onOpen, last = false }: { label: string; c
   )
 }
 
-function AddTo({ ledger }: { ledger: Ledger }) {
+type Editing = { readonly id: ExpenseId; readonly values: Values }
+
+const byMember = (payers: readonly Payer[]): Payer[] => [...payers].sort((a, b) => (a.member < b.member ? -1 : a.member > b.member ? 1 : 0))
+
+function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | undefined }) {
   const view = useView(ledger)
   const sync = useSync(ledger)
   const me = ledger.replica.member
-  const back = () => navigate(groupPath(ledger.replica.group), { replace: true })
+  const { group } = ledger.replica
+  const back = () => navigate(editing ? expensePath(group, editing.id) : groupPath(group), { replace: true })
   const descriptionId = useId()
 
+  const [start] = useState(() => (editing ? draftsOf(editing.values.money, view.members.map((m) => m.id), currencyOf(editing.values.money.currency).digits) : null))
   const [today] = useState(() => isoDate(new Date()))
-  const [entry, setEntry] = useState('')
-  const [description, setDescription] = useState('')
-  const [date, setDate] = useState(today)
-  const [payers, setPayers] = useState<PayerDraft>({ member: me })
-  const [split, setSplit] = useState<SplitDraft>(EVERYONE)
+  const [entry, setEntry] = useState(start?.entry ?? '')
+  const [description, setDescription] = useState(editing?.values.words.description ?? '')
+  const [date, setDate] = useState(editing?.values.words.date ?? today)
+  const [payers, setPayers] = useState<PayerDraft>(start?.payers ?? { member: me })
+  const [split, setSplit] = useState<SplitDraft>(start?.split ?? EVERYONE)
   const [keypad, setKeypad] = useState(true)
   const [picking, setPicking] = useState<Picking>(null)
   const amountButton = useRef<HTMLButtonElement>(null)
@@ -109,11 +117,31 @@ function AddTo({ ledger }: { ledger: Ledger }) {
   const splitting: SplitInput = splitInput(split, ids, digits)
   const paying = payersOf(payers, amountMinor, ids, digits)
   const gap = splitGap(splitting, amountMinor)
-  const command = addCommand({ amountMinor, sharing: sharingOf(splitting), payerGap: 'member' in payers ? 0 : payerGap(paying, amountMinor), splitGap: gap, percent: splitting.kind === 'percent', digits })
+  const command = addCommand({
+    amountMinor,
+    sharing: sharingOf(splitting),
+    payerGap: 'member' in payers ? 0 : payerGap(paying, amountMinor),
+    splitGap: gap,
+    percent: splitting.kind === 'percent',
+    digits,
+    verb: editing ? 'Save' : 'Add',
+  })
+
+  // An edit that keeps the amount, payers and who shared keeps the shares, odd cent and all,
+  // as the core does; anything else gets the next rotation.
+  const was = editing?.values.money
+  const keeps = (input: SplitInput): boolean =>
+    was !== undefined &&
+    input.kind === 'equal' &&
+    was.split.kind === 'equal' &&
+    was.amountMinor === amountMinor &&
+    sameContent(byMember(was.payers), byMember(paying)) &&
+    sameContent([...input.members].sort(), was.split.shares.map((s) => s.member).sort())
 
   // The shares the save would write now: the core's split with its next rotation (assertion 22).
   const preview = (input: SplitInput) => {
     try {
+      if (was !== undefined && keeps(input)) return was.split.shares
       return amountMinor > 0 && sharingOf(input) > 0 ? ledger.replica.sharesOf(amountMinor, input) : null
     } catch {
       return null
@@ -137,10 +165,14 @@ function AddTo({ ledger }: { ledger: Ledger }) {
     if (!command.ready || saving.current) return
     saving.current = true
     try {
-      await ledger.replica.addExpense({ amountMinor, payers: paying, split: splitting, description: description.trim(), date })
+      const input = { amountMinor, payers: paying, split: splitting, description: description.trim(), date }
+      if (editing === undefined) await ledger.replica.addExpense(input)
+      else await ledger.replica.editExpense(editing.id, { ...input, ...(editing.values.words.note === undefined ? {} : { note: editing.values.words.note }) })
       back()
-    } catch {
-      saving.current = false
+    } catch (error) {
+      // Saving an edit that changes nothing writes nothing (ADR-0016), and is done.
+      if (error instanceof ExpenseError && error.reason === 'no-change') back()
+      else saving.current = false
     }
   }
   const saveRef = useRef(save)
@@ -169,7 +201,11 @@ function AddTo({ ledger }: { ledger: Ledger }) {
 
   return (
     <Page
-      trail={trails.addExpense(ledger.replica.group, view.group?.name ?? '')}
+      trail={
+        editing
+          ? trails.editExpense(group, view.group?.name ?? '', editing.id, editing.values.words.description.trim() || 'Expense')
+          : trails.addExpense(group, view.group?.name ?? '')
+      }
       form
       keypadUp={keypad}
       keypad={<Keypad open={keypad} onKey={key} decimal={digits > 0} />}
@@ -186,7 +222,7 @@ function AddTo({ ledger }: { ledger: Ledger }) {
         </div>
       }
     >
-      <CancelBar title="New expense" onCancel={back} />
+      <CancelBar title={editing ? 'Edit expense' : 'New expense'} onCancel={back} />
       <section className="flex flex-col items-center gap-6">
         {/* The group's currency; another currency for one expense waits for multi-currency. */}
         <button type="button" aria-label={`Currency, ${code}`} onClick={(event) => open('currency')(event.currentTarget)} className="focus-ring group flex min-h-tap items-center rounded-pill">
@@ -214,6 +250,11 @@ function AddTo({ ledger }: { ledger: Ledger }) {
           {/* Keyed by the entry, so each key restarts the blink and the caret shows while typing. */}
           {keypad && entry !== '' && <Caret key={entry} />}
         </button>
+        {was !== undefined && was.amountMinor !== amountMinor && (
+          <p data-was className="type-secondary text-ink-secondary">
+            <Sentence parts={['Was ', { figure: amount(was.amountMinor, digits) }]} />
+          </p>
+        )}
       </section>
       <Field label="What was it for?" htmlFor={descriptionId}>
         <FieldBox>
@@ -270,5 +311,22 @@ function AddTo({ ledger }: { ledger: Ledger }) {
 // Until storage is open, or for a group this device is not in: --page only (DESIGN §10.10).
 export default function AddExpense({ group }: { group: GroupId }) {
   const ledger = useLedger(group)
-  return ledger ? <AddTo ledger={ledger} /> : null
+  return ledger ? <ExpenseForm ledger={ledger} /> : null
+}
+
+// The values are taken once, when the form opens, so a sync arriving mid-edit does not reset
+// what is being typed. Only a live, uncontested expense in the group's currency can be
+// edited (ADR-0016; another currency waits for its rate in major form).
+function EditOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
+  const view = useView(ledger)
+  const [values] = useState(() => {
+    const e = view.expenses.find((x) => x.id === expense)
+    return e?.status === 'live' && e.contested.length === 0 && e.money.currency === view.group?.currency ? { money: e.money, words: e.words } : null
+  })
+  return values === null ? null : <ExpenseForm ledger={ledger} editing={{ id: expense, values }} />
+}
+
+export function EditExpense({ group, expense }: { group: GroupId; expense: ExpenseId }) {
+  const ledger = useLedger(group)
+  return ledger ? <EditOf ledger={ledger} expense={expense} /> : null
 }

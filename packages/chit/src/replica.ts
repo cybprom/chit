@@ -364,8 +364,7 @@ export class Replica {
   async editExpense(id: ExpenseId, input: ExpenseInput): Promise<void> {
     await this.#commit((seq) => {
       const e = this.#view.expenses.find((x) => x.id === id)
-      const current = e?.status === 'live' ? e.money : undefined
-      return [draftEdit(this.#records(), id, this.#values(input, seq, current))]
+      return [draftEdit(this.#records(), id, this.#values(input, seq, ...(e?.status === 'live' ? [e.money] : [])))]
     })
   }
 
@@ -374,9 +373,20 @@ export class Replica {
     await this.#commit(() => [draftRemove(this.#records(), id, note)])
   }
 
-  // Explicit values, like an edit: the core does not infer what was removed.
+  // Explicit values, like an edit: the core does not infer what was removed. Where they
+  // reproduce what a removal's author saw, its shares are kept, so the odd unit stays put.
   async restoreExpense(id: ExpenseId, input: ExpenseInput): Promise<void> {
-    await this.#commit((seq) => [draftRestore(this.#records(), id, this.#values(input, seq))])
+    await this.#commit((seq) => {
+      const removed = this.#view.expenses.find((x) => x.id === id)?.history.filter((event) => event.kind === 'removed') ?? []
+      return [draftRestore(this.#records(), id, this.#values(input, seq, ...removed.flatMap((event) => (event.was ? [event.was.money] : []))))]
+    })
+  }
+
+  // An event (ExpenseEvent.id) this device wrote that the server has not acknowledged.
+  held(event: string): boolean {
+    const at = event.lastIndexOf(':')
+    const seq = Number(event.slice(at + 1))
+    return at > 0 && event.slice(0, at) === this.#replica && Number.isSafeInteger(seq) && seq > this.#acked
   }
 
   // Refused as stale, writing nothing, if the heads are no longer those the handle was shown with.
@@ -441,7 +451,7 @@ export class Replica {
   }
 
   // The new record's seq is the rotation, so the odd unit moves round the group.
-  #values(input: ExpenseInput, seq: number, current?: Money): Values {
+  #values(input: ExpenseInput, seq: number, ...current: Money[]): Values {
     const group = this.#view.group
     if (group === null) throw new ReplicaError('no-group')
     const members = new Set(this.#view.members.map((m) => m.id))
@@ -449,9 +459,7 @@ export class Replica {
     const currency = input.currency ?? group.currency
     const rate = rateOf(input, group.currency)
     const money: Money =
-      current !== undefined && reproduces(input, current, currency, rate)
-        ? current
-        : {
+      current.find((money) => reproduces(input, money, currency, rate)) ?? {
             amountMinor: input.amountMinor,
             currency,
             payers: payersOf(input.amountMinor, input.payers),

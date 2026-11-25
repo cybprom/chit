@@ -31,14 +31,15 @@ export function paidCommand(gap: number, digits: number, done: FormCommand): For
   return done
 }
 
-export type AddState = { readonly amountMinor: number; readonly sharing: number; readonly payerGap: number; readonly splitGap: number; readonly percent: boolean; readonly digits: number }
+// `verb`: Add, or Save when the form edits an expense (07-expense-3-edit).
+export type AddState = { readonly amountMinor: number; readonly sharing: number; readonly payerGap: number; readonly splitGap: number; readonly percent: boolean; readonly digits: number; readonly verb?: string }
 
 // Add expense (06-add-expense-*): amount first, then who shared, then anything a sheet left
 // not adding up; ready, the button repeats the amount ("Add 42.50", assertion 04).
-export function addCommand({ amountMinor, sharing, payerGap, splitGap, percent, digits }: AddState): FormCommand {
+export function addCommand({ amountMinor, sharing, payerGap, splitGap, percent, digits, verb = 'Add' }: AddState): FormCommand {
   if (amountMinor < 1) return { words: 'Type an amount', ready: false }
   if (sharing === 0) return { words: 'Pick who shared', ready: false }
-  const add = { words: 'Add', amount: amount(amountMinor, digits), ready: true }
+  const add = { words: verb, amount: amount(amountMinor, digits), ready: true }
   const split = assignCommand(splitGap, (n) => (percent ? `${amount(n, 2).replace(/\.?0+$/, '')}%` : amount(n, digits)), add)
   return paidCommand(payerGap, digits, split)
 }
