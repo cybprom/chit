@@ -14,6 +14,7 @@ import {
   type Values,
 } from './fold/expenses.ts'
 import { fold, type View } from './fold/index.ts'
+import { barrierOf, draftAnswerReopen, draftClaim, draftConfirm, draftRequestReopen, draftRetract, PaymentError, type PaymentId, type RequestId } from './fold/payments.ts'
 import type { Metrics } from './metrics.ts'
 import { type Part, type Payer, payersOf, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 import { type Body, type FoldRecord, forFold, isName, isRecord, type MemberId, type Record, sameContent } from './record.ts'
@@ -35,6 +36,9 @@ export type ExpenseInput = {
   readonly date: string
   readonly note?: string
 }
+
+// "I've sent it": this device's member paid `to`. Counts once `to` confirms (ADR-0004).
+export type PaymentInput = { readonly to: MemberId; readonly amountMinor: number; readonly note?: string }
 
 export type ReplicaOptions = {
   readonly storage: StorageAdapter
@@ -342,6 +346,43 @@ export class Replica {
   // Refused as stale, writing nothing, if the heads are no longer those the handle was shown with.
   async resolveExpense(choice: ResolveChoice): Promise<void> {
     await this.#commit(() => [draftResolve(this.#records(), choice)])
+  }
+
+  // Payments: each refused, writing nothing, where the fold would ignore it (ADR-0004).
+  async claimPayment(input: PaymentInput): Promise<PaymentId> {
+    const id = hex(this.#options.runtime.randomBytes(16))
+    await this.#commit(() => {
+      if (!this.#view.members.some((m) => m.id === input.to)) throw new ReplicaError('unknown-member')
+      return [draftClaim(id, this.member, input.to, input.amountMinor, input.note ?? '')]
+    })
+    return id
+  }
+
+  async confirmPayment(id: PaymentId): Promise<void> {
+    await this.#commit(() => [draftConfirm(this.#records(), this.member, id)])
+  }
+
+  async retractPayment(id: PaymentId): Promise<void> {
+    await this.#commit(() => [draftRetract(this.#records(), this.member, id)])
+  }
+
+  // The payment stays confirmed until the other party answers.
+  async requestReopen(id: PaymentId, note = ''): Promise<RequestId> {
+    const requestId = hex(this.#options.runtime.randomBytes(16))
+    await this.#commit(() => [draftRequestReopen(this.#records(), this.member, id, requestId, note)])
+    return requestId
+  }
+
+  async answerReopen(requestId: RequestId, accept: boolean): Promise<void> {
+    await this.#commit(() => [draftAnswerReopen(this.#records(), this.member, requestId, accept)])
+  }
+
+  // The expense versions (event ids) inside a payment: those its payer had seen when they
+  // claimed it. Every other version is after it (ADR-0004). Writes nothing.
+  barrier(id: PaymentId): readonly string[] {
+    const inside = barrierOf(this.#records(), this.#view.expenses, id)
+    if (inside === undefined) throw new PaymentError('unknown-payment')
+    return inside
   }
 
   #records(): FoldRecord[] {

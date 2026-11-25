@@ -188,7 +188,7 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 | `payment.claim` | paymentId, from, to, amountMinor, note | "I've sent it" |
 | `payment.confirm` | paymentId | valid only from `to` |
 | `payment.retract` | paymentId | valid only from `from`, only while unconfirmed |
-| `reopen.request` | paymentId | either party |
+| `reopen.request` | paymentId, requestId, note | either party, once confirmed |
 | `reopen.answer` | requestId, accept | valid only from the other party |
 
 `money` = `{ amountMinor, currency, rate?, payers[], split: { kind, shares[] } }`, where a
@@ -274,13 +274,15 @@ what each is still owed, so pairwise rows always add up to net (ADR-0016).
 ```
 
 - A payment is a fixed amount between two members. It never recomputes.
-- **Balance arithmetic is a plain sum**: shares of live expenses minus non-void payments.
-  A late expense changes the residual; it never changes a payment.
+- **Balance arithmetic is a plain sum**: shares of live expenses minus confirmed payments.
+  A claim in flight moves nothing and is shown apart. A late expense changes the
+  residual; it never changes a payment.
 - The **barrier** is a classification, not arithmetic. An expense version is *inside* a
   confirmed payment iff it is in the causal past of the claim. Otherwise it lands after
   the barrier (`09-settle-4-confirmed-history`). Wall-clock time plays no part.
 - Validity is decided in the fold from `author`: a confirm not written by the payee is
-  ignored, everywhere, identically. This is the reversal rule (DESIGN §4) as code.
+  ignored, everywhere, identically. This is the reversal rule (DESIGN §4) as code. The
+  full rules are ADR-0004's amendment.
 
 ## 6. Data flow
 

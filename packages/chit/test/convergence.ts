@@ -2,7 +2,9 @@
 // I4, I17), and on every peer after every operation no expense shows an interim value
 // without a contest and no change is dropped unseen (ADR-0016). Framework-free, so the
 // same code runs under vitest and under Hermes.
-import { concurrent, type Dot, inPast } from '../src/clock.ts'
+import { compareText, concurrent, type Dot, inPast } from '../src/clock.ts'
+import { foldBalances } from '../src/fold/balances.ts'
+import { barrierOf } from '../src/fold/payments.ts'
 import { expenseGraph, GROUPS, type Group } from '../src/fold/expenses.ts'
 import { fold, type View } from '../src/fold/index.ts'
 import { type FoldRecord, sameContent } from '../src/record.ts'
@@ -30,6 +32,15 @@ export const SHAPES = [
   'several payers, shares that do not divide across them',
   'concurrent renames of one member',
   'a contested expense at the end of the run',
+  'a payment confirmed',
+  'a payment retracted, nobody confirming',
+  'a retract and a confirm concurrent',
+  'a reopen request still unanswered',
+  'a reopen accepted',
+  'a reopen declined',
+  'a forged payment record, ignored',
+  'an expense version inside a confirmed payment',
+  'an expense version after a confirmed payment, older by its clock than the claim',
 ] as const
 export type Shape = (typeof SHAPES)[number]
 
@@ -68,8 +79,76 @@ function expectNothingDropped(versions: readonly Version[], id: string, tally: T
   }
 }
 
+const dotOf = (id: string): Dot => {
+  const at = id.lastIndexOf(':')
+  return { replica: id.slice(0, at), seq: Number(id.slice(at + 1)) }
+}
+
+// ADR-0004, worked out from the records rather than the fold: who may write each event,
+// what status follows from them, where the barrier falls, and what the balances count.
+function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: ReadonlySet<string>): void {
+  const record = (id: string) => {
+    const r = peer.set.get(dotOf(id))
+    if (r === undefined) throw new Violation(`${id}: an event with no record`)
+    return r
+  }
+  const known = new Set(view.members.map((m) => m.id))
+  const expected = new Map(foldBalances(view.expenses, view.members, view.group).net.map((b) => [b.member, b.amountMinor]))
+  const flight = new Map<string, number>()
+  const versions = view.expenses.flatMap((e) => e.history.map((event) => event.id))
+  for (const p of view.payments) {
+    const [first, ...rest] = p.history
+    must(first?.kind === 'claimed' && first.author === p.from && rest.every((e) => e.kind !== 'claimed'), `${p.id}: one claim, by the payer`)
+    if (first === undefined) continue
+    const claim = record(first.id)
+    must(claim.body.amountMinor === p.amountMinor && claim.body.to === p.to, `${p.id}: the amount and payee are the claim's (I10)`)
+    for (const e of p.history) {
+      must(!forged.has(e.id), `${p.id}: a forged record counted`)
+      must(e === first || inPast(claim.dot, record(e.id)), `${p.id}: ${e.kind} before the claim`)
+      if (e.kind === 'confirmed') must(e.author === p.to, `${p.id}: confirmed by someone not the payee`)
+      if (e.kind === 'retracted') must(e.author === p.from, `${p.id}: retracted by someone not the payer`)
+      if (e.kind === 'reopen-requested') must(e.author === p.from || e.author === p.to, `${p.id}: reopen asked by a stranger`)
+      if (e.kind === 'reopen-accepted' || e.kind === 'reopen-declined') {
+        const asked = p.reopen.find((q) => q.id === record(e.id).body.requestId)
+        must(asked !== undefined && asked.by !== e.author && (e.author === p.from || e.author === p.to), `${p.id}: answered by the asker or a stranger`)
+      }
+    }
+    const confirms = p.history.filter((e) => e.kind === 'confirmed')
+    const retracts = p.history.filter((e) => e.kind === 'retracted')
+    for (const r of retracts) must(!confirms.some((c) => inPast(dotOf(c.id), record(r.id))), `${p.id}: a retract counted after a confirm its author had seen`)
+    for (const q of p.history.filter((e) => e.kind === 'reopen-requested')) must(confirms.some((c) => inPast(dotOf(c.id), record(q.id))), `${p.id}: a reopen asked before any confirm`)
+    const reopened = p.reopen.some((q) => q.answer === 'accepted')
+    const status = retracts.length > 0 || reopened ? 'void' : confirms.length > 0 ? 'confirmed' : 'in-flight'
+    must(p.status === status, `${p.id}: status ${p.status}, the events say ${status}`)
+    const inside = barrierOf(peer.set.records(), view.expenses, p.id) ?? []
+    must(sameContent(inside, versions.filter((id) => inPast(dotOf(id), claim))), `${p.id}: inside is the claim's causal past`)
+
+    if (p.status === 'confirmed') tally.shapes.add('a payment confirmed')
+    if (retracts.some((r) => !confirms.some((c) => r.unseen.includes(c.id)))) tally.shapes.add('a payment retracted, nobody confirming')
+    if (retracts.some((r) => confirms.some((c) => r.unseen.includes(c.id) && c.unseen.includes(r.id)))) tally.shapes.add('a retract and a confirm concurrent')
+    if (p.reopen.some((q) => q.answer === 'pending')) tally.shapes.add('a reopen request still unanswered')
+    if (reopened) tally.shapes.add('a reopen accepted')
+    if (p.reopen.some((q) => q.answer === 'declined')) tally.shapes.add('a reopen declined')
+    if (p.status === 'confirmed' && inside.length > 0) tally.shapes.add('an expense version inside a confirmed payment')
+    if (p.status === 'confirmed' && versions.some((id) => !inside.includes(id) && record(id).wall < claim.wall)) tally.shapes.add('an expense version after a confirmed payment, older by its clock than the claim')
+
+    if (p.status === 'void' || !known.has(p.from) || !known.has(p.to)) continue
+    if (p.status === 'confirmed') {
+      expected.set(p.from, (expected.get(p.from) ?? 0) + p.amountMinor)
+      expected.set(p.to, (expected.get(p.to) ?? 0) - p.amountMinor)
+    } else {
+      const k = `${p.from} ${p.to}`
+      flight.set(k, (flight.get(k) ?? 0) + p.amountMinor)
+    }
+  }
+  must(sameContent(view.balances.net.map((b) => [b.member, b.amountMinor]), [...expected.entries()].sort(([a], [b]) => (a < b ? -1 : 1))), 'net is expenses plus confirmed payments')
+  must(sameContent(view.balances.inFlight.map((d) => `${d.from} ${d.to} ${d.amountMinor}`), [...flight.entries()].map(([k, n]) => `${k} ${n}`).sort(compareText)), 'in flight is the unconfirmed claims, per direction')
+  if (peer.set.records().some((r) => forged.has(`${r.dot.replica}:${r.dot.seq}`))) tally.shapes.add('a forged payment record, ignored')
+}
+
 // The required properties, on one peer's whole View.
-function check(peer: Peer, view: View, tally: Tally, atEnd: boolean): void {
+function check(peer: Peer, view: View, tally: Tally, atEnd: boolean, forged: ReadonlySet<string> = new Set()): void {
+  expectPaymentRules(peer, view, tally, forged)
   must(view.balances.net.reduce((sum, b) => sum + b.amountMinor, 0) === 0, 'net balances sum to zero (I8)')
   must(sameContent(view.expenses.map((e) => e.id), peer.expenseIds()), 'every expense written is in the view')
   for (const e of view.expenses) {
@@ -135,7 +214,7 @@ export function run(count: number, ops: readonly Op[], settleSeed: number, tally
       if (last === undefined) return
       if (last.size !== peer.set.size) {
         const view = fold(peer.set)
-        check(peer, view, tally, atEnd)
+        check(peer, view, tally, atEnd, new Set(world.stats.forged))
         last.size = peer.set.size
         last.text = JSON.stringify(view)
       }

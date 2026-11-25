@@ -65,3 +65,67 @@ what it physically is: a transfer of a fixed sum.
   than carried forward. That would require option A and real coordination.
 - Authorship stops being trustworthy (see ADR-0007): validity-by-author would then need
   per-record signatures.
+
+## Amendment — 2026-11-25: the rules as built
+
+The Decision fixes who may do what. Building it needed the details below. Where they
+and the text above disagree, this section holds.
+
+### Validity, read from `author`
+
+- **Claim:** written by the `from` it names, to a different member, for a whole positive
+  amount, with exactly the fields `paymentId, from, to, amountMinor, note`. A second claim
+  under a taken `paymentId` is ignored, whoever wrote it. "First" is causal order, broken
+  by dot: a record's past is smaller than its own, so the sum of its `deps` orders it
+  after everything it had seen, the same on every device.
+- **Confirm:** by `to`, having seen the claim.
+- **Retract:** by `from`, having seen the claim, and having seen no valid confirm. A confirm
+  written after seeing a valid retract needs no rule of its own: the payment is void.
+- **Reopen request:** `{ paymentId, requestId, note }` by `from` or `to`, having seen a
+  valid confirm. The request carries its own id, as a claim does, so the answer can name
+  it. The note is the form's optional note (DESIGN §4). Ids are taken by the first valid
+  request in causal order across all payments, so a request can never be answered on
+  behalf of another.
+- **Reopen answer:** by the party who did not ask, having seen the request.
+
+A record that breaks one of these is stored and ignored (I11).
+
+### Status
+
+`void` if any valid retract stands or any request is accepted; otherwise `confirmed` if
+any valid confirm stands; otherwise `in-flight`. Void is final: paying again is a new claim.
+
+A request's answer is read from its **current answers**, the ones no other answer to it
+had seen. `accepted` only if every current answer accepts. Concurrent yes and no from one
+person's two phones reads as `declined`, and the payment stays confirmed. A later answer
+that had seen both decides. Undoing an agreement needs an unambiguous yes; the barrier
+stands until there is one.
+
+### What the view shows
+
+- `net` and `pairwise` count **confirmed** payments only. Claims in flight move nothing.
+  They are summed per direction in `balances.inFlight`, so the screen can say "on its way,
+  not done". A payment naming someone who is not a member counts for nothing and says so
+  (`uncounted`), for the same reason as an expense.
+- The barrier is read for one payment at a time (`Replica.barrier(paymentId)`): the
+  **expense versions** in the claim's causal past, by event id. It is per version, as the
+  Decision says. Whether a screen shows an expense as inside when any version is, or only
+  its current one, is a display rule for the settlement screens; the core gives them the
+  versions.
+- Each payment has a history of the records that counted. Each event lists the events of
+  the same payment its author had not seen (`unseen`), so a retract and a confirm written
+  concurrently show as exactly that.
+
+### Alternatives that lost
+
+- **Counting claims in flight in the balance.** ARCHITECTURE §5 once read "minus non-void
+  payments". A claim alone moves a balance in its author's favour, which the reversal rule
+  forbids. Lost.
+- **Referring to a request by its dot.** It saves a field, but no other record names
+  another by dot, and an id keeps answers readable in a log. Lost.
+- **The barrier listed on every payment in the view.** Simplest for a screen, but it
+  grows with payments times versions: on the 10k-record benchmark the view reached 20 MB
+  and the fold 530 ms, against 5.9 MB and 77 ms read on demand. A compact form would be
+  the claim's version vector, which the public surface never carries. Lost.
+- **Accept wins over decline.** It reopens a confirmed payment on the strength of an
+  answer the same person contradicted. Lost.

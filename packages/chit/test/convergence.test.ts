@@ -54,12 +54,15 @@ describe('convergence: 2 to 6 peers, random partitions, random delivery', () => 
     ]
     console.info(lines.join('\n'))
     expect(totals.runs).toBe(RUNS)
-    // At 10 000 runs, seed 20261120: 59.3%, 42.7%, 26.2%, 31.0%. The floors catch a generator that stops reaching them.
+    // At 10 000 runs, seed 20261120: 59.3%, 34.2%, 20.1%, 26.6%, 45.2%, 34.2%, 21.2%, 45.8%. The floors catch a generator that stops reaching them.
     expect(share('more than three peers')).toBeGreaterThan(0.5)
     expect(share('merged, then contested on top of both heads')).toBeGreaterThan(0.25)
     expect(share('two agreeing current changes, then one is built on')).toBeGreaterThan(0.15)
     expect(share('a contested expense whose interim value is "removed"')).toBeGreaterThan(0.15)
     expect(share('several payers, shares that do not divide across them')).toBeGreaterThan(0.3)
+    expect(share('a retract and a confirm concurrent')).toBeGreaterThan(0.2)
+    expect(share('a reopen accepted')).toBeGreaterThan(0.1)
+    expect(share('an expense version after a confirmed payment, older by its clock than the claim')).toBeGreaterThan(0.3)
     for (const shape of SHAPES) expect([shape, share(shape) > 0.02]).toEqual([shape, true])
     expect(totals.applied / totals.runs).toBeGreaterThan(15)
   })

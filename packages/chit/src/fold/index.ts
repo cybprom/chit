@@ -5,6 +5,7 @@ import type { RecordSet } from '../set.ts'
 import { type Balances, foldBalances, type Uncounted, uncounted } from './balances.ts'
 import { type ExpenseView, foldExpenses } from './expenses.ts'
 import { foldGroup, foldMembers, type GroupView, type MemberView, type Ordered } from './members.ts'
+import { foldPayments, type PaymentView } from './payments.ts'
 
 // `uncounted`: why a live expense counts for nothing in the balances, if it does.
 // `added`: the lamport of its first version. For ordering lists, never shown: sync
@@ -20,6 +21,7 @@ export type View = {
   readonly group: GroupView | null
   readonly members: readonly MemberView[]
   readonly expenses: readonly CountedExpenseView[]
+  readonly payments: readonly PaymentView[]
   readonly balances: Balances
 }
 
@@ -29,6 +31,7 @@ export function fold(set: RecordSet): View {
   const members = foldMembers(records)
   const expenses = foldExpenses(records)
   const known = new Set(members.map((m) => m.id))
+  const payments = foldPayments(records, known)
   return {
     group,
     members,
@@ -37,6 +40,7 @@ export function fold(set: RecordSet): View {
       uncounted: uncounted(e, known, group),
       added: Math.min(...e.history.map((event) => set.lamportOf(dotOf(event.id)) ?? 0)),
     })),
-    balances: foldBalances(expenses, members, group),
+    payments,
+    balances: foldBalances(expenses, members, group, payments),
   }
 }

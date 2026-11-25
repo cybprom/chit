@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { GroupId, StorageAdapter, TransportAdapter } from './adapters.ts'
 import { ExpenseError } from './fold/expenses.ts'
+import { PaymentError } from './fold/payments.ts'
 import type { View } from './fold/index.ts'
 import { deviceIdOf, fromBase64Url, groupIdOf, parseRedeem, tokenHashOf, toBase64Url } from './auth.ts'
 import { ManualRuntime, MemorySigner, MemoryStorage } from './memory.ts'
@@ -32,7 +33,7 @@ const reasonOf = async (run: () => Promise<unknown>): Promise<string> => {
   try {
     await run()
   } catch (error) {
-    if (error instanceof ExpenseError || error instanceof ReplicaError || error instanceof MoneyError) return error.reason
+    if (error instanceof ExpenseError || error instanceof ReplicaError || error instanceof MoneyError || error instanceof PaymentError) return error.reason
     throw error
   }
   return 'no error'
@@ -509,6 +510,77 @@ describe('a contested expense', () => {
   })
 })
 
+describe('payments (ADR-0004)', () => {
+  // Sam's phone in Maya's group: the same records, Sam as its member.
+  const samsPhone = async (o: ReplicaOptions, r: Replica, sam: string) => {
+    const storage = new MemoryStorage()
+    await storage.setMeta(identityKey(r.group), sam)
+    await storage.append(r.group, await stored(o.storage, r.group))
+    return Replica.open({ ...o, storage, signer: new MemorySigner('sam-phone') }, r.group)
+  }
+  const exchange = async (a: Replica, b: Replica) => {
+    await syncPort(b).receive(syncPort(a).delta(syncPort(b).vector()))
+    await syncPort(a).receive(syncPort(b).delta(syncPort(a).vector()))
+  }
+  const payment = (r: Replica, id: string) => {
+    const p = r.getSnapshot().payments.find((x) => x.id === id)
+    if (p === undefined) throw new Error(`no payment ${id}`)
+    return p
+  }
+
+  it('claim, confirm, request a reopen and accept it, each by the person allowed to', async () => {
+    const { o, r, maya, sam, input } = await setup()
+    await r.addExpense(input(9000))
+    const phone = await samsPhone(o, r, sam)
+    const id = await phone.claimPayment({ to: maya, amountMinor: 3000, note: 'Bizum' })
+    expect(payment(phone, id)).toMatchObject({ from: sam, to: maya, amountMinor: 3000, note: 'Bizum', status: 'in-flight' })
+    expect(phone.getSnapshot().balances.inFlight).toEqual([{ from: sam, to: maya, amountMinor: 3000 }])
+    await exchange(phone, r)
+    expect(await reasonOf(() => phone.confirmPayment(id))).toBe('not-yours')
+    await r.confirmPayment(id)
+    expect(netOf(r.getSnapshot(), sam)).toBe(0)
+    await exchange(phone, r)
+    expect(await reasonOf(() => phone.retractPayment(id))).toBe('confirmed')
+    const request = await phone.requestReopen(id, 'Sent it twice')
+    await exchange(phone, r)
+    expect(payment(r, id).reopen).toEqual([{ id: request, by: sam, note: 'Sent it twice', answer: 'pending' }])
+    expect(await reasonOf(() => phone.answerReopen(request, true))).toBe('not-yours')
+    await r.answerReopen(request, true)
+    expect(payment(r, id).status).toBe('void')
+    expect(netOf(r.getSnapshot(), sam)).toBe(-3000)
+  })
+
+  it('tells which expense versions are inside a payment, writing nothing', async () => {
+    const { o, r, sam, input } = await setup()
+    const dinner = await r.addExpense(input(9000))
+    const id = await r.claimPayment({ to: sam, amountMinor: 500 })
+    await r.addExpense(input(1200, 'Taxi'))
+    const before = (await stored(o.storage, r.group)).length
+    const versions = expense(r.getSnapshot(), dinner).history.map((e) => e.id)
+    expect(r.barrier(id)).toEqual(versions)
+    expect((await stored(o.storage, r.group)).length).toBe(before)
+    expect(await reasonOf(async () => r.barrier('nope'))).toBe('unknown-payment')
+  })
+
+  it('the payer retracts alone while the claim is unconfirmed', async () => {
+    const { r, sam } = await setup()
+    const id = await r.claimPayment({ to: sam, amountMinor: 500 })
+    await r.retractPayment(id)
+    expect(payment(r, id).status).toBe('void')
+    expect(payment(r, id).note).toBe('')
+  })
+
+  it('refuses a claim to yourself, to a stranger, or of no whole amount, writing nothing', async () => {
+    const { o, r, maya, sam } = await setup()
+    const before = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.claimPayment({ to: maya, amountMinor: 100 }))).toBe('values')
+    expect(await reasonOf(() => r.claimPayment({ to: 'nobody', amountMinor: 100 }))).toBe('unknown-member')
+    expect(await reasonOf(() => r.claimPayment({ to: sam, amountMinor: 0 }))).toBe('values')
+    expect(await reasonOf(() => r.confirmPayment('nope'))).toBe('unknown-payment')
+    expect((await stored(o.storage, r.group)).length).toBe(before)
+  })
+})
+
 describe('subscribers', () => {
   it('get a new snapshot after each write, and the same one between writes', async () => {
     const { r, input } = await setup()
@@ -810,7 +882,24 @@ describe('the public surface', () => {
   it('offers exactly the intent methods, none taking or returning a version vector', async () => {
     const methods = Object.getOwnPropertyNames(Replica.prototype).filter((name) => name !== 'constructor').sort()
     expect(methods).toEqual(
-      ['addExpense', 'addMember', 'createInvite', 'editExpense', 'getSnapshot', 'removeExpense', 'resolveExpense', 'restoreExpense', 'sharesOf', 'subscribe'].sort(),
+      [
+        'addExpense',
+        'addMember',
+        'answerReopen',
+        'barrier',
+        'claimPayment',
+        'confirmPayment',
+        'createInvite',
+        'editExpense',
+        'getSnapshot',
+        'removeExpense',
+        'requestReopen',
+        'resolveExpense',
+        'restoreExpense',
+        'retractPayment',
+        'sharesOf',
+        'subscribe',
+      ].sort(),
     )
     expect(Object.getOwnPropertyNames(Replica).filter((n) => typeof (Replica as unknown as { [k: string]: unknown })[n] === 'function').sort()).toEqual([
       'createGroup',
