@@ -1448,6 +1448,28 @@ For each: what is missing, and the principle that should guide the choice.
     "two payments". Principle: the conflict screen's geometry (`08-conflict-2-decision`):
     both payments at equal weight, buttons that name their outcome, no dark card once it
     is decided.
+36. **A short undo, never a confirmation. Decided (owner, 2026-11-25); not yet drawn.**
+    The pattern for any action the person cannot reverse alone (§4 reversal rule). After
+    the tap, the control's place shows "Confirmed · Undo" (words naming the action) for
+    8 seconds, and the record is written only when the window ends. Undo inside the
+    window writes nothing. If the page is hidden or closed during the window
+    (`visibilitychange` to hidden, `pagehide`), the record is written at once, so a real
+    action is never lost. After the window, the action's own way back applies (the
+    reopen request for a confirmed payment). It is a state of the control, in place,
+    never a toast or banner. Applies to:
+    - confirming a payment arrived ("Yes, it arrived");
+    - the payee recording a payment received;
+    - putting a never-arrived payment back;
+    - accepting a reopen request;
+    - deciding a duplicate question (same payment or two);
+    - adding a person to an existing group.
+    Not to actions a person can reverse alone: the payer's retract, Remove and Put it
+    back on an expense, edits. Those happen at once, as built.
+37. **Remind. Decided (owner, 2026-11-25); not yet drawn.** On a person who owes me
+    (People, person sheet), a quiet "Remind Theo" opens the OS share sheet (Web Share API)
+    with a message naming the amount and the group; "Copy" where sharing is unavailable,
+    as invites do (§10.5). Never terracotta: money owed to me needs the other person
+    (assertion 05). Tally sends no reminders itself.
 
 ### Old item numbers
 
