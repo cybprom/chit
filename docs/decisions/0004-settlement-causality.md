@@ -1,6 +1,6 @@
 # 0004 — Payments are fixed amounts; the barrier is a causal classification
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-25 (twice)
 **Date:** 2026-11-14
 
 ## Context
@@ -129,3 +129,84 @@ stands until there is one.
   the claim's version vector, which the public surface never carries. Lost.
 - **Accept wins over decline.** It reopens a confirmed payment on the strength of an
   answer the same person contradicted. Lost.
+
+## Amendment — 2026-11-25: the payee records a payment received
+
+Someone hands the payee cash, and the payee is the one holding a phone. The payee may now
+write the payment. Where this and the text above disagree, this section holds.
+
+### The record
+
+`payment.record { paymentId, from, to, amountMinor, note }`, the claim's fields, valid only
+from `to`, under the same shape rules as a claim. Claims and records share one id space:
+the first of either under an id, in causal order, takes it.
+
+A record **counts at once**. It moves the balance against its author, so the reversal rule
+lets the payee act alone, and no confirm is asked of the payer: the payer gains by it.
+
+### Retract and reopen on a record
+
+- `payment.confirm` and `payment.retract` name a claim. On a record they are stored and
+  ignored. There is nothing to confirm, and nothing in flight to retract.
+- A record is undone the way a confirmed payment is: `reopen.request` by either party,
+  having seen the record, and an accepting answer from the other. The record stands in for
+  the confirm a request must have seen.
+- So the payee cannot take back their own record alone. Doing so would move the balance in
+  their favour after the payer may have relied on it. A typo is fixed by a reopen the payer
+  accepts, or by a second payment in the other direction.
+
+### The duplicate
+
+A payer says "I've sent it" while the payee, not having seen that, records the same money
+arriving. Two records, one payment.
+
+- A claim and a record are a **possible duplicate** when they name the same `from` and
+  `to`, the same amount, and are concurrent: neither author had seen the other. A different
+  amount, or one that had seen the other, makes them separate payments, with no question.
+- Each such pair is its own question. A claim concurrent with two same-amount records is in
+  two questions. A record arriving late can add a question; it never changes which pair a
+  decision was about.
+- **It counts once.** While any question a claim belongs to is not decided "two payments",
+  the claim is **held**: it counts for nothing, in flight or confirmed, and its own events
+  are kept in its history. The record counts by its own status. Because the amounts are
+  equal, a late record turning a confirmed claim into a held one changes no balance.
+- `payment.duplicate { claim, record, same }` decides a question. Anyone in the group may
+  write it, having seen both, as with an expense conflict (ADR-0016). The view offers one
+  opaque handle per answer while the question is contested; a draft whose handle no longer
+  matches what the writer holds is refused as a stale view.
+- The **current decisions** are the valid ones no other valid decision had seen. Agreeing,
+  they decide; differing, the question is contested again, until a decision that had seen
+  them all.
+- **A decision is valid only if its author saw the question open**: no valid decision in
+  its past, or current ones that differ. A decision written on top of a decided question is
+  ignored.
+- `same`: the claim stays held for good. `two`: the claim follows its own lifecycle, and
+  counts once confirmed.
+- A wrong answer is undone through the payments, never by re-deciding. Wrongly "same":
+  the payer claims again; that claim had seen the record, so it is separate. Wrongly
+  "two": the payer retracts the claim in flight, or either party asks to reopen it.
+
+### What the view shows
+
+- Each payment has `kind` (`claim` or `record`), `held`, and `duplicates`: per question,
+  the claim, the record, the decision (`contested`, `same`, `two`) and the two handles.
+- History kinds `recorded`, `same-payment` and `two-payments`. A decision appears in both
+  payments' histories.
+- Balances skip held claims, in flight and confirmed alike. The barrier of a record is its
+  causal past, as for a claim.
+
+### Alternatives that lost
+
+- **A claim by the payee, read by its author.** No new record type, but a body's meaning
+  would hang on who wrote it, and a log would read "claim" for two different acts. Lost.
+- **The payee retracts their own record alone.** Simple, and symmetric with a payer's
+  retract. Lost: a payer's retract undoes something that moved nothing; a payee's would
+  undo something that already counted, in the author's favour.
+- **Match each claim to at most one record**, greedily in causal order. Fewer questions,
+  but a record arriving late with a smaller past would take the claim from the record a
+  decision already named. Lost to one question per pair.
+- **A decision that had seen another overrides it**, as an edit overrides an expense
+  resolution. Lost: anyone may decide, and moving "two" to "same" after the claim was
+  confirmed would drop a counted payment, in the payee's favour, by a third person.
+- **Count both until someone decides.** Lost: the payer would be credited twice for one
+  transfer, against the payee, who never agreed to it.

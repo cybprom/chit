@@ -46,10 +46,13 @@ export {
 } from './auth.ts'
 export type { Balance, Balances, Debt, Uncounted } from './fold/balances.ts'
 export type {
+  DuplicateChoice,
+  DuplicateView,
   PaymentErrorReason,
   PaymentEvent,
   PaymentEventKind,
   PaymentId,
+  PaymentKind,
   PaymentStatus,
   PaymentView,
   ReopenView,
@@ -63,7 +66,7 @@ export type { GroupView, MemberView } from './fold/members.ts'
 export type { Faults, HubStats } from './memory.ts'
 export { ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'
 export type { Direction, Metrics } from './metrics.ts'
-export type { ExpenseInput, JoinOptions, PaymentInput, JoinRefused, JoinResult, JoinWaiting, ReplicaErrorReason, ReplicaOptions, SplitInput } from './replica.ts'
+export type { ExpenseInput, JoinOptions, PaymentInput, ReceivedInput, JoinRefused, JoinResult, JoinWaiting, ReplicaErrorReason, ReplicaOptions, SplitInput } from './replica.ts'
 export { JOIN_TIMEOUT_MS, Replica, ReplicaError } from './replica.ts'
 export type { CloseReason, Frame, Output, Phase, Received, Role, Source } from './sync.ts'
 export { CHUNK, PROTOCOL, parseFrame, Session } from './sync.ts'

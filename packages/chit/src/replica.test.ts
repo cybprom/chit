@@ -579,6 +579,36 @@ describe('payments (ADR-0004)', () => {
     expect(await reasonOf(() => r.confirmPayment('nope'))).toBe('unknown-payment')
     expect((await stored(o.storage, r.group)).length).toBe(before)
   })
+
+  it('the payee records a payment received, counting at once; a concurrent claim of it counts once until someone decides', async () => {
+    const { o, r, maya, sam, input } = await setup()
+    await r.addExpense(input(9000))
+    const phone = await samsPhone(o, r, sam)
+    const claimed = await phone.claimPayment({ to: maya, amountMinor: 3000 })
+    const recorded = await r.recordPayment({ from: sam, amountMinor: 3000, note: 'Cash' })
+    expect(payment(r, recorded)).toMatchObject({ kind: 'record', from: sam, to: maya, note: 'Cash', status: 'confirmed' })
+    expect(netOf(r.getSnapshot(), sam)).toBe(0)
+    await exchange(phone, r)
+    const q = payment(r, claimed).duplicates[0]
+    expect(q).toMatchObject({ claim: claimed, record: recorded, decision: 'contested' })
+    expect(netOf(r.getSnapshot(), sam)).toBe(0)
+    const two = q?.two
+    if (q === undefined || two == null || q.same === null) throw new Error('no handles')
+    await phone.decideDuplicate(q.same)
+    await exchange(phone, r)
+    expect(await reasonOf(() => r.decideDuplicate(two))).toBe('stale-view')
+    expect(payment(r, claimed).duplicates[0]?.decision).toBe('same')
+    expect(netOf(r.getSnapshot(), sam)).toBe(0)
+  })
+
+  it('refuses a record from yourself, from a stranger, or of no whole amount, writing nothing', async () => {
+    const { o, r, maya, sam } = await setup()
+    const before = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.recordPayment({ from: maya, amountMinor: 100 }))).toBe('values')
+    expect(await reasonOf(() => r.recordPayment({ from: 'nobody', amountMinor: 100 }))).toBe('unknown-member')
+    expect(await reasonOf(() => r.recordPayment({ from: sam, amountMinor: 0 }))).toBe('values')
+    expect((await stored(o.storage, r.group)).length).toBe(before)
+  })
 })
 
 describe('subscribers', () => {
@@ -890,8 +920,10 @@ describe('the public surface', () => {
         'claimPayment',
         'confirmPayment',
         'createInvite',
+        'decideDuplicate',
         'editExpense',
         'getSnapshot',
+        'recordPayment',
         'removeExpense',
         'requestReopen',
         'resolveExpense',

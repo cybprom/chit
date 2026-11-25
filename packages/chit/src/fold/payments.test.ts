@@ -10,8 +10,11 @@ import {
   draftAnswerReopen,
   draftClaim,
   draftConfirm,
+  draftDecideDuplicate,
+  draftRecord,
   draftRequestReopen,
   draftRetract,
+  type DuplicateView,
   PaymentError,
   type PaymentErrorReason,
   type PaymentView,
@@ -91,6 +94,8 @@ const confirm = (paymentId: string): Body => ({ type: 'payment.confirm', payment
 const retract = (paymentId: string): Body => ({ type: 'payment.retract', paymentId })
 const request = (paymentId: string, requestId: string, note = ''): Body => ({ type: 'reopen.request', paymentId, requestId, note })
 const answer = (requestId: string, accept: boolean): Body => ({ type: 'reopen.answer', requestId, accept })
+const received = (paymentId: string, from: string, to: string, amountMinor: number, note = ''): Body => ({ type: 'payment.record', paymentId, from, to, amountMinor, note })
+const decide = (claimId: string, recordId: string, same: boolean): Body => ({ type: 'payment.duplicate', claim: claimId, record: recordId, same })
 
 const netOf = (view: View, member: string): number | undefined => view.balances.net.find((b) => b.member === member)?.amountMinor
 const nets = (view: View): number[] => ALL.map((m) => netOf(view, m) ?? Number.NaN)
@@ -487,5 +492,364 @@ describe('drafts refuse what the fold would ignore, writing nothing (ADR-0004)',
 
   it('throws a PaymentError', () => {
     expect(() => draftClaim('p1', 'sam', 'sam', 1, '')).toThrow(PaymentError)
+  })
+})
+
+describe('the payee records a payment received (ADR-0004, second amendment)', () => {
+  it('counts at once and alone: it moves the balance against its author', () => {
+    const { maya, sam } = lisbon()
+    maya.write(received('r1', 'sam', 'maya', 3000, 'Cash'))
+    expect(maya.payment('r1')).toMatchObject({ kind: 'record', from: 'sam', to: 'maya', amountMinor: 3000, note: 'Cash', status: 'confirmed', held: false, duplicates: [] })
+    expect(maya.payment('r1').history.map((e) => [e.kind, e.author])).toEqual([['recorded', 'maya']])
+    expect(nets(maya.view())).toEqual([3000, 0, -3000])
+    expect(maya.view().balances.inFlight).toEqual([])
+    sam.from(maya)
+    expect(nets(sam.view())).toEqual([3000, 0, -3000])
+  })
+
+  it('a record by the payer, or by anyone but the payee, is stored and ignored', () => {
+    const { maya, sam, theo } = lisbon()
+    sam.write(received('r1', 'sam', 'maya', 3000))
+    theo.write(received('r2', 'sam', 'maya', 3000))
+    sync(maya, sam, theo)
+    expect(maya.view().payments).toEqual([])
+    expect(nets(maya.view())).toEqual([6000, -3000, -3000])
+  })
+
+  it('a record is read as strictly as a claim', () => {
+    const { maya } = lisbon()
+    maya.write(received('r1', 'maya', 'maya', 3000))
+    maya.write(received('r2', 'sam', 'maya', 0))
+    maya.write(received('r3', 'sam', 'maya', 12.5))
+    maya.write({ ...received('r4', 'sam', 'maya', 3000), currency: 'EUR' })
+    maya.write({ type: 'payment.record', paymentId: 'r5', from: 'sam', to: 'maya', amountMinor: 3000 })
+    expect(maya.view().payments).toEqual([])
+  })
+
+  it('claims and records share one id space: the first of either takes an id', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    maya.write(received('p1', 'sam', 'maya', 5000))
+    maya.write(received('p2', 'sam', 'maya', 1000))
+    sam.from(maya)
+    sam.write(claim('p2', 'sam', 'maya', 7000))
+    maya.from(sam)
+    expect(maya.view().payments.map((p) => [p.id, p.kind, p.amountMinor])).toEqual([
+      ['p1', 'claim', 3000],
+      ['p2', 'record', 1000],
+    ])
+  })
+
+  it('a confirm or a retract naming a record is ignored, whoever writes it', () => {
+    const { maya, sam } = lisbon()
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    sam.from(maya)
+    maya.write(confirm('r1'))
+    maya.write(retract('r1'))
+    sam.write(retract('r1'))
+    sync(maya, sam)
+    expect(maya.payment('r1').status).toBe('confirmed')
+    expect(maya.payment('r1').history.map((e) => e.kind)).toEqual(['recorded'])
+    expect(nets(maya.view())).toEqual([3000, 0, -3000])
+  })
+
+  it('is undone as a confirmed payment is: either party asks, the other accepts', () => {
+    for (const [asker, answerer] of [
+      ['sam', 'maya'],
+      ['maya', 'sam'],
+    ] as const) {
+      const peers = lisbon()
+      const { maya, sam } = peers
+      maya.write(received('r1', 'sam', 'maya', 3000))
+      sam.from(maya)
+      peers[asker].write(request('r1', 'q1'))
+      peers[answerer].from(peers[asker])
+      expect(peers[answerer].payment('r1').status).toBe('confirmed')
+      peers[answerer].write(answer('q1', true))
+      sync(maya, sam)
+      expect(maya.payment('r1').status).toBe('void')
+      expect(maya.payment('r1').history.map((e) => e.kind)).toEqual(['recorded', 'reopen-requested', 'reopen-accepted'])
+      expect(nets(maya.view())).toEqual([6000, -3000, -3000])
+    }
+  })
+
+  it('a request whose author had not seen the record is ignored', () => {
+    const { maya, sam } = lisbon()
+    sam.write(request('r1', 'q1'))
+    maya.from(sam)
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    sam.from(maya)
+    sam.write(answer('q1', true))
+    maya.from(sam)
+    expect(maya.payment('r1')).toMatchObject({ status: 'confirmed', reopen: [] })
+  })
+
+  it('its barrier is its own causal past', () => {
+    const { maya, sam, dinner } = lisbon()
+    const taxi = sam.write(
+      draftAdd('taxi', { money: { amountMinor: 3000, currency: 'EUR', payers: [{ member: 'sam', amountMinor: 3000 }], split: splitEqually(3000, ALL) }, words: { description: 'Taxi', date: '2026-11-16' } }),
+    )
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    sync(maya, sam)
+    expect(maya.inside('r1')).toEqual([key(dinner)])
+    expect(maya.inside('r1')).not.toContain(key(taxi))
+  })
+})
+
+// Sam says he sent 30.00 while Maya, not having seen that, records 30.00 arriving.
+function duplicate(): ReturnType<typeof lisbon> {
+  const peers = lisbon()
+  peers.sam.write(claim('c1', 'sam', 'maya', 3000))
+  peers.maya.write(received('r1', 'sam', 'maya', 3000))
+  sync(peers.maya, peers.sam, peers.theo)
+  return peers
+}
+
+const question = (peer: Peer, claimId: string, recordId: string): DuplicateView => {
+  const found = peer.payment(claimId).duplicates.find((d) => d.record === recordId)
+  if (found === undefined) throw new Error(`no question ${claimId} ${recordId}`)
+  return found
+}
+
+const choose = (peer: Peer, claimId: string, recordId: string, same: boolean): Dot => {
+  const handle = question(peer, claimId, recordId)[same ? 'same' : 'two']
+  if (handle === null) throw new Error('no handle')
+  return peer.draft((r) => draftDecideDuplicate(r, handle))
+}
+
+describe('a claim and a record of one payment (ADR-0004, second amendment)', () => {
+  it('concurrent, same people, same amount: counts once and is contested, on every peer', () => {
+    const { maya, sam, theo } = duplicate()
+    for (const peer of [maya, sam, theo]) {
+      const q = question(peer, 'c1', 'r1')
+      expect(q).toMatchObject({ claim: 'c1', record: 'r1', decision: 'contested' })
+      expect(typeof q.same === 'string' && typeof q.two === 'string' && q.same !== q.two).toBe(true)
+      expect(peer.payment('r1').duplicates).toEqual([q])
+      expect(peer.payment('c1')).toMatchObject({ status: 'in-flight', held: true })
+      expect(peer.payment('r1')).toMatchObject({ status: 'confirmed', held: false })
+      expect(nets(peer.view())).toEqual([3000, 0, -3000])
+      expect(peer.view().balances.inFlight).toEqual([])
+    }
+    expect(JSON.stringify(sam.view())).toBe(JSON.stringify(maya.view()))
+  })
+
+  it('counts once when the claim was already confirmed: a record arriving late moves no balance', () => {
+    const { maya, sam } = lisbon()
+    const phone = new Peer('r-maya-phone', 'maya')
+    sync(maya, phone)
+    sam.write(claim('c1', 'sam', 'maya', 3000))
+    phone.from(sam)
+    phone.write(confirm('c1'))
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    sam.from(phone)
+    expect(nets(sam.view())).toEqual([3000, 0, -3000])
+    sam.from(maya)
+    expect(sam.payment('c1')).toMatchObject({ status: 'confirmed', held: true })
+    expect(question(sam, 'c1', 'r1').decision).toBe('contested')
+    expect(nets(sam.view())).toEqual([3000, 0, -3000])
+  })
+
+  it('different amounts are separate payments, with no question', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('c1', 'sam', 'maya', 3000))
+    maya.write(received('r1', 'sam', 'maya', 2000))
+    sync(maya, sam)
+    expect(maya.view().payments.map((p) => [p.id, p.held, p.duplicates.length])).toEqual([
+      ['r1', false, 0],
+      ['c1', false, 0],
+    ])
+    expect(nets(maya.view())).toEqual([4000, -1000, -3000])
+    expect(maya.view().balances.inFlight).toEqual([{ from: 'sam', to: 'maya', amountMinor: 3000 }])
+  })
+
+  it('a different pair of people is no question either: another payer, or another payee', () => {
+    const { maya, sam, theo } = lisbon()
+    sam.write(claim('c1', 'sam', 'maya', 3000))
+    maya.write(received('r1', 'theo', 'maya', 3000))
+    theo.write(received('r2', 'sam', 'theo', 3000))
+    sync(maya, sam, theo)
+    expect(maya.view().payments.every((p) => p.duplicates.length === 0 && !p.held)).toBe(true)
+    expect(nets(maya.view())).toEqual([3000, 0, -3000])
+  })
+
+  it('a record written having seen the claim, or a claim having seen the record, is a separate payment', () => {
+    const one = lisbon()
+    one.sam.write(claim('c1', 'sam', 'maya', 3000))
+    one.maya.from(one.sam)
+    one.maya.write(received('r1', 'sam', 'maya', 3000))
+    one.sam.from(one.maya)
+    expect(one.sam.view().payments.every((p) => p.duplicates.length === 0 && !p.held)).toBe(true)
+    expect(nets(one.sam.view())).toEqual([3000, 0, -3000])
+    expect(one.sam.view().balances.inFlight).toEqual([{ from: 'sam', to: 'maya', amountMinor: 3000 }])
+
+    const two = lisbon()
+    two.maya.write(received('r1', 'sam', 'maya', 3000))
+    two.sam.from(two.maya)
+    two.sam.write(claim('c1', 'sam', 'maya', 3000))
+    two.maya.from(two.sam)
+    expect(two.maya.view().payments.every((p) => p.duplicates.length === 0 && !p.held)).toBe(true)
+  })
+
+  it('decided "same payment" by anyone: counts once for good, and both histories say so', () => {
+    const { maya, sam, theo } = duplicate()
+    const decided = choose(theo, 'c1', 'r1', true)
+    sync(maya, sam, theo)
+    for (const peer of [maya, sam, theo]) {
+      expect(question(peer, 'c1', 'r1')).toEqual({ claim: 'c1', record: 'r1', decision: 'same', same: null, two: null })
+      expect(peer.payment('c1').held).toBe(true)
+      expect(nets(peer.view())).toEqual([3000, 0, -3000])
+      expect(peer.view().balances.inFlight).toEqual([])
+      for (const id of ['c1', 'r1']) expect(peer.payment(id).history.at(-1)).toMatchObject({ id: key(decided), kind: 'same-payment', author: 'theo' })
+    }
+    refused('duplicate', () => draftConfirm(maya.set.records(), 'maya', 'c1'))
+    refused('duplicate', () => draftRetract(sam.set.records(), 'sam', 'c1'))
+    // Written past the draft: still counted once.
+    maya.write(confirm('c1'))
+    expect(maya.payment('c1')).toMatchObject({ status: 'confirmed', held: true })
+    expect(nets(maya.view())).toEqual([3000, 0, -3000])
+  })
+
+  it('decided "two payments": the claim follows its own course and counts once confirmed', () => {
+    const { maya, sam } = duplicate()
+    choose(sam, 'c1', 'r1', false)
+    maya.from(sam)
+    expect(question(maya, 'c1', 'r1').decision).toBe('two')
+    expect(maya.payment('c1')).toMatchObject({ status: 'in-flight', held: false })
+    expect(maya.view().balances.inFlight).toEqual([{ from: 'sam', to: 'maya', amountMinor: 3000 }])
+    expect(nets(maya.view())).toEqual([3000, 0, -3000])
+    maya.draft((r) => draftConfirm(r, 'maya', 'c1'))
+    expect(nets(maya.view())).toEqual([0, 3000, -3000])
+    expect(maya.payment('c1').history.map((e) => e.kind)).toEqual(['claimed', 'two-payments', 'confirmed'])
+  })
+
+  it('two different decisions written concurrently contest it again; one that saw both decides', () => {
+    const { maya, sam, theo } = duplicate()
+    const offered = question(theo, 'c1', 'r1').same
+    const same = choose(maya, 'c1', 'r1', true)
+    const two = choose(sam, 'c1', 'r1', false)
+    sync(maya, sam, theo)
+    const q = question(theo, 'c1', 'r1')
+    expect(q.decision).toBe('contested')
+    expect(q.same).not.toBe(offered)
+    expect(theo.payment('c1').held).toBe(true)
+    expect(nets(theo.view())).toEqual([3000, 0, -3000])
+    expect(theo.payment('r1').history.map((e) => [e.kind, e.unseen])).toEqual([
+      ['recorded', []],
+      ['same-payment', [key(two)]],
+      ['two-payments', [key(same)]],
+    ])
+    // A handle offered before the rival decisions arrived is stale.
+    if (offered === null) throw new Error('no handle')
+    refused('stale-view', () => draftDecideDuplicate(theo.set.records(), offered))
+    choose(theo, 'c1', 'r1', false)
+    sync(maya, sam, theo)
+    expect(question(maya, 'c1', 'r1').decision).toBe('two')
+    expect(maya.payment('c1').held).toBe(false)
+  })
+
+  it('two identical decisions written concurrently agree', () => {
+    const { maya, sam, theo } = duplicate()
+    choose(maya, 'c1', 'r1', true)
+    choose(sam, 'c1', 'r1', true)
+    sync(maya, sam, theo)
+    expect(question(theo, 'c1', 'r1').decision).toBe('same')
+  })
+
+  it('a decision written on top of a decided question is ignored: re-deciding could drop a counted payment', () => {
+    const { maya, sam } = duplicate()
+    choose(sam, 'c1', 'r1', false)
+    maya.from(sam)
+    maya.draft((r) => draftConfirm(r, 'maya', 'c1'))
+    sam.from(maya)
+    refused('stale-view', () => draftDecideDuplicate(maya.set.records(), JSON.stringify(['c1', 'r1', [], true]) as never))
+    maya.write(decide('c1', 'r1', true))
+    sam.from(maya)
+    expect(question(sam, 'c1', 'r1').decision).toBe('two')
+    expect(sam.payment('c1').history.map((e) => e.kind)).toEqual(['claimed', 'two-payments', 'confirmed'])
+    expect(nets(sam.view())).toEqual([0, 3000, -3000])
+  })
+
+  it('a decision whose author had not seen both, naming no question, or malformed, is ignored', () => {
+    const { maya, sam, theo } = lisbon()
+    sam.write(claim('c1', 'sam', 'maya', 3000))
+    sam.write(decide('c1', 'r1', false))
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    maya.write(received('r2', 'sam', 'maya', 2000))
+    // Maya decides on her own record before Sam's claim reaches her.
+    maya.write(decide('c1', 'r1', true))
+    sync(maya, sam, theo)
+    theo.write(decide('c1', 'r2', false))
+    theo.write({ type: 'payment.duplicate', claim: 'c1', record: 'r1', same: 'no' })
+    theo.write({ type: 'payment.duplicate', claim: 'c1', record: 'r1', same: false, note: '' })
+    theo.write(decide('r1', 'c1', false))
+    expect(question(theo, 'c1', 'r1').decision).toBe('contested')
+    expect(theo.payment('c1').history.map((e) => e.kind)).toEqual(['claimed'])
+    expect(theo.payment('r2').duplicates).toEqual([])
+  })
+
+  it('one claim and two records are two questions: the claim counts only when both are "two payments"', () => {
+    const { maya, sam, theo } = lisbon()
+    const phone = new Peer('r-maya-phone', 'maya')
+    sync(maya, phone)
+    sam.write(claim('c1', 'sam', 'maya', 3000))
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    sync(maya, sam, theo)
+    choose(theo, 'c1', 'r1', false)
+    sync(maya, sam, theo)
+    expect(theo.payment('c1').held).toBe(false)
+    // Maya's phone, offline all along, recorded it too.
+    phone.write(received('r0', 'sam', 'maya', 3000))
+    sync(maya, sam, theo, phone)
+    expect(theo.payment('c1').duplicates.map((d) => [d.record, d.decision])).toEqual([
+      ['r0', 'contested'],
+      ['r1', 'two'],
+    ])
+    expect(theo.payment('c1').held).toBe(true)
+    expect(nets(theo.view())).toEqual([0, 3000, -3000])
+    choose(theo, 'c1', 'r0', false)
+    expect(theo.payment('c1').held).toBe(false)
+  })
+})
+
+describe('drafts for records and duplicates refuse what the fold would ignore (ADR-0004, second amendment)', () => {
+  it('a record: two different people, a whole positive amount', () => {
+    expect(draftRecord('r1', 'sam', 'maya', 3000, 'Cash')).toEqual(received('r1', 'sam', 'maya', 3000, 'Cash'))
+    refused('values', () => draftRecord('r1', 'maya', 'maya', 3000, ''))
+    refused('values', () => draftRecord('r1', 'sam', 'maya', 0, ''))
+    refused('values', () => draftRecord('r1', 'sam', 'maya', 1.5, ''))
+  })
+
+  it('a held claim can be neither confirmed, retracted nor reopened; a record cannot be confirmed or retracted', () => {
+    const phone = new Peer('r-maya-phone', 'maya')
+    const { maya, sam } = lisbon()
+    sync(maya, phone)
+    sam.write(claim('c1', 'sam', 'maya', 3000))
+    phone.from(sam)
+    phone.write(confirm('c1'))
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    sync(maya, sam, phone)
+    refused('duplicate', () => draftRequestReopen(sam.set.records(), 'sam', 'c1', 'q1', ''))
+    sam.write(claim('c2', 'sam', 'maya', 500))
+    maya.write(received('r2', 'sam', 'maya', 500))
+    sync(maya, sam)
+    refused('duplicate', () => draftConfirm(maya.set.records(), 'maya', 'c2'))
+    refused('duplicate', () => draftRetract(sam.set.records(), 'sam', 'c2'))
+    refused('confirmed', () => draftConfirm(maya.set.records(), 'maya', 'r1'))
+    refused('not-yours', () => draftRetract(maya.set.records(), 'maya', 'r1'))
+    refused('confirmed', () => draftRetract(sam.set.records(), 'sam', 'r1'))
+    sam.draft((r) => draftRequestReopen(r, 'sam', 'r1', 'q1', ''))
+  })
+
+  it('a decision: only from a handle that still matches what the writer holds', () => {
+    const { maya, sam } = duplicate()
+    refused('stale-view', () => draftDecideDuplicate(maya.set.records(), 'garbage' as never))
+    refused('stale-view', () => draftDecideDuplicate(maya.set.records(), JSON.stringify(['c1', 'nope', [], true]) as never))
+    const handle = question(maya, 'c1', 'r1').two
+    if (handle === null) throw new Error('no handle')
+    expect(draftDecideDuplicate(maya.set.records(), handle)).toEqual(decide('c1', 'r1', false))
+    choose(sam, 'c1', 'r1', true)
+    maya.from(sam)
+    refused('stale-view', () => draftDecideDuplicate(maya.set.records(), handle))
   })
 })

@@ -20,6 +20,8 @@ import {
   draftAnswerReopen,
   draftClaim,
   draftConfirm,
+  draftDecideDuplicate,
+  draftRecord,
   draftRequestReopen,
   draftRetract,
   foldPayments,
@@ -58,8 +60,17 @@ export type Op =
   | { t: 'answer'; p: number; req: number; accept: boolean }
   // p claims to q's member and q receives it; then q confirms and p retracts, unseen by each other.
   | { t: 'race'; p: number; q: number; amount: number }
-  // p claims to q's member, q confirms, one of them asks to reopen and the other answers.
-  | { t: 'reopen-round'; p: number; q: number; amount: number; payerAsks: boolean; accept: boolean }
+  // p claims to q's member and q confirms, or q records it; one asks to reopen, the other answers.
+  | { t: 'reopen-round'; p: number; q: number; amount: number; payerAsks: boolean; accept: boolean; recorded: boolean }
+  // p records a payment received from another member; `seen`: one matching a claim p holds.
+  | { t: 'record'; p: number; from: number; amount: number; seen: boolean }
+  // p claims to q's member while q records it from p's member, neither having seen the
+  // other; `differ`: one unit apart, so not a question.
+  | { t: 'duplicate'; p: number; q: number; amount: number; differ: boolean }
+  // p decides a contested duplicate it holds; `redecide`: then, past the draft, the opposite.
+  | { t: 'decide'; p: number; pick: number; same: boolean; redecide: boolean }
+  // A duplicate between p and q, exchanged; then each decides it differently, unseen.
+  | { t: 'rival-decisions'; p: number; q: number; amount: number; same: boolean }
   // A payment record no draft would write, written anyway: the fold must ignore it.
   | { t: 'forge'; p: number; pay: number; kind: number }
   | { t: 'link'; p: number; q: number; seed: number }
@@ -97,7 +108,7 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     restore: 3,
     resolve: 6,
     member: 1,
-    rename: 1,
+    rename: 2,
     currency: 1,
     'merged-contest': 3,
     agree: 2,
@@ -109,6 +120,10 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     answer: 2,
     race: 1,
     'reopen-round': 1,
+    record: 2,
+    duplicate: 2,
+    decide: 2,
+    'rival-decisions': 1,
     forge: 1,
     link: 4,
     deliver: 5,
@@ -137,6 +152,10 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     answer: 0,
     race: 0,
     'reopen-round': 0,
+    record: 1,
+    duplicate: 0,
+    decide: 0,
+    'rival-decisions': 0,
     forge: 0,
     link: 10,
     deliver: 15,
@@ -177,8 +196,12 @@ export function opArb(profile: Profile): fc.Arbitrary<Op> {
     reopen: fc.record({ t: fc.constant('reopen'), p: peer, pay: index }),
     answer: fc.record({ t: fc.constant('answer'), p: peer, req: index, accept: fc.boolean() }),
     race: fc.record({ t: fc.constant('race'), p: peer, q: peer, amount: index }),
-    'reopen-round': fc.record({ t: fc.constant('reopen-round'), p: peer, q: peer, amount: index, payerAsks: fc.boolean(), accept: fc.boolean() }),
-    forge: fc.record({ t: fc.constant('forge'), p: peer, pay: index, kind: fc.nat(4) }),
+    'reopen-round': fc.record({ t: fc.constant('reopen-round'), p: peer, q: peer, amount: index, payerAsks: fc.boolean(), accept: fc.boolean(), recorded: rare(3) }),
+    record: fc.record({ t: fc.constant('record'), p: peer, from: index, amount: index, seen: rare(3) }),
+    duplicate: fc.record({ t: fc.constant('duplicate'), p: peer, q: peer, amount: index, differ: rare(4) }),
+    decide: fc.record({ t: fc.constant('decide'), p: peer, pick: index, same: fc.boolean(), redecide: rare(4) }),
+    'rival-decisions': fc.record({ t: fc.constant('rival-decisions'), p: peer, q: peer, amount: index, same: fc.boolean() }),
+    forge: fc.record({ t: fc.constant('forge'), p: peer, pay: index, kind: fc.nat(6) }),
     link: fc.record({ t: fc.constant('link'), p: peer, q: peer, seed }),
     deliver: fc.record({ t: fc.constant('deliver'), p: peer, q: peer, limit: fc.integer({ min: 1, max: 4 }), seed }),
     gossip: fc.record({ t: fc.constant('gossip'), p: peer, seed }),
@@ -303,7 +326,7 @@ export class Peer {
   }
 }
 
-const PAYMENT_TYPES = ['payment.claim', 'payment.confirm', 'payment.retract', 'reopen.request', 'reopen.answer']
+const PAYMENT_TYPES = ['payment.claim', 'payment.record', 'payment.duplicate', 'payment.confirm', 'payment.retract', 'reopen.request', 'reopen.answer']
 
 const insertSorted = (xs: string[], x: string): void => {
   const i = xs.findIndex((y) => compareText(x, y) < 0)
@@ -426,6 +449,16 @@ export class World {
       this.#writersThisSplit.add(this.#side[this.peers.indexOf(p)] ?? 0)
       if (this.#writersThisSplit.size > 1) this.stats.partitionedWrites = true
     }
+  }
+
+  // p claims to q's member and q records it from p's member, before either sees the other.
+  #duplicate(p: Peer, q: Peer, amount: number, differ: boolean): [string, string] {
+    const claimId = `pay-${p.replica}:${p.nextSeq}`
+    const recordId = `pay-${q.replica}:${q.nextSeq}`
+    const amountMinor = this.#payAmount(amount)
+    this.#write(p, draftClaim(claimId, p.member, q.member, amountMinor, ''))
+    this.#write(q, draftRecord(recordId, p.member, q.member, amountMinor + (differ ? 1 : 0), ''))
+    return [claimId, recordId]
   }
 
   #link(a: Peer, b: Peer, seed: number): void {
@@ -610,17 +643,17 @@ export class World {
         return 'applied'
       }
       case 'confirm': {
-        const pay = this.#payment(p, op.pay, (x) => x.to === p.member && x.status === 'in-flight')
+        const pay = this.#payment(p, op.pay, (x) => x.to === p.member && x.status === 'in-flight' && !x.held)
         this.#write(p, draftConfirm(p.paymentRecords(), p.member, pay.id))
         return 'applied'
       }
       case 'retract': {
-        const pay = this.#payment(p, op.pay, (x) => x.from === p.member && x.status === 'in-flight')
+        const pay = this.#payment(p, op.pay, (x) => x.from === p.member && x.status === 'in-flight' && !x.held)
         this.#write(p, draftRetract(p.paymentRecords(), p.member, pay.id))
         return 'applied'
       }
       case 'reopen': {
-        const pay = this.#payment(p, op.pay, (x) => (x.from === p.member || x.to === p.member) && x.status === 'confirmed')
+        const pay = this.#payment(p, op.pay, (x) => (x.from === p.member || x.to === p.member) && x.status === 'confirmed' && !x.held)
         this.#write(p, draftRequestReopen(p.paymentRecords(), p.member, pay.id, `req-${p.replica}:${p.nextSeq}`, ''))
         return 'applied'
       }
@@ -647,16 +680,63 @@ export class World {
       case 'reopen-round': {
         const q = this.#peer(op.q)
         if (q === p || !this.connected(p, q)) return 'blocked'
-        const id = `pay-${p.replica}:${p.nextSeq}`
-        this.#write(p, draftClaim(id, p.member, q.member, this.#payAmount(op.amount), ''))
-        this.#link(p, q, op.amount)
-        this.#write(q, draftConfirm(q.paymentRecords(), q.member, id))
+        const id = `pay-${(op.recorded ? q : p).replica}:${(op.recorded ? q : p).nextSeq}`
+        if (op.recorded) this.#write(q, draftRecord(id, p.member, q.member, this.#payAmount(op.amount), ''))
+        else {
+          this.#write(p, draftClaim(id, p.member, q.member, this.#payAmount(op.amount), ''))
+          this.#link(p, q, op.amount)
+          this.#write(q, draftConfirm(q.paymentRecords(), q.member, id))
+        }
         this.#link(p, q, op.amount + 1)
         const [asker, answerer] = op.payerAsks ? [p, q] : [q, p]
         const requestId = `req-${asker.replica}:${asker.nextSeq}`
         this.#write(asker, draftRequestReopen(asker.paymentRecords(), asker.member, id, requestId, ''))
         this.#link(p, q, op.amount + 2)
         this.#write(answerer, draftAnswerReopen(answerer.paymentRecords(), answerer.member, requestId, op.accept))
+        return 'applied'
+      }
+      case 'record': {
+        const claimed = at(
+          p.payments().filter((x) => x.kind === 'claim' && x.to === p.member && x.status === 'in-flight'),
+          op.amount,
+        )
+        const [from, amountMinor] = op.seen && claimed !== undefined ? [claimed.from, claimed.amountMinor] : [at(this.#others(p), op.from), this.#payAmount(op.amount)]
+        if (from === undefined) return 'refused'
+        this.#write(p, draftRecord(`pay-${p.replica}:${p.nextSeq}`, from, p.member, amountMinor, ''))
+        return 'applied'
+      }
+      case 'duplicate': {
+        const q = this.#peer(op.q)
+        if (q === p) return 'blocked'
+        this.#duplicate(p, q, op.amount, op.differ)
+        this.#link(p, q, op.amount)
+        return 'applied'
+      }
+      case 'decide': {
+        const open = p.payments().flatMap((x) => (x.kind === 'claim' ? x.duplicates.filter((d) => d.decision === 'contested') : []))
+        const question = at(open, op.pick)
+        const handle = question?.[op.same ? 'same' : 'two']
+        if (question === undefined || handle === undefined || handle === null) return 'refused'
+        this.#write(p, draftDecideDuplicate(p.paymentRecords(), handle))
+        if (op.redecide) {
+          this.stats.forged.push(`${p.replica}:${p.nextSeq}`)
+          this.#write(p, { type: 'payment.duplicate', claim: question.claim, record: question.record, same: !op.same })
+        }
+        return 'applied'
+      }
+      case 'rival-decisions': {
+        const q = this.#peer(op.q)
+        if (q === p || !this.connected(p, q)) return 'blocked'
+        const [claimId, recordId] = this.#duplicate(p, q, op.amount, false)
+        this.#link(p, q, op.amount)
+        for (const [who, same] of [
+          [p, op.same],
+          [q, !op.same],
+        ] as const) {
+          const handle = who.payments().find((x) => x.id === claimId)?.duplicates.find((d) => d.record === recordId)?.[same ? 'same' : 'two']
+          if (handle === undefined || handle === null) throw new Error('rival-decisions: no handle')
+          this.#write(who, draftDecideDuplicate(who.paymentRecords(), handle))
+        }
         return 'applied'
       }
       case 'forge': {
@@ -674,6 +754,10 @@ export class World {
           pay.reopen.filter((q) => q.by === p.member || !party).map((q) => ({ type: 'reopen.answer', requestId: q.id, accept: true }))[0],
           // A claim in someone else's name.
           { type: 'payment.claim', paymentId: `forged-${p.replica}:${p.nextSeq}`, from: pay.to === p.member ? pay.from : pay.to, to: p.member, amountMinor: 100, note: '' },
+          // A record by someone other than the payee it names.
+          { type: 'payment.record', paymentId: `forged-${p.replica}:${p.nextSeq}`, from: p.member, to: pay.to === p.member ? pay.from : pay.to, amountMinor: 100, note: '' },
+          // A decision written having seen the question decided.
+          pay.duplicates.filter((d) => d.decision !== 'contested').map((d) => ({ type: 'payment.duplicate', claim: d.claim, record: d.record, same: d.decision !== 'same' }))[0],
         ]
         const body = at(forged, op.kind)
         if (body === undefined) return 'refused'

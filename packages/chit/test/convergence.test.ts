@@ -63,6 +63,11 @@ describe('convergence: 2 to 6 peers, random partitions, random delivery', () => 
     expect(share('a retract and a confirm concurrent')).toBeGreaterThan(0.2)
     expect(share('a reopen accepted')).toBeGreaterThan(0.1)
     expect(share('an expense version after a confirmed payment, older by its clock than the claim')).toBeGreaterThan(0.3)
+    // At 10 000 runs: 61.1%, 31.9%, 37.9%, 37.6%.
+    expect(share('a claim and a record of one payment, concurrent: contested')).toBeGreaterThan(0.4)
+    expect(share('two different decisions of one duplicate, concurrent')).toBeGreaterThan(0.2)
+    expect(share('a duplicate decided: same payment')).toBeGreaterThan(0.25)
+    expect(share('a duplicate decided: two payments')).toBeGreaterThan(0.25)
     for (const shape of SHAPES) expect([shape, share(shape) > 0.02]).toEqual([shape, true])
     expect(totals.applied / totals.runs).toBeGreaterThan(15)
   })

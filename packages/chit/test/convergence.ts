@@ -41,6 +41,16 @@ export const SHAPES = [
   'a forged payment record, ignored',
   'an expense version inside a confirmed payment',
   'an expense version after a confirmed payment, older by its clock than the claim',
+  'a payee record counted at once',
+  'a record reopened',
+  'a claim and a record of one payment, concurrent: contested',
+  'a duplicate decided: same payment',
+  'a duplicate decided: two payments',
+  'two different decisions of one duplicate, concurrent',
+  'a claim and a record, concurrent, amounts differing',
+  'a record written having seen a claim of the same amount',
+  'a forged payee record, ignored',
+  'a forged decision on a decided question, ignored',
 ] as const
 export type Shape = (typeof SHAPES)[number]
 
@@ -86,6 +96,52 @@ const dotOf = (id: string): Dot => {
 
 // ADR-0004, worked out from the records rather than the fold: who may write each event,
 // what status follows from them, where the barrier falls, and what the balances count.
+// Agreeing current decisions decide; none, or differing, leave the question contested.
+const decisionOf = (decisions: readonly Version[]): 'contested' | 'same' | 'two' => {
+  const current = decisions.filter((d) => !decisions.some((o) => inPast(d.dot, o)))
+  if (current.length === 0) return 'contested'
+  if (current.every((d) => d.body.same === true)) return 'same'
+  return current.every((d) => d.body.same === false) ? 'two' : 'contested'
+}
+
+// Second amendment: which claims and records are questions, how each is decided, and
+// which claims are held, worked out from the records.
+function expectDuplicates(view: View, record: (id: string) => Version, tally: Tally): Set<string> {
+  const held = new Set<string>()
+  const opening = (id: string): Version => record(view.payments.find((p) => p.id === id)?.history[0]?.id ?? '')
+  for (const c of view.payments.filter((p) => p.kind === 'claim')) {
+    for (const r of view.payments.filter((p) => p.kind === 'record' && p.from === c.from && p.to === c.to)) {
+      const both = concurrent(opening(c.id), opening(r.id))
+      const asked = c.duplicates.find((d) => d.record === r.id)
+      must((asked !== undefined) === (both && r.amountMinor === c.amountMinor), `${c.id} ${r.id}: a question iff same amount and concurrent`)
+      must(sameContent(r.duplicates.find((d) => d.claim === c.id), asked), `${c.id} ${r.id}: the same question on both payments`)
+      if (both && r.amountMinor !== c.amountMinor) tally.shapes.add('a claim and a record, concurrent, amounts differing')
+      if (inPast(opening(c.id).dot, opening(r.id)) && r.amountMinor === c.amountMinor) tally.shapes.add('a record written having seen a claim of the same amount')
+      if (asked === undefined) continue
+      const ids = (p: typeof c): string[] => p.history.filter((e) => e.kind === 'same-payment' || e.kind === 'two-payments').map((e) => e.id)
+      const decisions = ids(c)
+        .filter((id) => ids(r).includes(id))
+        .map(record)
+        .filter((d) => d.body.claim === c.id && d.body.record === r.id)
+      for (const d of decisions) {
+        must(inPast(opening(c.id).dot, d) && inPast(opening(r.id).dot, d), `${c.id} ${r.id}: a decision whose author had not seen both`)
+        must(decisionOf(decisions.filter((o) => inPast(o.dot, d))) === 'contested', `${c.id} ${r.id}: a decision counted on top of a decided question`)
+      }
+      const decision = decisionOf(decisions)
+      must(asked.decision === decision, `${c.id} ${r.id}: decision ${asked.decision}, the records say ${decision}`)
+      must((asked.same !== null && asked.two !== null) === (decision === 'contested'), `${c.id} ${r.id}: handles iff contested`)
+      if (decision !== 'two') held.add(c.id)
+      tally.shapes.add(decision === 'same' ? 'a duplicate decided: same payment' : decision === 'two' ? 'a duplicate decided: two payments' : 'a claim and a record of one payment, concurrent: contested')
+      if (decisions.some((a) => decisions.some((b) => a.body.same !== b.body.same && concurrent(a, b)))) tally.shapes.add('two different decisions of one duplicate, concurrent')
+    }
+  }
+  for (const p of view.payments) {
+    must(p.held === held.has(p.id), `${p.id}: held ${p.held}, the questions say ${held.has(p.id)}`)
+    must(p.kind === 'claim' || p.duplicates.every((d) => d.record === p.id), `${p.id}: a record in someone else's question`)
+  }
+  return held
+}
+
 function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: ReadonlySet<string>): void {
   const record = (id: string) => {
     const r = peer.set.get(dotOf(id))
@@ -96,11 +152,14 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
   const expected = new Map(foldBalances(view.expenses, view.members, view.group).net.map((b) => [b.member, b.amountMinor]))
   const flight = new Map<string, number>()
   const versions = view.expenses.flatMap((e) => e.history.map((event) => event.id))
+  const held = expectDuplicates(view, record, tally)
   for (const p of view.payments) {
     const [first, ...rest] = p.history
-    must(first?.kind === 'claimed' && first.author === p.from && rest.every((e) => e.kind !== 'claimed'), `${p.id}: one claim, by the payer`)
+    const opened = p.kind === 'claim' ? first?.kind === 'claimed' && first.author === p.from : first?.kind === 'recorded' && first.author === p.to
+    must(opened && rest.every((e) => e.kind !== 'claimed' && e.kind !== 'recorded'), `${p.id}: one claim by the payer, or one record by the payee`)
     if (first === undefined) continue
     const claim = record(first.id)
+    must(claim.body.type === (p.kind === 'claim' ? 'payment.claim' : 'payment.record'), `${p.id}: kind is the opening record's type`)
     must(claim.body.amountMinor === p.amountMinor && claim.body.to === p.to, `${p.id}: the amount and payee are the claim's (I10)`)
     for (const e of p.history) {
       must(!forged.has(e.id), `${p.id}: a forged record counted`)
@@ -115,15 +174,20 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
     }
     const confirms = p.history.filter((e) => e.kind === 'confirmed')
     const retracts = p.history.filter((e) => e.kind === 'retracted')
+    must(p.kind === 'claim' || confirms.length + retracts.length === 0, `${p.id}: a confirm or retract counted on a record`)
+    // A record stands in for the confirm a request must have seen.
+    const agreed = p.kind === 'claim' ? confirms : [first]
     for (const r of retracts) must(!confirms.some((c) => inPast(dotOf(c.id), record(r.id))), `${p.id}: a retract counted after a confirm its author had seen`)
-    for (const q of p.history.filter((e) => e.kind === 'reopen-requested')) must(confirms.some((c) => inPast(dotOf(c.id), record(q.id))), `${p.id}: a reopen asked before any confirm`)
+    for (const q of p.history.filter((e) => e.kind === 'reopen-requested')) must(agreed.some((c) => inPast(dotOf(c.id), record(q.id))), `${p.id}: a reopen asked before any confirm`)
     const reopened = p.reopen.some((q) => q.answer === 'accepted')
-    const status = retracts.length > 0 || reopened ? 'void' : confirms.length > 0 ? 'confirmed' : 'in-flight'
+    const status = retracts.length > 0 || reopened ? 'void' : agreed.length > 0 ? 'confirmed' : 'in-flight'
     must(p.status === status, `${p.id}: status ${p.status}, the events say ${status}`)
     const inside = barrierOf(peer.set.records(), view.expenses, p.id) ?? []
     must(sameContent(inside, versions.filter((id) => inPast(dotOf(id), claim))), `${p.id}: inside is the claim's causal past`)
 
-    if (p.status === 'confirmed') tally.shapes.add('a payment confirmed')
+    if (p.status === 'confirmed' && p.kind === 'claim') tally.shapes.add('a payment confirmed')
+    if (p.status === 'confirmed' && p.kind === 'record') tally.shapes.add('a payee record counted at once')
+    if (reopened && p.kind === 'record') tally.shapes.add('a record reopened')
     if (retracts.some((r) => !confirms.some((c) => r.unseen.includes(c.id)))) tally.shapes.add('a payment retracted, nobody confirming')
     if (retracts.some((r) => confirms.some((c) => r.unseen.includes(c.id) && c.unseen.includes(r.id)))) tally.shapes.add('a retract and a confirm concurrent')
     if (p.reopen.some((q) => q.answer === 'pending')) tally.shapes.add('a reopen request still unanswered')
@@ -132,7 +196,7 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
     if (p.status === 'confirmed' && inside.length > 0) tally.shapes.add('an expense version inside a confirmed payment')
     if (p.status === 'confirmed' && versions.some((id) => !inside.includes(id) && record(id).wall < claim.wall)) tally.shapes.add('an expense version after a confirmed payment, older by its clock than the claim')
 
-    if (p.status === 'void' || !known.has(p.from) || !known.has(p.to)) continue
+    if (p.status === 'void' || held.has(p.id) || !known.has(p.from) || !known.has(p.to)) continue
     if (p.status === 'confirmed') {
       expected.set(p.from, (expected.get(p.from) ?? 0) + p.amountMinor)
       expected.set(p.to, (expected.get(p.to) ?? 0) - p.amountMinor)
@@ -143,7 +207,10 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
   }
   must(sameContent(view.balances.net.map((b) => [b.member, b.amountMinor]), [...expected.entries()].sort(([a], [b]) => (a < b ? -1 : 1))), 'net is expenses plus confirmed payments')
   must(sameContent(view.balances.inFlight.map((d) => `${d.from} ${d.to} ${d.amountMinor}`), [...flight.entries()].map(([k, n]) => `${k} ${n}`).sort(compareText)), 'in flight is the unconfirmed claims, per direction')
-  if (peer.set.records().some((r) => forged.has(`${r.dot.replica}:${r.dot.seq}`))) tally.shapes.add('a forged payment record, ignored')
+  const fakes = peer.set.records().filter((r) => forged.has(`${r.dot.replica}:${r.dot.seq}`))
+  if (fakes.length > 0) tally.shapes.add('a forged payment record, ignored')
+  if (fakes.some((r) => r.body.type === 'payment.record')) tally.shapes.add('a forged payee record, ignored')
+  if (fakes.some((r) => r.body.type === 'payment.duplicate')) tally.shapes.add('a forged decision on a decided question, ignored')
 }
 
 // The required properties, on one peer's whole View.

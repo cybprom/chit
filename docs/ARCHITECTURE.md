@@ -186,9 +186,11 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 | `expense.rev` | expenseId, money?, words? | a version of an expense; carries only the groups it changes |
 | `expense.remove` | expenseId, note | a version that removes it; changes every group |
 | `payment.claim` | paymentId, from, to, amountMinor, note | "I've sent it" |
-| `payment.confirm` | paymentId | valid only from `to` |
-| `payment.retract` | paymentId | valid only from `from`, only while unconfirmed |
-| `reopen.request` | paymentId, requestId, note | either party, once confirmed |
+| `payment.record` | paymentId, from, to, amountMinor, note | "They paid me": valid only from `to`; counts at once |
+| `payment.confirm` | paymentId | valid only from `to`, on a claim |
+| `payment.retract` | paymentId | valid only from `from`, on a claim, only while unconfirmed |
+| `payment.duplicate` | claim, record, same | anyone; decides whether a concurrent claim and record are one payment |
+| `reopen.request` | paymentId, requestId, note | either party, once confirmed or recorded |
 | `reopen.answer` | requestId, accept | valid only from the other party |
 
 `money` = `{ amountMinor, currency, rate?, payers[], split: { kind, shares[] } }`, where a
@@ -268,15 +270,20 @@ what each is still owed, so pairwise rows always add up to net (ADR-0016).
 ### Payments and the barrier
 
 ```
- claim ──► confirm ──► [reopen.request ──► reopen.answer(accept)] ──► void
-   │
-   └──► retract (payer only, only before confirm) ──► void
+ claim ──► confirm ──┬──► [reopen.request ──► reopen.answer(accept)] ──► void
+                     │
+ record ─────────────┘   (payee only; counts at once)
+
+ claim ──► retract (payer only, only before confirm) ──► void
 ```
 
 - A payment is a fixed amount between two members. It never recomputes.
 - **Balance arithmetic is a plain sum**: shares of live expenses minus confirmed payments.
   A claim in flight moves nothing and is shown apart. A late expense changes the
   residual; it never changes a payment.
+- A claim and a payee's record between the same two people, for the same amount,
+  written concurrently, count once: the record counts, the claim is held until someone
+  decides "two payments" (ADR-0004, second amendment).
 - The **barrier** is a classification, not arithmetic. An expense version is *inside* a
   confirmed payment iff it is in the causal past of the claim. Otherwise it lands after
   the barrier (`09-settle-4-confirmed-history`). Wall-clock time plays no part.

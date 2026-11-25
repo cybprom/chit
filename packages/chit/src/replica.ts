@@ -14,7 +14,20 @@ import {
   type Values,
 } from './fold/expenses.ts'
 import { fold, type View } from './fold/index.ts'
-import { barrierOf, draftAnswerReopen, draftClaim, draftConfirm, draftRequestReopen, draftRetract, PaymentError, type PaymentId, type RequestId } from './fold/payments.ts'
+import {
+  barrierOf,
+  draftAnswerReopen,
+  draftClaim,
+  draftConfirm,
+  draftDecideDuplicate,
+  draftRecord,
+  draftRequestReopen,
+  draftRetract,
+  type DuplicateChoice,
+  PaymentError,
+  type PaymentId,
+  type RequestId,
+} from './fold/payments.ts'
 import type { Metrics } from './metrics.ts'
 import { type Part, type Payer, payersOf, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 import { type Body, type FoldRecord, forFold, isName, isRecord, type MemberId, type Record, sameContent } from './record.ts'
@@ -39,6 +52,9 @@ export type ExpenseInput = {
 
 // "I've sent it": this device's member paid `to`. Counts once `to` confirms (ADR-0004).
 export type PaymentInput = { readonly to: MemberId; readonly amountMinor: number; readonly note?: string }
+
+// "They paid me": `from` paid this device's member. Counts at once (ADR-0004).
+export type ReceivedInput = { readonly from: MemberId; readonly amountMinor: number; readonly note?: string }
 
 export type ReplicaOptions = {
   readonly storage: StorageAdapter
@@ -356,6 +372,21 @@ export class Replica {
       return [draftClaim(id, this.member, input.to, input.amountMinor, input.note ?? '')]
     })
     return id
+  }
+
+  async recordPayment(input: ReceivedInput): Promise<PaymentId> {
+    const id = hex(this.#options.runtime.randomBytes(16))
+    await this.#commit(() => {
+      if (!this.#view.members.some((m) => m.id === input.from)) throw new ReplicaError('unknown-member')
+      return [draftRecord(id, input.from, this.member, input.amountMinor, input.note ?? '')]
+    })
+    return id
+  }
+
+  // A claim and a record that may be one payment. Refused as stale, writing nothing, if
+  // the question is no longer as it was shown.
+  async decideDuplicate(choice: DuplicateChoice): Promise<void> {
+    await this.#commit(() => [draftDecideDuplicate(this.#records(), choice)])
   }
 
   async confirmPayment(id: PaymentId): Promise<void> {

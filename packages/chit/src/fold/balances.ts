@@ -10,7 +10,7 @@ import type { PaymentView } from './payments.ts'
 export type Balance = { readonly member: MemberId; readonly amountMinor: number }
 export type Debt = { readonly from: MemberId; readonly to: MemberId; readonly amountMinor: number }
 // net and pairwise count confirmed payments. inFlight: claims not yet confirmed, summed per
-// direction; they move no balance (ADR-0004).
+// direction; they move no balance. Held claims count in neither (ADR-0004).
 export type Balances = { readonly net: readonly Balance[]; readonly pairwise: readonly Debt[]; readonly inFlight: readonly Debt[] }
 
 export type Uncounted = 'foreign-currency' | 'unknown-member'
@@ -50,7 +50,8 @@ export function foldBalances(expenses: readonly ExpenseView[], members: readonly
 
   const flight = new Map<string, Debt>()
   for (const p of payments) {
-    if (p.uncounted !== undefined || p.status === 'void') continue
+    // A held claim may be the same money as a record that already counts (ADR-0004).
+    if (p.uncounted !== undefined || p.status === 'void' || p.held) continue
     if (p.status === 'confirmed') {
       net.set(p.from, (net.get(p.from) ?? 0) + p.amountMinor)
       net.set(p.to, (net.get(p.to) ?? 0) - p.amountMinor)
