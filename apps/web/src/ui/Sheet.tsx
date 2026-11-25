@@ -4,6 +4,7 @@
 import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronLeft, Search } from './icons.tsx'
+import { listItem } from './ListSection.tsx'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 
@@ -103,11 +104,13 @@ type FrameProps = {
   back?: (() => void) | undefined
   // Content sheets run near the full height; the body scrolls, the footer stays.
   tall?: boolean
+  // Stays above the scrolling body: a search field (DESIGN §3 Surface, sheet).
+  head?: ReactNode
   footer?: ReactNode
   children: ReactNode
 }
 
-export function SheetFrame({ title, onClose, returnTo, back, tall = false, footer, children }: FrameProps) {
+export function SheetFrame({ title, onClose, returnTo, back, tall = false, head, footer, children }: FrameProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const { dismiss, drag, offset, closing } = useDismiss(dialog)
@@ -117,7 +120,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, foote
     if (element === null) return
     element.showModal()
     // React keeps autoFocus to itself, so showModal would land on Cancel; open on the choice.
-    element.querySelector<HTMLElement>('[aria-current]')?.focus()
+    element.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
     return () => {
       element.close()
       returnTo.current?.focus()
@@ -168,6 +171,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, foote
               </button>
             </div>
           </div>
+          {head}
           {/* Inset 4, so a control's ring is not clipped by the scroll. */}
           <div className="-m-4 flex min-h-0 flex-col gap-14 overflow-y-auto p-4">{children}</div>
           {footer}
@@ -186,16 +190,14 @@ export function SheetList({ rows, current, onPick }: { rows: readonly SheetRow[]
     <ul>
       {rows.map((row, i) => {
         const picked = row.key === current
-        // No line touches the selected fill: none under it, none over it (03-create-group-currency).
-        const ruled = !picked && rows[i + 1]?.key !== current && i < rows.length - 1
         const name = picked ? 'type-row-name-move' : 'type-row-name'
         return (
-          <li key={row.key} className={ruled ? 'border-b border-line' : ''}>
+          <li key={row.key} className={listItem(i === rows.length - 1)}>
             <button
               type="button"
               aria-current={picked || undefined}
               onClick={() => close(() => onPick(row.key))}
-              className={`focus-ring flex min-h-tap w-full items-center gap-12 rounded-tile px-12 py-10 text-left text-ink ${RELEASE} ${picked ? 'bg-selected' : 'hover:bg-field active:bg-selected'}`}
+              className={`focus-ring flex min-h-tap w-full items-center gap-12 rounded-tile px-12 py-6 text-left text-ink ${RELEASE} ${picked ? 'bg-selected' : 'hover:bg-field active:bg-selected'}`}
             >
               {row.lead}
               {row.line === undefined ? (
@@ -235,28 +237,31 @@ type SheetProps = {
   search?: string
 }
 
-// A sheet that is only a list to pick from.
+// A sheet that is only a list to pick from. With a search, the field stays at the top and the
+// current choice comes first, directly under it; the list opens scrolled to the top (DESIGN §3).
 export function Sheet({ label, rows, current, onPick, onClose, returnTo, search }: SheetProps) {
   const [query, setQuery] = useState('')
   const searchId = useId()
+  const ordered = search === undefined ? rows : [...rows.filter((row) => row.key === current), ...rows.filter((row) => row.key !== current)]
+  const field =
+    search === undefined ? undefined : (
+      <div data-field className="flex min-h-tap shrink-0 items-center gap-8 rounded-key border border-field bg-field px-14 text-ink-secondary field-typing">
+        <Search size={16} />
+        <input
+          type="search"
+          aria-labelledby={searchId}
+          placeholder={search}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          className="min-h-tap w-full min-w-0 bg-field text-ink caret-ink outline-none focus-visible:outline-none type-body placeholder-quiet"
+        />
+      </div>
+    )
   return (
-    <SheetFrame title={<span id={searchId}>{label}</span>} onClose={onClose} returnTo={returnTo}>
-      {search !== undefined && (
-        <div data-field className="flex min-h-tap shrink-0 items-center gap-8 rounded-key border border-field bg-field px-14 text-ink-secondary field-typing">
-          <Search size={16} />
-          <input
-            type="search"
-            aria-labelledby={searchId}
-            placeholder={search}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            className="min-h-tap w-full min-w-0 bg-field text-ink caret-ink outline-none focus-visible:outline-none type-body placeholder-quiet"
-          />
-        </div>
-      )}
-      <SheetList rows={rows.filter((row) => matches(row, query))} current={current} onPick={onPick} />
+    <SheetFrame title={<span id={searchId}>{label}</span>} onClose={onClose} returnTo={returnTo} head={field}>
+      <SheetList rows={ordered.filter((row) => matches(row, query))} current={current} onPick={onPick} />
     </SheetFrame>
   )
 }

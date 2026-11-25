@@ -6,18 +6,18 @@ import type { Face } from '../people.ts'
 import { ArrowRightLeft, ChevronDown, ChevronRight, ChevronUp } from './icons.tsx'
 import { Initials, type InitialsSize, InitialsStack } from './Initials.tsx'
 import { Link } from './Link.tsx'
+import { LIST_ITEM } from './ListSection.tsx'
 import { signalWash } from './signal.ts'
 import { Words } from './Words.tsx'
 
-// Neutral rows are divided by 1px --line, the last with none; washed rows are cards
-// 6 apart (DESIGN §3 Surface).
-const DIVIDED = 'border-b border-line last:border-b-0'
-const NEUTRAL = `flex items-center gap-12 p-12 ${DIVIDED}`
+// Neutral rows are divided by 1px --line in the gap between them, the last with none
+// (DESIGN §3 Lists); washed rows are cards 6 apart (DESIGN §3 Surface).
+const NEUTRAL = 'flex items-center gap-12 px-12 py-8'
 const WASHED = 'flex items-center gap-12 rounded-row px-12 py-14'
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 // A row that opens something: the row states of DESIGN §3 States, the ring outside it.
 // The radius is the selected row's, so the fill keeps inside the list's corners.
-const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile p-12 ${RELEASE} hover:bg-field active:bg-selected`
+const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile px-12 py-8 ${RELEASE} hover:bg-field active:bg-selected`
 
 type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode }
 
@@ -33,10 +33,17 @@ function Row({ lead, title, line, amount, signal, href, trail }: RowProps) {
       {trail}
     </>
   )
-  if (href === undefined) return <li className={signal ? `${WASHED} ${signalWash(signal)}` : NEUTRAL}>{content}</li>
+  if (href === undefined)
+    return signal ? (
+      <li className={`${WASHED} ${signalWash(signal)}`}>{content}</li>
+    ) : (
+      <li className={LIST_ITEM}>
+        <div className={NEUTRAL}>{content}</div>
+      </li>
+    )
   // A washed row keeps its wash under the pointer: the signal does not flicker (DESIGN §10, local).
   return (
-    <li className={signal ? '' : DIVIDED}>
+    <li className={signal ? '' : LIST_ITEM}>
       <Link href={href} className={signal ? `focus-ring ${WASHED} ${signalWash(signal)}` : NEUTRAL_LINK}>
         {content}
       </Link>
@@ -104,11 +111,13 @@ export function SummaryRow({ title, line, amount, signal }: { title: string; lin
 // The quiet owed-to-you list when it is long: one line per person (06-add-expense-saved-2).
 export function CompactRow({ face, name, line, amount }: { face: Face; name: string; line: string; amount: string }) {
   return (
-    <li className="flex items-center gap-10 border-b border-line px-10 py-8 last:border-b-0">
-      <Initials face={face} size="value" />
-      <span className="min-w-0 flex-1 truncate type-row-name text-ink">{name}</span>
-      <span className="shrink-0 type-secondary text-ink-secondary">{line}</span>
-      <span className="shrink-0 type-row-figure text-ink">{amount}</span>
+    <li className={LIST_ITEM}>
+      <div className="flex items-center gap-10 px-10 py-4">
+        <Initials face={face} size="value" />
+        <span className="min-w-0 flex-1 truncate type-row-name text-ink">{name}</span>
+        <span className="shrink-0 type-secondary text-ink-secondary">{line}</span>
+        <span className="shrink-0 type-row-figure text-ink">{amount}</span>
+      </div>
     </li>
   )
 }

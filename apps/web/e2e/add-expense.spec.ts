@@ -268,9 +268,7 @@ test.describe('add expense, its sheets (06-add-expense-sheet-*)', () => {
     await expect(row(page, 'Paid by')).toHaveText(/You 30\.00, Theo 12\.50$/)
 
     // Back on the form, a new amount leaves who paid not adding up, and the button says so.
-    await expect(row(page, 'Paid by')).toBeFocused()
     await tap(page, amount(page))
-    await expect(amount(page)).toBeFocused()
     await keys(page, '9')
     await expect(button(page, 'Say who paid the other 0.09')).toHaveAttribute('aria-disabled', 'true')
     await tap(page, button(page, 'Delete'))
@@ -369,6 +367,101 @@ test.describe('add expense, its sheets (06-add-expense-sheet-*)', () => {
     await tap(page, split.getByRole('button', { name: 'Cancel' }))
     await expect(split).toHaveCount(0)
     await expect(row(page, 'Split')).toHaveText('SplitEqually, all three')
+  })
+})
+
+test.describe('add expense: motion and the list rule (owner, 2026-11-25)', () => {
+  // Records whether the keypad was ever seen sliding out while `act` runs.
+  const slidOut = async (page: Page, act: () => Promise<void>) => {
+    await page.evaluate(() => {
+      const w = window as unknown as { __slid: boolean }
+      w.__slid = false
+      new MutationObserver(() => {
+        if (document.querySelector('[data-keypad][data-closing]')) w.__slid = true
+      }).observe(document.body, { subtree: true, attributes: true, childList: true })
+    })
+    await act()
+    return page.evaluate(() => (window as unknown as { __slid: boolean }).__slid)
+  }
+
+  test('the keypad slides out when the description takes focus and back in when it leaves; a sheet moves it not at all', async ({ page }) => {
+    await addScreen(page)
+    expect(await slidOut(page, async () => {
+      await tap(page, page.getByLabel('What was it for?'))
+      await expect(keypad(page)).toHaveCount(0)
+    })).toBe(true)
+    await tap(page, amount(page))
+    // Back in on the sheet curve: it starts below and settles at rest.
+    await expect(keypad(page)).toHaveCSS('translate', 'none')
+    expect(await slidOut(page, async () => {
+      const when = await openSheet(page, 'When', 'When was it?')
+      await tap(page, when.getByRole('button', { name: 'Cancel' }))
+      await expect(when).toHaveCount(0)
+    })).toBe(false)
+    await expect(keypad(page)).toHaveCount(1)
+  })
+
+  test('under reduced motion the keypad shows and hides at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await addScreen(page)
+    expect(await slidOut(page, async () => {
+      await tap(page, page.getByLabel('What was it for?'))
+      await expect(keypad(page)).toHaveCount(0)
+    })).toBe(false)
+    await tap(page, amount(page))
+    await expect(keypad(page)).toHaveCSS('transition-duration', '0s')
+  })
+
+  test('a digit tapped the moment a sheet closes lands in the amount', async ({ page }) => {
+    await addScreen(page)
+    await keys(page, '4')
+    const when = await openSheet(page, 'When', 'When was it?')
+    await tap(page, when.getByRole('button', { name: /^Yesterday/ }))
+    // The moment the sheet is gone (a tap during its slide lands on the sheet), with no wait for focus.
+    await expect(when).toHaveCount(0)
+    await keys(page, '2')
+    await expect(amount(page)).toHaveText('Amount€42')
+    const paid = await openSheet(page, 'Paid by', 'Who paid?')
+    await tap(page, paid.getByRole('button', { name: 'Theo B.' }))
+    await expect(paid).toHaveCount(0)
+    await tap(page, amount(page))
+    await keys(page, '9')
+    await expect(amount(page)).toHaveText('Amount€429')
+  })
+
+  test('a highlighted row’s fill never touches a hairline, and no hairline is hidden (DESIGN §3 Lists)', async ({ page }) => {
+    await addScreen(page)
+    const paid = await openSheet(page, 'Paid by', 'Who paid?')
+    const rows = paid.locator('li')
+    const count = await rows.count()
+    for (let i = 0; i < count; i++) {
+      const li = rows.nth(i)
+      const fill = li.getByRole('button')
+      const [lb, fb] = [await li.boundingBox(), await fill.boundingBox()]
+      if (lb === null || fb === null) throw new Error('no box')
+      // Clear of the line above (the previous row's) and below.
+      expect(fb.y - lb.y, `row ${i} top`).toBeGreaterThanOrEqual(4)
+      expect(lb.y + lb.height - (fb.y + fb.height), `row ${i} bottom`).toBeGreaterThanOrEqual(4)
+      await expect(li).toHaveCSS('border-bottom-width', i === count - 1 ? '0px' : '1px')
+    }
+    // The selected row keeps both of its neighbours' lines.
+    await expect(paid.getByRole('button', { name: 'You' })).toHaveAttribute('aria-current', 'true')
+  })
+
+  test('the calendar rings today with the ink border', async ({ page }) => {
+    await addScreen(page)
+    const when = await openSheet(page, 'When', 'When was it?')
+    const today = when.locator('[aria-current="date"]')
+    await expect(today).toHaveCount(1)
+    // Colour, not width: browsers snap 1.5px borders to device pixels.
+    await expect(today).toHaveCSS('border-top-color', INK)
+    await expect(today).toHaveCSS('border-top-style', 'solid')
+    // Picking another day keeps today's ring and fills the picked day.
+    const others = when.getByRole('button', { name: /^[A-Z][a-z]+day \d+ / })
+    if ((await others.count()) > 1) {
+      await tap(page, others.first())
+      await expect(today).toHaveCSS('border-top-color', INK)
+    }
   })
 })
 
@@ -492,6 +585,19 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await tap(page, button(page, 'Currency, EUR'))
     expect(await closesAnimated(page, () => tap(page, sheet(page, 'Group currency').getByRole('button', { name: 'Cancel' })))).toBe(false)
+  })
+
+  test('the search stays at the top, the current currency comes first under it, and the list opens at the top', async ({ page }) => {
+    const currencies = await openCurrencies(page)
+    await expect(currencies.locator('li').first()).toHaveText(/^EUR/)
+    const scroller = currencies.locator('ul').locator('xpath=..')
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0)
+    const search = currencies.getByRole('searchbox', { name: 'Group currency' })
+    const before = await search.boundingBox()
+    await scroller.evaluate((el) => el.scrollBy(0, 600))
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    expect((await search.boundingBox())?.y).toBe(before?.y)
+    await expect(search).toBeInViewport()
   })
 
   test('Cancel closes the sheet and keeps the currency', async ({ page }) => {

@@ -1,17 +1,41 @@
 // The keypad tray (DESIGN §3 Surface): --surface, top radius 28, padding 14 14 28, keys
 // --page radius 14, 50 high, 8 apart. Identical in every state, decimal bottom-left, so
 // nothing under the thumb changes meaning. Enters on the sheet curve (§3 Motion).
+import { useEffect, useRef, useState } from 'react'
 import type { Key } from '../screens/add-expense-model.ts'
 import { Delete } from './icons.tsx'
 
 const KEYS: readonly Key[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del']
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 
-export function Keypad({ onKey, decimal }: { onKey: (key: Key) => void; decimal: boolean }) {
+// Slides up when it appears and down when it goes, on the sheet's curves; under reduced
+// motion it shows and hides at once (DESIGN §3 Motion). A sheet opening over it moves nothing.
+export function Keypad({ open, onKey, decimal }: { open: boolean; onKey: (key: Key) => void; decimal: boolean }) {
+  const [mounted, setMounted] = useState(open)
+  const tray = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (open) return setMounted(true)
+    const element = tray.current
+    if (element === null || matchMedia('(prefers-reduced-motion: reduce)').matches) return setMounted(false)
+    const gone = () => setMounted(false)
+    const ended = (event: TransitionEvent) => event.target === element && gone()
+    element.addEventListener('transitionend', ended)
+    // A transition that never runs still ends.
+    const timer = setTimeout(gone, 400)
+    return () => {
+      element.removeEventListener('transitionend', ended)
+      clearTimeout(timer)
+    }
+  }, [open])
+  // Reduced motion: gone at once, with no closing frame (DESIGN §3 Motion).
+  if (!mounted || (!open && matchMedia('(prefers-reduced-motion: reduce)').matches)) return null
   return (
     <div
+      ref={tray}
       data-keypad
-      className="grid shrink-0 grid-cols-3 gap-8 rounded-t-sheet bg-surface px-14 pt-14 pb-28 transition-transform duration-(--duration-sheet-open) ease-sheet starting:translate-y-full"
+      data-closing={open ? undefined : true}
+      inert={!open}
+      className="keypad-motion grid shrink-0 grid-cols-3 gap-8 rounded-t-sheet bg-surface px-14 pt-14 pb-28"
     >
       {KEYS.map((key) => {
         // A currency with no minor unit has no decimal key; the slot stays, empty.

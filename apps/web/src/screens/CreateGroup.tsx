@@ -11,7 +11,7 @@ import { Command } from '../ui/Command.tsx'
 import { Field, FieldBox, Input } from '../ui/Field.tsx'
 import { ChevronRight, Pencil, UserPlus } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
-import { ListSection, ListSheet } from '../ui/ListSection.tsx'
+import { ListSection, ListSheet, listItem } from '../ui/ListSection.tsx'
 import { Disclosure, Expand } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Sheet } from '../ui/Sheet.tsx'
@@ -22,22 +22,23 @@ const DEFAULT_CURRENCY = 'EUR'
 // You and three others before the rest fold into "N more" (03-create-group-ready).
 const SHOWN = 3
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
-// Divided by 1px --line, the last row with none. Given, not :last-child: the rows behind
-// the fold are a second list, and the divider runs across the join.
-const divided = (last: boolean): string => (last ? '' : 'border-b border-line')
+// Rows of a list (DESIGN §3 Lists). `last` is given, not :last-child: the rows behind the fold
+// are a second list, and the divider runs across the join.
 
 // Two people may share a name, so a row's identity is a key given when it is added.
 type Person = { readonly key: number; readonly name: string }
 
 function PersonLine({ face, name, line, last, children }: { face: Face; name: string; line: string; last: boolean; children?: ReactNode }) {
   return (
-    <li className={`flex items-center gap-12 px-12 py-10 ${divided(last)}`}>
-      <Initials face={face} size="row" />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate type-row-name text-ink">{name}</span>
-        <span className="truncate type-secondary text-ink-secondary">{line}</span>
+    <li className={listItem(last)}>
+      <div className="flex items-center gap-12 px-12 py-6">
+        <Initials face={face} size="row" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate type-row-name text-ink">{name}</span>
+          <span className="truncate type-secondary text-ink-secondary">{line}</span>
+        </div>
+        {children}
       </div>
-      {children}
     </li>
   )
 }
@@ -48,7 +49,7 @@ function PersonLine({ face, name, line, last, children }: { face: Face; name: st
 function EditLine({ face, value, last, onChange, onDone }: { face: Face; value: string; last: boolean; onChange: (name: string) => void; onDone: () => void }) {
   const id = useId()
   return (
-    <li className={divided(last)}>
+    <li className={listItem(last)}>
       <div className="flex items-center gap-12 rounded-tile border border-line px-12 py-8 field-typing">
         <Initials face={face} size="row" />
         <div className="flex min-h-tap min-w-0 flex-1">

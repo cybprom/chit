@@ -81,12 +81,14 @@ function Grid({ month, today, picked, onPick }: { month: Month; today: string; p
                 <span className="type-figure-plain">{day.day}</span>
               </span>
             ) : (
+              // Today is ringed with the 1.5px ink border; the picked day is also filled --selected.
               <button
                 type="button"
                 aria-label={dateName(day.date)}
+                aria-current={day.date === today ? 'date' : undefined}
                 aria-pressed={day.date === picked}
                 onClick={() => onPick(day.date)}
-                className={`focus-ring flex size-tap items-center justify-center rounded-pill type-body text-ink ${RELEASE} ${day.date === picked ? 'border-ink bg-selected' : 'hover:bg-field active:bg-selected'}`}
+                className={`focus-ring flex size-tap items-center justify-center rounded-pill type-body text-ink ${RELEASE} ${day.date === today || day.date === picked ? 'border-ink' : ''} ${day.date === picked ? 'bg-selected' : 'hover:bg-field active:bg-selected'}`}
               >
                 <span className="type-figure-plain">{day.day}</span>
               </button>

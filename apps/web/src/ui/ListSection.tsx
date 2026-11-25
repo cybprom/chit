@@ -20,6 +20,12 @@ export function ListSection({ label, labelId, aside, children }: { label: string
   )
 }
 
+// A row of a list or sheet (DESIGN §3 Lists): 4 clear above and below, the hairline in the
+// gap between rows. A highlighted row's rounded fill sits inside that, so it never touches a
+// line, and no line is ever hidden. `last` drops the line under the final row.
+export const listItem = (last: boolean): string => `py-4 ${last ? '' : 'border-b border-line'}`
+export const LIST_ITEM = 'border-b border-line py-4 last:border-b-0'
+
 // The white list sheet: radius 24, inset 4 (DESIGN §3 Surface). Rows of your move sit 6 apart.
 export function ListSheet({ move = false, children }: { move?: boolean; children: ReactNode }) {
   return <div className={`flex flex-col rounded-list bg-surface p-4 ${move ? 'gap-6' : ''}`}>{children}</div>

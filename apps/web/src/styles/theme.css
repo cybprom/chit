@@ -246,9 +246,23 @@
   &[data-closing] { translate: 0 100%; transition: translate var(--duration-sheet-close) var(--ease-close); }
 }
 
-/* One per role: face, size, weight, line height, tracking (ADR-0012, DESIGN §2). */
+/* The keypad tray (DESIGN §3 Motion): up at 260ms on the sheet curve when it appears, down at
+   200ms ease-in when it goes; under reduced motion it shows and hides at once (owner, 2026-11-25). */
+@utility keypad-motion {
+  transition: translate var(--duration-sheet-open) var(--ease-sheet);
+  @starting-style { translate: 0 100%; }
+  &[data-closing] { translate: 0 100%; transition: translate var(--duration-sheet-close) var(--ease-close); }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    @starting-style { translate: none; }
+  }
+}
+/* One per role: face, size, weight, line height, tracking (ADR-0012, DESIGN §2). Roboto Flex
+   roles fix the optical size at the font's default: auto sizing picks its condensed display
+   cut at large sizes, which with the frames' tracking sets digits too close (DESIGN §2). */
 @utility type-entry {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-entry);
   font-weight: var(--text-entry--font-weight);
   line-height: var(--text-entry--line-height);
@@ -256,6 +270,7 @@
 }
 @utility type-display {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-display);
   font-weight: var(--text-display--font-weight);
   line-height: var(--text-display--line-height);
@@ -263,6 +278,7 @@
 }
 @utility type-move {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-move);
   font-weight: var(--text-move--font-weight);
   line-height: var(--text-move--line-height);
@@ -270,6 +286,7 @@
 }
 @utility type-share {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-share);
   font-weight: var(--text-share--font-weight);
   line-height: var(--text-share--line-height);
@@ -277,6 +294,7 @@
 }
 @utility type-keypad {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-keypad);
   font-weight: var(--text-keypad--font-weight);
   line-height: var(--text-keypad--line-height);
@@ -284,6 +302,7 @@
 }
 @utility type-row-figure-move {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-row-figure-move);
   font-weight: var(--text-row-figure-move--font-weight);
   line-height: var(--text-row-figure-move--line-height);
@@ -291,6 +310,7 @@
 }
 @utility type-row-figure {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-row-figure);
   font-weight: var(--text-row-figure--font-weight);
   line-height: var(--text-row-figure--line-height);
@@ -298,6 +318,7 @@
 }
 @utility type-figure-button {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-figure-button);
   font-weight: var(--text-figure-button--font-weight);
   line-height: var(--text-figure-button--line-height);
@@ -306,16 +327,19 @@
 /* Takes the size and line height of the sentence it sits in (DESIGN §2). */
 @utility type-figure-inline {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-weight: 600;
   letter-spacing: 0;
 }
 /* Digits in a label, row or date line: the line's size and weight, figures face (assertion 25). */
 @utility type-figure-plain {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   letter-spacing: 0;
 }
 @utility type-symbol-entry {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-symbol-entry);
   font-weight: var(--text-symbol-entry--font-weight);
   line-height: normal;
@@ -323,6 +347,7 @@
 }
 @utility type-symbol-display {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-symbol-display);
   font-weight: var(--text-symbol-display--font-weight);
   line-height: normal;
@@ -330,6 +355,7 @@
 }
 @utility type-symbol-move {
   font-family: var(--font-figures);
+  font-optical-sizing: none;
   font-size: var(--text-symbol-move);
   font-weight: var(--text-symbol-move--font-weight);
   line-height: normal;

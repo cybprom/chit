@@ -69,6 +69,13 @@ describe('theme', () => {
     },
   )
 
+  it.each([...FIGURE_TYPES, 'figure-inline', 'figure-plain', 'symbol-entry', 'symbol-display', 'symbol-move'])(
+    'type-%s fixes Roboto Flex at its default optical size, as the frames set it (DESIGN §2)',
+    async (t) => {
+      expect(rule(await build([`type-${t}`]), `.type-${t}`)).toContain('font-optical-sizing: none')
+    },
+  )
+
   it('type-figure-inline binds the figures face and weight and inherits size (DESIGN §2)', async () => {
     const out = rule(await build(['type-figure-inline']), '.type-figure-inline')
     expect(out).toContain('font-family: var(--font-figures)')

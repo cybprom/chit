@@ -8,6 +8,7 @@ import { assignCommand, type FormCommand } from '../commands.ts'
 import { amount } from '../format.ts'
 import { Command } from '../ui/Command.tsx'
 import { Initials } from '../ui/Initials.tsx'
+import { listItem } from '../ui/ListSection.tsx'
 import { SheetFrame, useSheetClose } from '../ui/Sheet.tsx'
 import { PersonCell, Progress, Segments, SmallInput, Tally } from '../ui/SheetParts.tsx'
 import { Tick } from '../ui/Toggle.tsx'
@@ -51,7 +52,6 @@ type Props = {
   returnTo: RefObject<HTMLElement | null>
 }
 
-const divided = (last: boolean): string => (last ? '' : 'border-b border-line')
 const shareOf = (shares: readonly Share[] | null, id: MemberId): number | undefined => shares?.find((s) => s.member === id)?.amountMinor
 
 function Equally({ people, me, draft, shares, digits, onChange }: { people: readonly SheetPerson[]; me: MemberId; draft: SplitDraft; shares: readonly Share[] | null; digits: number; onChange: (draft: SplitDraft) => void }) {
@@ -71,7 +71,7 @@ function Equally({ people, me, draft, shares, digits, onChange }: { people: read
           const on = !draft.left.includes(p.id)
           const share = shareOf(shares, p.id)
           return (
-            <li key={p.id} className={divided(i === people.length - 1)}>
+            <li key={p.id} className={listItem(i === people.length - 1)}>
               <button
                 type="button"
                 aria-pressed={on}
@@ -143,7 +143,7 @@ function ByAmount({ people, me, draft, amountMinor, digits, onChange }: { people
 function AmountRow({ person, last, value, placeholder, onType, aside, suffix }: { person: SheetPerson; last: boolean; value: string; placeholder: string; onType: (text: string) => void; aside?: string | undefined; suffix?: string }) {
   const nameId = useId()
   return (
-    <li className={`flex min-h-tap items-center gap-10 px-4 py-4 ${divided(last)}`}>
+    <li className={`flex min-h-tap items-center gap-10 px-4 ${listItem(last)}`}>
       <PersonCell id={nameId} lead={<Initials face={person.face} size="dense" />} name={person.name} />
       {aside !== undefined && (
         <span className="shrink-0 type-secondary text-ink-secondary">

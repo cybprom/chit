@@ -9,6 +9,7 @@ import type { Face } from '../people.ts'
 import { Command } from '../ui/Command.tsx'
 import { ChevronRight, Users } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
+import { listItem } from '../ui/ListSection.tsx'
 import { SheetFrame, SheetList, useSheetClose } from '../ui/Sheet.tsx'
 import { PersonCell, SmallInput, Tally } from '../ui/SheetParts.tsx'
 import { Tick } from '../ui/Toggle.tsx'
@@ -32,7 +33,7 @@ type Props = {
 function PayerRow({ person, ticked, value, onTick, onType, digits, last }: { person: SheetPerson; ticked: boolean; value: string; onTick: () => void; onType: (text: string) => void; digits: number; last: boolean }) {
   const nameId = useId()
   return (
-    <li className={`flex items-center gap-10 py-4 ${last ? '' : 'border-b border-line'}`}>
+    <li className={`flex items-center gap-10 ${listItem(last)}`}>
       <button
         type="button"
         aria-pressed={ticked}

@@ -23,6 +23,7 @@ has a copying error: fix the copy, do not change the value.
 | A person's initials colour | §1 Person colours |
 | A font size, weight or tracking | §2 Type |
 | Padding, gaps, radii | §3 Spacing · Radius |
+| How a list row highlights, and where its hairline goes | §3 Lists |
 | What happens to a long name or a large total | §3 Long content |
 | What a pressed, hovered or inactive control looks like | §3 States |
 | Whether something may animate | §3 Motion |
@@ -457,6 +458,12 @@ Words: **Bricolage Grotesque**. Figures: **Roboto Flex**, whose digits are unifo
 by default; do not switch on proportional figures. Where line height says "font", use the
 font's built-in value (`normal`).
 
+**Optical size (owner, 2026-11-25).** Every Roboto Flex role sets `font-optical-sizing:
+none`, so the font draws at its default optical size (14) at every size, as the frames do.
+Left automatic, browsers set the `opsz` axis to the font size and pick the condensed
+display cut at 48–68px, which with the tracking below set the hero's digits visibly too
+close. The tracking values are the frames' own and are unchanged.
+
 ```
 ROLE                 FACE   SIZE   WGT      LH     TRACK    UTILITY               USE
 Entry figure         RF     68     500      font   -2.04px  type-entry            amount being typed; symbol 31/500 ink-secondary
@@ -558,6 +565,20 @@ Checkbox / toggle circle        6 / 11   --radius-check / --radius-toggle
 Grabber / caret                 3 / 2    --radius-grabber / --radius-caret
 ```
 
+### Lists
+
+Owner, 2026-11-25. Applies to every list and every sheet's rows.
+
+```
+ROW          sits 4 clear above and below; the 1px --line hairline is in the gap
+             between rows, so rows are 8 apart with the line centred between them.
+             The last row has no hairline
+HIGHLIGHT    hover, pressed and selected show a rounded fill (--radius-tile) inside
+             the row: it never touches a hairline (4 clear above and below) and is
+             inset from the list's edges by the list's own inset
+HAIRLINES    never hidden: not under, over or beside a highlighted or selected row
+```
+
 ### Surface and elevation
 
 No shadows anywhere. Depth comes only from fill contrast: `--page`, then `--surface`
@@ -573,6 +594,12 @@ DARK CARD     --ink fill, radius 22, padding 18 (16 in the frames);
 QUIET CARD    --surface, radius 20, optional 1px --line border
 SHEET         --surface, top radius 28, grabber 36 × 5 --line radius 3,
               title row with Cancel or Done on the right
+SHEET SEARCH  a search field stays at the top of its sheet while the list scrolls
+              under it; the current choice is listed first, directly under the
+              search, then the rest; the sheet opens scrolled to the top
+              (owner, 2026-11-25; 03-create-group-currency)
+CALENDAR      today's date is ringed with the 1.5px --ink border; the picked
+              date is also filled --selected (owner, 2026-11-25)
 SCRIM         --scrim fills the screen; the screen behind sits at 45%
               opacity (behind-sheet). This is the only opacity at rest in the app
 KEYPAD        --surface tray, top radius 28; keys --page, radius 14, 50 high
@@ -647,7 +674,18 @@ Sheet open / close     slide up 260ms cubic-bezier(0.32, 0.72, 0, 1);
 Summary row expand     height 220ms ease-out; group rows fade in 150ms after
 New expense in Recent  fades in 180ms; no toast, no bounce
 Settled                no celebration. The settlement line simply appears
-Reduced motion         all of the above become a 120ms crossfade
+Keypad                 slides up 260ms cubic-bezier(0.32, 0.72, 0, 1) when it
+                       appears, down 200ms ease-in when it goes (the description
+                       takes focus, then leaves it); never moves when a sheet
+                       opens or closes over it. Reduced motion: shown and hidden
+                       at once (owner, 2026-11-25)
+Amount caret           blinks, 1s, on and off with no fade (visibility, never
+                       opacity), while the keypad types into the amount; before
+                       the placeholder when nothing is typed, after the digits
+                       once typing; restarts on each key so it shows while
+                       typing. Reduced motion: steady (owner, 2026-11-25)
+Reduced motion         all of the above become a 120ms crossfade, except where
+                       a line above says otherwise
 ```
 
 **Opacity (owner, 2026-11-23).** Opacity may animate content entering or leaving: the

@@ -15,6 +15,7 @@ import { footerLine } from '../ui/footer-state.ts'
 import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
+import { listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Sheet } from '../ui/Sheet.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
@@ -63,11 +64,11 @@ function Caret() {
 // A row of the details list (06-add-expense-*): its label, the value, a chevron; it opens a sheet.
 function DetailRow({ label, children, onOpen, last = false }: { label: string; children: ReactNode; onOpen: (from: HTMLElement) => void; last?: boolean }) {
   return (
-    <li className={last ? '' : 'border-b border-line'}>
+    <li className={listItem(last)}>
       <button
         type="button"
         onClick={(event) => onOpen(event.currentTarget)}
-        className={`focus-ring flex min-h-tap w-full items-center gap-10 rounded-tile px-12 py-10 text-left ${RELEASE} hover:bg-field active:bg-selected`}
+        className={`focus-ring flex min-h-tap w-full items-center gap-10 rounded-tile px-12 py-6 text-left ${RELEASE} hover:bg-field active:bg-selected`}
       >
         <span className="shrink-0 type-body text-ink-secondary">{label}</span>
         <span className="flex min-w-0 flex-1 items-center justify-end gap-8">{children}</span>
@@ -169,7 +170,8 @@ function AddTo({ ledger }: { ledger: Ledger }) {
   return (
     <Page
       form
-      keypad={keypad && <Keypad onKey={key} decimal={digits > 0} />}
+      keypadUp={keypad}
+      keypad={<Keypad open={keypad} onKey={key} decimal={digits > 0} />}
       bottom={
         <div className="flex flex-col gap-12">
           {/* Above the command, so it stays on screen with the keypad up (DESIGN §10.26). */}
