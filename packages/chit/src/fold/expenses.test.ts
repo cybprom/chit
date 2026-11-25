@@ -1064,6 +1064,74 @@ describe('a version the fold cannot read is stored and ignored', () => {
   })
 })
 
+// ---------- ADR-0006: a frozen rate ----------
+
+describe('a rate frozen into the money group (ADR-0006)', () => {
+  // 120.00 CHF at 1 CHF = 1.0654 EUR, as minor units.
+  const CHF = { to: 'EUR', numerator: 5327, denominator: 5000 }
+  const inFrancs = (rate: unknown = CHF): Money => ({ ...money(12000), currency: 'CHF', rate }) as Money
+
+  const writeMoney = (peer: Peer, id: string, m: unknown): Dot => peer.write(() => ({ type: 'expense.rev', expenseId: id, money: m }) as Body)
+
+  it('reads a rate on money in another currency', () => {
+    const w = dinner()
+    writeMoney(w.maya, w.id, inFrancs())
+    expect(w.maya.expense(w.id).money).toEqual(inFrancs())
+  })
+
+  it('ignores a rate that is not a currency and two positive safe integers, or that converts to its own currency', () => {
+    const cases: unknown[] = [
+      2,
+      null,
+      {},
+      { to: 'EUR', numerator: 5327 },
+      { ...CHF, extra: 1 },
+      { ...CHF, to: '' },
+      { ...CHF, to: 7 },
+      { ...CHF, to: 'CHF' },
+      { ...CHF, numerator: 0 },
+      { ...CHF, denominator: 0 },
+      { ...CHF, numerator: -5327 },
+      { ...CHF, numerator: 53.27 },
+      { ...CHF, denominator: Number.MAX_SAFE_INTEGER + 1 },
+      { ...CHF, numerator: '5327' },
+    ]
+    for (const rate of cases) {
+      const w = dinner()
+      const before = JSON.stringify(w.maya.view())
+      writeMoney(w.maya, w.id, inFrancs(rate))
+      expect(JSON.stringify(w.maya.view())).toBe(before)
+    }
+  })
+
+  it('refuses to draft money with an unreadable rate', () => {
+    expect(reasonOf(() => draftAdd('e-x', { money: inFrancs({ ...CHF, numerator: 0 }), words: words('Fondue') }))).toBe('values')
+    const w = dinner()
+    expect(reasonOf(() => draftEdit(w.maya.records(), w.id, { money: inFrancs({ ...CHF, to: 'CHF' }), words: words('Dinner') }))).toBe('values')
+  })
+
+  it('treats a changed rate as a money edit, carrying the money group alone', () => {
+    const w = dinner()
+    writeMoney(w.maya, w.id, inFrancs())
+    const body = draftEdit(w.maya.records(), w.id, { money: inFrancs({ ...CHF, numerator: 5400 }), words: words('Dinner') })
+    expect(body).toEqual({ type: 'expense.rev', expenseId: w.id, money: inFrancs({ ...CHF, numerator: 5400 }) })
+  })
+
+  it('contests two concurrent edits that differ only in the rate, and not two that agree', () => {
+    const w = dinner()
+    writeMoney(w.maya, w.id, inFrancs())
+    writeMoney(w.theo, w.id, inFrancs({ ...CHF, numerator: 5400 }))
+    const e = converged(w, w.id)
+    expect(e.contested).toEqual(['money'])
+    expect(e.sides.map((side) => side.money?.rate)).toEqual([CHF, { ...CHF, numerator: 5400 }])
+
+    const v = dinner()
+    writeMoney(v.maya, v.id, inFrancs())
+    writeMoney(v.theo, v.id, inFrancs())
+    expectSettled(converged(v, v.id))
+  })
+})
+
 // ---------- purity (I4, I5) ----------
 
 describe('the fold is a pure function of the set', () => {

@@ -440,6 +440,77 @@ const exchange = async (a: StorageAdapter, b: StorageAdapter, group: GroupId): P
   await b.append(group, sa.delta(sb.vector()))
 }
 
+describe('an expense in another currency (ADR-0006)', () => {
+  // A person's rate: one unit of the expense currency is numerator / denominator of the group's.
+  const yen = { numerator: 61, denominator: 10_000 }
+
+  it('freezes the rate into the money, in minor units, and counts the converted amount', async () => {
+    const { r, maya, sam, theo, input } = await setup()
+    const id = await r.addExpense({ ...input(3000), currency: 'JPY', rate: yen })
+    const view = r.getSnapshot()
+    expect(expense(view, id)).toMatchObject({ money: { amountMinor: 3000, currency: 'JPY', rate: { to: 'EUR', numerator: 61, denominator: 100 } }, uncounted: undefined })
+    // 3000 yen is 1830 cents; each share of 1000 yen is 610.
+    expect([maya, sam, theo].map((m) => netOf(view, m))).toEqual([1220, -610, -610])
+  })
+
+  it("writes no rate for the group's own currency, named or not", async () => {
+    const { o, r, input } = await setup()
+    await r.addExpense({ ...input(3000), currency: 'EUR' })
+    const records = await stored(o.storage, r.group)
+    const body = records[records.length - 1]?.body
+    expect(body && Object.keys(body.money as object).sort()).toEqual(['amountMinor', 'currency', 'payers', 'split'])
+  })
+
+  it('refuses another currency without a rate, a rate on the group currency, a bad rate or an unknown code, writing nothing', async () => {
+    const { o, r, input } = await setup()
+    const count = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.addExpense({ ...input(3000), currency: 'JPY' }))).toBe('rate')
+    expect(await reasonOf(() => r.addExpense({ ...input(3000), rate: yen }))).toBe('rate')
+    expect(await reasonOf(() => r.addExpense({ ...input(3000), currency: 'EUR', rate: yen }))).toBe('rate')
+    expect(await reasonOf(() => r.addExpense({ ...input(3000), currency: 'JPY', rate: { numerator: 0, denominator: 1 } }))).toBe('rate')
+    expect(await reasonOf(() => r.addExpense({ ...input(3000), currency: 'ZZZ', rate: yen }))).toBe('currency')
+    expect(await reasonOf(() => r.addExpense({ ...input(3000), currency: 'jpy', rate: yen }))).toBe('currency')
+    expect(await stored(o.storage, r.group)).toHaveLength(count)
+  })
+
+  it('keeps the frozen money when an edit gives the same rate, and changes it when the rate changes', async () => {
+    const { o, r, input } = await setup()
+    const id = await r.addExpense({ ...input(3000), currency: 'JPY', rate: yen })
+    // The same rate in other terms is the same rate.
+    await r.editExpense(id, { ...input(3000, 'Ramen'), currency: 'JPY', rate: { numerator: 122, denominator: 20_000 } })
+    let records = await stored(o.storage, r.group)
+    expect(Object.keys(records[records.length - 1]?.body ?? {}).sort()).toEqual(['expenseId', 'type', 'words'])
+    await r.editExpense(id, { ...input(3000, 'Ramen'), currency: 'JPY', rate: { numerator: 62, denominator: 10_000 } })
+    records = await stored(o.storage, r.group)
+    expect(Object.keys(records[records.length - 1]?.body ?? {}).sort()).toEqual(['expenseId', 'money', 'type'])
+    expect(expense(r.getSnapshot(), id).money).toMatchObject({ rate: { to: 'EUR', numerator: 31, denominator: 50 } })
+  })
+
+  it('gives two replicas with different local rate caches identical balances', async () => {
+    const s = await setup()
+    const theoStorage = new MemoryStorage()
+    await exchange(s.o.storage, theoStorage, s.r.group)
+    await theoStorage.setMeta(identityKey(s.r.group), s.theo)
+    const to = options({ storage: theoStorage, signer: new MemorySigner('theo') })
+    let theo = await Replica.open(to, s.r.group)
+    // Each device fills the rate from its own cache, fetched at a different moment.
+    const cache = { maya: { CHF: { numerator: 10_654, denominator: 10_000 } }, theo: { CHF: { numerator: 11_000, denominator: 10_000 } } }
+    const ours = await s.r.addExpense({ ...s.input(4550, 'Fondue'), currency: 'CHF', rate: cache.maya.CHF })
+    const theirs = await theo.addExpense({ ...s.input(2001, 'Train', s.theo), currency: 'CHF', rate: cache.theo.CHF })
+    await exchange(s.o.storage, theoStorage, s.r.group)
+    const maya = await Replica.open(s.o, s.r.group)
+    theo = await Replica.open(to, s.r.group)
+    const a = maya.getSnapshot()
+    const b = theo.getSnapshot()
+    expect(a.balances.net.some((row) => row.amountMinor !== 0)).toBe(true)
+    expect(JSON.stringify(b.balances)).toBe(JSON.stringify(a.balances))
+    expect(JSON.stringify(b.plan)).toBe(JSON.stringify(a.plan))
+    // Each expense counts at its author's rate, not at the reader's.
+    expect(expense(b, ours).money).toMatchObject({ rate: { numerator: 5327, denominator: 5000 } })
+    expect(expense(a, theirs).money).toMatchObject({ rate: { numerator: 11, denominator: 10 } })
+  })
+})
+
 describe('a contested expense', () => {
   const contested = async () => {
     const s = await setup()

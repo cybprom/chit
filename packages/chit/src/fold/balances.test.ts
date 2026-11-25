@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { seqOf } from '../clock.ts'
-import { type Payer, splitByBasisPoints, splitEqually, splitExactly, type Split } from '../money.ts'
+import { type Payer, type Rate, splitByBasisPoints, splitEqually, splitExactly, type Split } from '../money.ts'
 import { type Body, forFold, type Record } from '../record.ts'
 import { RecordSet } from '../set.ts'
 import { type Balances, foldBalances, uncounted } from './balances.ts'
@@ -22,11 +22,11 @@ class Ledger {
     expect(this.set.ingest(record)).toBe('added')
   }
 
-  add(amountMinor: number, paidBy: string | readonly Payer[], split: Split, currency = 'EUR'): string {
+  add(amountMinor: number, paidBy: string | readonly Payer[], split: Split, currency = 'EUR', rate?: Rate): string {
     this.#n += 1
     const id = `e${this.#n}`
     const payers = typeof paidBy === 'string' ? [{ member: paidBy, amountMinor }] : paidBy
-    const money: Money = { amountMinor, currency, payers, split }
+    const money: Money = { amountMinor, currency, payers, split, ...(rate && { rate }) }
     this.write(draftAdd(id, { money, words: { description: id, date: '2026-11-20' } }))
     return id
   }
@@ -115,6 +115,88 @@ describe('net balances', () => {
     const l = new Ledger()
     l.add(9000, 'maya', splitEqually(9000, ['maya', 'sam']))
     expect(l.balances(MEMBERS, null).net.every((row) => row.amountMinor === 0)).toBe(true)
+  })
+})
+
+describe('an expense in another currency (ADR-0006)', () => {
+  const half: Rate = { to: 'EUR', numerator: 3, denominator: 2 }
+
+  it('converts the amount half to even and the payers and shares to sum exactly to it', () => {
+    const l = new Ledger()
+    // 1001 at 3/2 is 1501.5, so 1502. Shares 334, 334, 333 are 501.17, 501.17, 499.67 at
+    // that rate; the one unit left over goes to the largest fraction: 501, 501, 500.
+    l.add(1001, 'sam', splitEqually(1001, ['maya', 'sam', 'theo']), 'CHF', half)
+    const b = l.balances()
+    expect(b.net).toEqual([
+      { member: 'maya', amountMinor: -501 },
+      { member: 'nkem', amountMinor: 0 },
+      { member: 'sam', amountMinor: 1001 },
+      { member: 'theo', amountMinor: -500 },
+    ])
+    expect(b.pairwise).toEqual([
+      { from: 'maya', to: 'sam', amountMinor: 501 },
+      { from: 'theo', to: 'sam', amountMinor: 500 },
+    ])
+  })
+
+  it('converts several payers so each receives exactly their converted payment', () => {
+    const l = new Ledger()
+    // 999 at 1/3 is 333: Maya's 500 becomes 167 (166.67), Sam's 499 becomes 166 (166.33).
+    l.add(
+      999,
+      [
+        { member: 'maya', amountMinor: 500 },
+        { member: 'sam', amountMinor: 499 },
+      ],
+      splitExactly(999, [{ member: 'theo', amountMinor: 999 }]),
+      'JPY',
+      { to: 'EUR', numerator: 1, denominator: 3 },
+    )
+    expect(l.balances().pairwise).toEqual([
+      { from: 'theo', to: 'maya', amountMinor: 167 },
+      { from: 'theo', to: 'sam', amountMinor: 166 },
+    ])
+  })
+
+  it('is counted, unlike one with no rate or a rate to another currency', () => {
+    const l = new Ledger()
+    l.add(1000, 'maya', splitEqually(1000, ['maya', 'sam']), 'CHF', half)
+    l.add(1000, 'maya', splitEqually(1000, ['maya', 'sam']), 'CHF')
+    l.add(1000, 'maya', splitEqually(1000, ['maya', 'sam']), 'CHF', { to: 'GBP', numerator: 1, denominator: 1 })
+    const known = new Set(MEMBERS.map((m) => m.id))
+    expect(foldExpenses(l.records()).map((e) => uncounted(e, known, GROUP))).toEqual([undefined, 'foreign-currency', 'foreign-currency'])
+    expect(netOf(l.balances(), 'sam')).toBe(-750)
+  })
+
+  it("counts money in the group's currency at face value, whatever rate it carries", () => {
+    const l = new Ledger()
+    l.add(1000, 'maya', splitEqually(1000, ['maya', 'sam']), 'EUR', { to: 'GBP', numerator: 7, denominator: 1 })
+    expect(netOf(l.balances(), 'sam')).toBe(-500)
+  })
+
+  it('follows the group currency: a rate to the old one no longer counts, money in the new one does', () => {
+    const l = new Ledger()
+    l.add(1000, 'maya', splitEqually(1000, ['maya', 'sam']), 'CHF', half)
+    const gbp = { name: 'Lisbon', currency: 'GBP' }
+    expect(netOf(l.balances(MEMBERS, gbp), 'sam')).toBe(0)
+    expect(netOf(l.balances(MEMBERS, { name: 'Lisbon', currency: 'CHF' }), 'sam')).toBe(-500)
+  })
+
+  it('does not count one whose converted amount is not a safe integer', () => {
+    const l = new Ledger()
+    const big = Number.MAX_SAFE_INTEGER
+    l.add(big, 'maya', splitExactly(big, [{ member: 'sam', amountMinor: big }]), 'CHF', { to: 'EUR', numerator: 2, denominator: 1 })
+    const [e] = foldExpenses(l.records())
+    expect(e && uncounted(e, new Set(MEMBERS.map((m) => m.id)), GROUP)).toBe('foreign-currency')
+    expect(netOf(l.balances(), 'sam')).toBe(0)
+  })
+
+  it('counts one worth less than half a unit as nothing', () => {
+    const l = new Ledger()
+    l.add(1, 'maya', splitEqually(1, ['sam']), 'JPY', { to: 'EUR', numerator: 1, denominator: 3 })
+    const [e] = foldExpenses(l.records())
+    expect(e && uncounted(e, new Set(MEMBERS.map((m) => m.id)), GROUP)).toBeUndefined()
+    expect(l.balances()).toEqual({ net: MEMBERS.map((m) => ({ member: m.id, amountMinor: 0 })), pairwise: [], inFlight: [] })
   })
 })
 
@@ -219,18 +301,33 @@ const payersArb = (amountMinor: number): fc.Arbitrary<Payer[]> =>
     ),
   )
 
+// Mostly the group's currency; some converted at a rate to it; a few uncounted.
+type Priced = [string, Rate | undefined]
+const currencyArb: fc.Arbitrary<Priced> = fc.oneof(
+  { weight: 8, arbitrary: fc.constant<Priced>(['EUR', undefined]) },
+  { weight: 1, arbitrary: fc.constant<Priced>(['GBP', undefined]) },
+  {
+    weight: 6,
+    arbitrary: fc
+      .tuple(fc.constantFrom('CHF', 'JPY', 'KWD'), fc.integer({ min: 1, max: 100_000 }), fc.constantFrom(1, 2, 3, 100, 1000, 10_000, 99_991))
+      .map(([currency, numerator, denominator]): [string, Rate] => [currency, { to: 'EUR', numerator, denominator }]),
+  },
+  { weight: 1, arbitrary: fc.constant<Priced>(['CHF', { to: 'GBP', numerator: 1, denominator: 1 }]) },
+)
+
 const op = fc.oneof(
   {
     weight: 5,
     arbitrary: fc
       .integer({ min: 1, max: 1_000_000 })
-      .chain((amountMinor) => fc.tuple(fc.constant(amountMinor), payersArb(amountMinor), splitArb(amountMinor), fc.constantFrom('EUR', 'EUR', 'EUR', 'EUR', 'EUR', 'GBP')))
-      .map((t) => ({ kind: 'add' as const, t })),
+      .chain((amountMinor) => fc.tuple(fc.constant(amountMinor), payersArb(amountMinor), splitArb(amountMinor), currencyArb))
+      .map(([a, payers, split, [currency, rate]]) => ({ kind: 'add' as const, t: [a, payers, split, currency, rate] as Added })),
   },
   { weight: 1, arbitrary: fc.nat().map((i) => ({ kind: 'remove' as const, i })) },
 )
 
-type Op = { kind: 'add'; t: [number, Payer[], Split, string] } | { kind: 'remove'; i: number }
+type Added = [number, Payer[], Split, string, Rate | undefined]
+type Op = { kind: 'add'; t: Added } | { kind: 'remove'; i: number }
 
 describe('balance properties', () => {
   const run = (ops: readonly Op[]): { l: Ledger; counted: number } => {
@@ -267,7 +364,7 @@ describe('balance properties', () => {
     const seen = { runs: 0, severalPayers: 0, uneven: 0 }
     fc.assert(
       fc.property(fc.array(op, { minLength: 1, maxLength: 30 }), (ops) => {
-        const adds = ops.flatMap((o) => (o.kind === 'add' && o.t[1].length > 1 && o.t[1].every((p) => p.member !== 'stranger') && o.t[3] === 'EUR' ? [o.t] : []))
+        const adds = ops.flatMap((o) => (o.kind === 'add' && o.t[1].length > 1 && o.t[1].every((p) => p.member !== 'stranger') && (o.t[3] === 'EUR' || o.t[4]?.to === 'EUR') ? [o.t] : []))
         seen.runs += 1
         if (adds.length > 0) seen.severalPayers += 1
         if (adds.some(([a, payers, split]) => split.shares.some((s) => payers.some((p) => (s.amountMinor * p.amountMinor) % a !== 0)))) seen.uneven += 1
@@ -286,6 +383,37 @@ describe('balance properties', () => {
     // Counted expenses with several payers whose shares do not divide: the case that matters.
     expect(seen.severalPayers / seen.runs).toBeGreaterThan(0.6)
     expect(seen.uneven / seen.runs).toBeGreaterThan(0.5)
+  })
+
+  it('converted, each net balance is within three units per converted expense of the exact value', () => {
+    const seen = { runs: 0, converted: 0 }
+    fc.assert(
+      fc.property(fc.array(op, { minLength: 5, maxLength: 30 }), (ops) => {
+        const { l } = run(ops)
+        const known = new Set(MEMBERS.map((m) => m.id))
+        const live = foldExpenses(l.records()).filter((e) => e.status === 'live' && uncounted(e, known, GROUP) === undefined)
+        const foreign = live.filter((e) => e.money?.currency !== 'EUR')
+        seen.runs += 1
+        if (foreign.length > 0) seen.converted += 1
+        // Exact nets as fractions over the product of the rates' denominators, in BigInt.
+        const scale = foreign.reduce((d, e) => d * BigInt(e.money?.rate?.denominator ?? 1), 1n)
+        for (const { member, amountMinor } of l.balances().net) {
+          let exact = 0n
+          for (const e of live) {
+            if (e.money === null) continue
+            const paid = e.money.payers.filter((p) => p.member === member).reduce((s, p) => s + p.amountMinor, 0)
+            const owed = e.money.split.shares.filter((x) => x.member === member).reduce((s, x) => s + x.amountMinor, 0)
+            const rate = e.money.currency === 'EUR' ? { numerator: 1, denominator: 1 } : e.money.rate
+            if (rate === undefined) throw new Error('counted without a rate')
+            exact += (BigInt(paid - owed) * BigInt(rate.numerator) * scale) / BigInt(rate.denominator)
+          }
+          const diff = BigInt(amountMinor) * scale - exact
+          expect(diff < 0n ? -diff : diff).toBeLessThanOrEqual(3n * BigInt(foreign.length) * scale)
+        }
+      }),
+      { numRuns: 200, seed: 20261125 },
+    )
+    expect(seen.converted / seen.runs).toBeGreaterThan(0.6)
   })
 
   it('does not depend on the order expenses are listed or members given', () => {

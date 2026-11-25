@@ -198,10 +198,11 @@ payer is `{ member, amountMinor }`: at least one, each at least one unit, no mem
 twice, summing exactly to the amount (ADR-0016, amendment 2026-11-23).
 `words` = `{ description, date, note? }`. `date` is a calendar date the user asserted.
 
+`rate` = `{ to, numerator, denominator }` in minor units (ADR-0006, amendment 2026-11-25).
+
 Known bodies are read strictly. An `expense.rev` or `expense.remove` with a field not
-listed here, or a group with a field this fold does not know (`rate` included, until
-ADR-0006 is built), is stored and ignored: money the fold cannot fully interpret is not
-counted rather than counted wrongly.
+listed here, or a group with a field this fold does not know, is stored and ignored:
+money the fold cannot fully interpret is not counted rather than counted wrongly.
 
 Shares are worked out once, by the author, and stored as amounts; `kind` (`equal`,
 `exact`, `percent`) records how they were entered and nothing recomputes them. Where an
@@ -261,9 +262,11 @@ to 10 000. Shares are listed in member id order.
   version left alone, the value that group had in the fold of what its author had seen.
 
 Balances use the result of all of the above (ADR-0016).
-An expense counts toward balances only if its currency is the group's and every payer
-and every sharer is a member; otherwise it is shown and counts for nothing, for the
-same reason as strict known bodies. Net is what a member paid minus their share.
+An expense counts toward balances only if every payer and every sharer is a member, and
+its currency is the group's or its rate is to the group's currency; otherwise it is
+shown and counts for nothing, for the same reason as strict known bodies. A converted
+expense's payers and shares are converted to sum exactly to its converted amount
+(ADR-0006). Net is what a member paid minus their share.
 Pairwise, sharers in member order divide their share across the payers in proportion to
 what each is still owed, so pairwise rows always add up to net (ADR-0016).
 

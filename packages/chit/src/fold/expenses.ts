@@ -1,6 +1,6 @@
 // The expense fold. Every rule here is ADR-0016.
 import { compareDots, compareText, concurrent, type Dot, inPast, type VersionVector } from '../clock.ts'
-import { isPaidBy, isSplitOf, type Payer, type Share, type Split } from '../money.ts'
+import { isPaidBy, isRatio, isSplitOf, type Payer, type Rate, type Share, type Split } from '../money.ts'
 import { type FoldRecord, hasExactly, isCount, isName, isObject, type MemberId, sameContent } from '../record.ts'
 
 export type ExpenseId = string
@@ -8,7 +8,8 @@ export type ExpenseId = string
 export type Group = 'money' | 'words'
 export const GROUPS: readonly Group[] = ['money', 'words']
 
-export type Money = { readonly amountMinor: number; readonly currency: string; readonly payers: readonly Payer[]; readonly split: Split }
+// `rate`: to the group's currency, frozen when written (ADR-0006).
+export type Money = { readonly amountMinor: number; readonly currency: string; readonly payers: readonly Payer[]; readonly split: Split; readonly rate?: Rate }
 export type Words = { readonly description: string; readonly date: string; readonly note?: string }
 export type Values = { readonly money: Money; readonly words: Words }
 // Carries only the groups it changes.
@@ -54,9 +55,18 @@ const readShares = (x: unknown): Share[] | undefined => {
   return shares.sort((a, b) => compareText(a.member, b.member))
 }
 
+// A rate to the expense's own currency means nothing, so it is not read.
+const readRate = (x: unknown, from: string): Rate | undefined => {
+  if (!isObject(x) || !hasExactly(x, ['to', 'numerator', 'denominator'])) return undefined
+  const { to, numerator, denominator } = x
+  if (!isName(to) || to === from || typeof numerator !== 'number' || typeof denominator !== 'number') return undefined
+  return isRatio({ numerator, denominator }) ? { to, numerator, denominator } : undefined
+}
+
 // Exactly the fields this fold knows. Money with a field it cannot interpret is not counted.
 const readMoney = (x: unknown): Money | undefined => {
-  if (!isObject(x) || !hasExactly(x, ['amountMinor', 'currency', 'payers', 'split'])) return undefined
+  const rated = isObject(x) && Object.hasOwn(x, 'rate')
+  if (!isObject(x) || !hasExactly(x, ['amountMinor', 'currency', 'payers', 'split', ...(rated ? ['rate'] : [])])) return undefined
   const { amountMinor, currency, split } = x
   if (typeof amountMinor !== 'number' || !isName(currency)) return undefined
   // Payers have the shape of shares: a member and a whole amount.
@@ -66,7 +76,9 @@ const readMoney = (x: unknown): Money | undefined => {
   const shares = readShares(split.shares)
   // I6: a version whose shares do not sum to its amount is ignored.
   if (shares === undefined || !isSplitOf(amountMinor, shares)) return undefined
-  return { amountMinor, currency, payers, split: { kind: split.kind, shares } }
+  const rate = rated ? readRate(x.rate, currency) : undefined
+  if (rated && rate === undefined) return undefined
+  return { amountMinor, currency, payers, split: { kind: split.kind, shares }, ...(rate && { rate }) }
 }
 
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/

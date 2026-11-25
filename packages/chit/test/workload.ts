@@ -28,7 +28,7 @@ import {
   PaymentError,
   type PaymentView,
 } from '../src/fold/payments.ts'
-import { MoneyError, type Payer, payersOf, splitEqually } from '../src/money.ts'
+import { MoneyError, type Payer, payersOf, type Rate, splitEqually } from '../src/money.ts'
 import { type Body, type FoldRecord, forFold, type MemberId, type Record } from '../src/record.ts'
 import { type IngestResult, RecordSet } from '../src/set.ts'
 
@@ -37,7 +37,8 @@ export type Profile = 'contested' | 'steady'
 type Edit = { amount: number | null; words: number | null; payer: number | null }
 
 export type Op =
-  | { t: 'add'; p: number; amount: number; words: number; payer: number; among: number; stranger: boolean; foreign: boolean }
+  // foreign: in a currency with no rate, uncounted. abroad: at the writing peer's own rate.
+  | { t: 'add'; p: number; amount: number; words: number; payer: number; among: number; stranger: boolean; foreign: boolean; abroad: boolean }
   | { t: 'edit'; p: number; e: number; change: Edit }
   | { t: 'remove'; p: number; e: number }
   | { t: 'restore'; p: number; e: number; amount: number; words: number }
@@ -179,7 +180,7 @@ export function opArb(profile: Profile): fc.Arbitrary<Op> {
   const rare = (freq: number) => fc.integer({ min: 1, max: freq }).map((n) => n === 1)
   const trio = { e: index, amount: index, other: index, words: index }
   const arbs: { readonly [t in Op['t']]: fc.Arbitrary<Op> } = {
-    add: fc.record({ t: fc.constant('add'), p: peer, amount: index, words: index, payer: index, among: index, stranger: rare(10), foreign: rare(12) }),
+    add: fc.record({ t: fc.constant('add'), p: peer, amount: index, words: index, payer: index, among: index, stranger: rare(10), foreign: rare(12), abroad: rare(2) }),
     edit: fc.record({ t: fc.constant('edit'), p: peer, e: index, change: edit }),
     remove: fc.record({ t: fc.constant('remove'), p: peer, e: index }),
     restore: fc.record({ t: fc.constant('restore'), p: peer, e: index, amount: index, words: index }),
@@ -383,7 +384,7 @@ export class World {
     if (first === undefined) throw new Error('World: no peers')
     first.write({ type: 'group.meta', name: 'Flat 4', currency: 'EUR' })
     for (const [i, peer] of this.peers.entries()) first.write({ type: 'member.add', memberId: peer.member, name: NAMES[i] ?? peer.member })
-    if (profile === 'contested') this.#apply({ t: 'add', p: 0, amount: 0, words: 0, payer: 0, among: 0, stranger: false, foreign: false }, first)
+    if (profile === 'contested') this.#apply({ t: 'add', p: 0, amount: 0, words: 0, payer: 0, among: 0, stranger: false, foreign: false, abroad: false }, first)
     for (const peer of rest) deliver(first, peer, Number.POSITIVE_INFINITY, 0)
   }
 
@@ -468,8 +469,13 @@ export class World {
   }
 
   // An equal split, rotated by the new record's seq as the Replica does.
-  #money(p: Peer, amountMinor: number, payers: readonly Payer[], among: readonly MemberId[], currency: string): Values['money'] {
-    return { amountMinor, currency, payers, split: splitEqually(amountMinor, among, p.nextSeq) }
+  #money(p: Peer, amountMinor: number, payers: readonly Payer[], among: readonly MemberId[], currency: string, rate?: Rate): Values['money'] {
+    return { amountMinor, currency, payers, split: splitEqually(amountMinor, among, p.nextSeq), ...(rate && { rate }) }
+  }
+
+  // Each peer's local cache holds its own rate, refreshed now and then (ADR-0006).
+  #rate(p: Peer, to: string): Rate {
+    return { to, numerator: 10_631 + 97 * this.peers.indexOf(p) + 13 * (p.nextSeq % 4), denominator: 9_973 }
   }
 
   // One, two or three payers in equal measure, drawn from `i`; a stranger sometimes among them.
@@ -544,6 +550,8 @@ export class World {
             payers,
             base.money.split.shares.map((s) => s.member),
             base.money.currency,
+            // A new amount is converted at the editor's own rate: rival edits can differ in rate alone.
+            base.money.rate && this.#rate(p, base.money.rate.to),
           )
     const words = change.words === null ? base.words : this.#words(change.words)
     this.#write(p, draftEdit(p.records(id), id, { money, words }))
@@ -561,9 +569,10 @@ export class World {
         const chosen = known.filter((_, i) => ((op.among >> i) & 1) === 1)
         const among = [...(chosen.length > 0 ? chosen : known), ...(op.stranger ? [STRANGER] : [])]
         const amountMinor = this.#amount(op.amount)
-        const currency = op.foreign ? 'USD' : p.currency()
+        const currency = op.foreign ? 'USD' : op.abroad ? 'CHF' : p.currency()
+        const rate = !op.foreign && op.abroad ? this.#rate(p, p.currency()) : undefined
         const id = `e-${p.replica}:${p.nextSeq}`
-        this.#write(p, draftAdd(id, { money: this.#money(p, amountMinor, this.#fresh(p, amountMinor, op.payer, op.stranger), among, currency), words: this.#words(op.words) }))
+        this.#write(p, draftAdd(id, { money: this.#money(p, amountMinor, this.#fresh(p, amountMinor, op.payer, op.stranger), among, currency, rate), words: this.#words(op.words) }))
         return 'applied'
       }
       case 'edit':

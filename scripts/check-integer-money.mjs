@@ -16,9 +16,11 @@ const banned = [
 ]
 const found = banned.filter(([pattern]) => pattern.test(code)).map(([, name]) => name)
 
-// One division is allowed: `quotient`, whose dividend is a multiple of its divisor.
+// Two divisions are allowed: `quotient` and its BigInt twin, whose dividend is a
+// multiple of its divisor.
 const divisions = code.split('\n').filter((line) => line.includes('/'))
-const exact = divisions.length === 1 && /^const quotient = .*\(x - \(x % by\)\) \/ by$/.test(divisions[0].trim())
+const allowed = [/^const quotient = .*\(x - \(x % by\)\) \/ by$/, /^const bigQuotient = .*\(x - \(x % by\)\) \/ by$/]
+const exact = divisions.length === allowed.length && divisions.every((line, i) => allowed[i].test(line.trim()))
 if (!exact) found.push(`division outside quotient:\n    ${divisions.map((line) => line.trim()).join('\n    ')}`)
 
 if (found.length > 0) {

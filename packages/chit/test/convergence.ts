@@ -25,6 +25,10 @@ export const SHAPES = [
   'a contest resolved',
   'a removed expense restored',
   'an expense uncounted: foreign currency',
+  'an expense counted at its frozen rate',
+  'two counted expenses in one currency at different rates',
+  'a rate to a currency the group no longer uses',
+  'concurrent money edits that differ in the rate',
   'an expense uncounted: unknown member',
   'an expense uncounted: a payer not a member',
   'an expense paid by two people',
@@ -216,6 +220,8 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
 // The required properties, on one peer's whole View.
 function check(peer: Peer, view: View, tally: Tally, atEnd: boolean, forged: ReadonlySet<string> = new Set()): void {
   expectPaymentRules(peer, view, tally, forged)
+  const rated = view.expenses.filter((e) => e.uncounted === undefined && e.money?.rate !== undefined && e.money.currency !== view.group?.currency)
+  if (new Set(rated.map((e) => JSON.stringify(e.money?.rate))).size > 1) tally.shapes.add('two counted expenses in one currency at different rates')
   must(view.balances.net.reduce((sum, b) => sum + b.amountMinor, 0) === 0, 'net balances sum to zero (I8)')
   must(sameContent(view.expenses.map((e) => e.id), peer.expenseIds()), 'every expense written is in the view')
   for (const e of view.expenses) {
@@ -224,6 +230,12 @@ function check(peer: Peer, view: View, tally: Tally, atEnd: boolean, forged: Rea
     const versions = peer.records(e.id)
     expectNothingDropped(versions, e.id, tally)
     if (e.uncounted === 'foreign-currency') tally.shapes.add('an expense uncounted: foreign currency')
+    const rate = e.money?.rate
+    if (rate !== undefined && e.uncounted === undefined && e.money?.currency !== view.group?.currency) tally.shapes.add('an expense counted at its frozen rate')
+    if (rate !== undefined && rate.to !== view.group?.currency) tally.shapes.add('a rate to a currency the group no longer uses')
+    if (e.sides.some((a) => e.sides.some((b) => a.money !== null && b.money !== null && a.money.amountMinor === b.money.amountMinor && !sameContent(a.money.rate, b.money.rate)))) {
+      tally.shapes.add('concurrent money edits that differ in the rate')
+    }
     if (e.uncounted === 'unknown-member') tally.shapes.add('an expense uncounted: unknown member')
     if (e.money !== null) {
       const { amountMinor, payers, split } = e.money

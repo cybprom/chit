@@ -14,7 +14,14 @@ export type Payer = { readonly member: MemberId; readonly amountMinor: number }
 // One sharer's debt to one payer for one expense. `from` and `to` can be the same member.
 export type Owed = { readonly from: MemberId; readonly to: MemberId; readonly amountMinor: number }
 
-export type MoneyErrorReason = 'amount' | 'members' | 'shares' | 'sum' | 'basis-points' | 'rotation' | 'payers'
+// Two positive integers: an amount times numerator over denominator.
+export type Ratio = { readonly numerator: number; readonly denominator: number }
+
+// Frozen into an expense in another currency (ADR-0006): amountMinor of the expense's
+// currency is amountMinor * numerator / denominator minor units of `to`.
+export type Rate = Ratio & { readonly to: string }
+
+export type MoneyErrorReason = 'amount' | 'members' | 'shares' | 'sum' | 'basis-points' | 'rotation' | 'payers' | 'rate'
 
 export class MoneyError extends Error {
   readonly reason: MoneyErrorReason
@@ -34,6 +41,7 @@ const isAmount = (x: number): boolean => isWhole(x) && x >= 1
 
 // The dividend is made a multiple of the divisor first, so the division is exact (I7).
 const quotient = (x: number, by: number): number => (x - (x % by)) / by
+const bigQuotient = (x: bigint, by: bigint): bigint => (x - (x % by)) / by
 
 const byMember = <T extends { readonly member: MemberId }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => compareText(a.member, b.member))
 
@@ -157,4 +165,62 @@ export function divideShares(shares: readonly Share[], payers: readonly Payer[])
     left -= share.amountMinor
   }
   return rows
+}
+
+// ---------- conversion (ADR-0006) ----------
+
+// No bigint literals: they do not survive the lowering the Hermes check uses.
+const ZERO = BigInt(0)
+const ONE = BigInt(1)
+const TWO = BigInt(2)
+const TEN = BigInt(10)
+const SAFE = BigInt(Number.MAX_SAFE_INTEGER)
+
+export const isRatio = (r: Ratio): boolean => isAmount(r.numerator) && isAmount(r.denominator)
+
+// amountMinor * rate, to the nearest unit, ties to even. Undefined if not a safe integer.
+export function convert(amountMinor: number, rate: Ratio): number | undefined {
+  if (!isWhole(amountMinor) || !isRatio(rate)) return undefined
+  const exact = BigInt(amountMinor) * BigInt(rate.numerator)
+  const by = BigInt(rate.denominator)
+  const r = exact % by
+  const q = bigQuotient(exact, by)
+  const up = TWO * r > by || (TWO * r === by && q % TWO === ONE)
+  const out = up ? q + ONE : q
+  return out <= SAFE ? Number(out) : undefined
+}
+
+// Rows summing to `from`, converted to sum exactly to `to` by largest remainder, ties by
+// member order. For payers and shares of a converted expense.
+export function scale(rows: readonly Share[], from: number, to: number): Share[] {
+  if (!isWhole(to)) throw new MoneyError('amount')
+  const sorted = byMember(rows)
+  if (!isAmount(from) || !sumsTo(from, sorted)) throw new MoneyError('sum')
+  return allocate(
+    to,
+    sorted.map(({ member, amountMinor }) => ({ member, weight: amountMinor })),
+    from,
+    0,
+  )
+}
+
+const powerOfTen = (exponent: number): bigint => {
+  let out = ONE
+  for (let i = 0; i < exponent; i += 1) out *= TEN
+  return out
+}
+
+const gcd = (a: bigint, b: bigint): bigint => (b === ZERO ? a : gcd(b, a % b))
+
+// A rate between major units as a rate between minor units, in lowest terms: one minor
+// unit of a currency with exponent `from` is worth rate * 10^to / 10^from minor units of `to`.
+export function minorRate(rate: Ratio, from: number, to: number): Ratio {
+  if (!isRatio(rate) || !isWhole(from) || !isWhole(to)) throw new MoneyError('rate')
+  const n = BigInt(rate.numerator) * powerOfTen(to)
+  const d = BigInt(rate.denominator) * powerOfTen(from)
+  const g = gcd(n, d)
+  const numerator = bigQuotient(n, g)
+  const denominator = bigQuotient(d, g)
+  if (numerator > SAFE || denominator > SAFE) throw new MoneyError('rate')
+  return { numerator: Number(numerator), denominator: Number(denominator) }
 }

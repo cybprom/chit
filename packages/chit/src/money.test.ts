@@ -1,8 +1,8 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { compareText } from './clock.ts'
-import type { Owed, Part, Share, Split } from './money.ts'
-import { divideShares, isPaidBy, isSplitOf, MoneyError, payersOf, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
+import type { Owed, Part, Ratio, Share, Split } from './money.ts'
+import { convert, divideShares, isPaidBy, isSplitOf, MoneyError, minorRate, payersOf, scale, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 
 const RUNS = { numRuns: 1000 }
 const MAX = Number.MAX_SAFE_INTEGER
@@ -637,6 +637,193 @@ describe('dividing shares across payers', () => {
           expect(divideShares([...split.shares].reverse(), [...payers].reverse())).toEqual(divideShares(split.shares, payers))
         },
       ),
+      RUNS,
+    )
+  })
+})
+
+// ---------- conversion (ADR-0006) ----------
+
+const big = (x: number): bigint => BigInt(x)
+
+// The nearest whole number to a * n / d, ties to even, found by comparing distances
+// rather than by the quotient and remainder `convert` uses.
+const nearest = (a: number, { numerator, denominator }: Ratio): bigint => {
+  const exact = big(a) * big(numerator)
+  const d = big(denominator)
+  const low = exact / d
+  const below = exact - low * d
+  const above = (low + 1n) * d - exact
+  if (below < above) return low
+  if (above < below) return low + 1n
+  return low % 2n === 0n ? low : low + 1n
+}
+
+const ratio: fc.Arbitrary<Ratio> = fc.oneof(
+  fc.record({ numerator: fc.integer({ min: 1, max: 1000 }), denominator: fc.integer({ min: 1, max: 1000 }) }),
+  fc.record({ numerator: fc.integer({ min: 1, max: 2_000_000 }), denominator: fc.constantFrom(1, 2, 4, 10, 100, 10_000, 1_000_000) }),
+  fc.record({ numerator: fc.integer({ min: 1, max: MAX }), denominator: fc.integer({ min: 1, max: MAX }) }),
+  // Exact halves, so ties to even are exercised.
+  fc.record({ numerator: fc.integer({ min: 1, max: 1000 }).map((n) => 2 * n - 1), denominator: fc.constant(2) }),
+)
+
+describe('convert', () => {
+  it('rounds half to even', () => {
+    expect([1, 3, 5, 7, 9].map((a) => convert(a, { numerator: 1, denominator: 2 }))).toEqual([0, 2, 2, 4, 4])
+    expect(convert(1, { numerator: 1, denominator: 3 })).toBe(0)
+    expect(convert(2, { numerator: 1, denominator: 3 })).toBe(1)
+    expect(convert(4550, { numerator: 5327, denominator: 5000 })).toBe(4848)
+    expect(convert(250, { numerator: 3, denominator: 100 })).toBe(8)
+    expect(convert(150, { numerator: 3, denominator: 100 })).toBe(4)
+  })
+
+  it('stays exact where amount times numerator passes 2^53', () => {
+    expect(convert(MAX, { numerator: 1, denominator: 1 })).toBe(MAX)
+    expect(convert(MAX, { numerator: MAX, denominator: MAX })).toBe(MAX)
+    expect(convert(MAX - 1, { numerator: 3, denominator: 6 })).toBe((MAX - 1) / 2)
+    expect(convert(MAX, { numerator: MAX - 1, denominator: MAX })).toBe(MAX - 1)
+  })
+
+  it('gives undefined when the result is not a safe integer', () => {
+    expect(convert(MAX, { numerator: 2, denominator: 1 })).toBeUndefined()
+    expect(convert(MAX, { numerator: MAX, denominator: MAX - 1 })).toBeUndefined()
+  })
+
+  it('gives undefined for a rate that is not two positive safe integers, or an amount that is not whole', () => {
+    for (const [numerator, denominator] of [
+      [0, 1],
+      [1, 0],
+      [-1, 1],
+      [1, -1],
+      [1.5, 1],
+      [1, 2.5],
+      [MAX + 1, 1],
+      [Number.NaN, 1],
+      [1, Number.POSITIVE_INFINITY],
+    ] as const) {
+      expect(convert(100, { numerator, denominator })).toBeUndefined()
+    }
+    expect(convert(-1, { numerator: 1, denominator: 1 })).toBeUndefined()
+    expect(convert(1.5, { numerator: 1, denominator: 1 })).toBeUndefined()
+    expect(convert(0, { numerator: 3, denominator: 2 })).toBe(0)
+  })
+
+  it('is the nearest whole number, ties to even', () => {
+    fc.assert(
+      fc.property(amount, ratio, (a, r) => {
+        const want = nearest(a, r)
+        expect(convert(a, r)).toBe(want <= big(MAX) ? Number(want) : undefined)
+      }),
+      RUNS,
+    )
+  })
+})
+
+describe('scale', () => {
+  it('converts each share and gives the units left over to the largest fractions', () => {
+    // 1000 -> 333: exact 99.9, 133.2, 99.9 -> 99, 133, 99 and one left over; a tie.
+    const shares = [
+      { member: 'b', amountMinor: 300 },
+      { member: 'a', amountMinor: 400 },
+      { member: 'c', amountMinor: 300 },
+    ]
+    expect(scale(shares, 1000, 333)).toEqual([
+      { member: 'a', amountMinor: 133 },
+      { member: 'b', amountMinor: 100 },
+      { member: 'c', amountMinor: 100 },
+    ])
+    expect(scale([{ member: 'a', amountMinor: 7 }], 7, 0)).toEqual([{ member: 'a', amountMinor: 0 }])
+    expect(scale([{ member: 'a', amountMinor: 0 }, { member: 'b', amountMinor: 5 }], 5, 9)).toEqual([
+      { member: 'a', amountMinor: 0 },
+      { member: 'b', amountMinor: 9 },
+    ])
+  })
+
+  it('breaks a tie by member order', () => {
+    expect(scale(splitEqually(300, ['c', 'a', 'b']).shares, 300, 100)).toEqual([
+      { member: 'a', amountMinor: 34 },
+      { member: 'b', amountMinor: 33 },
+      { member: 'c', amountMinor: 33 },
+    ])
+  })
+
+  it('refuses rows that do not sum to the amount they convert from', () => {
+    expect(reasonOf(() => scale([{ member: 'a', amountMinor: 4 }], 5, 9))).toBe('sum')
+    expect(reasonOf(() => scale([], 0, 0))).toBe('sum')
+    expect(reasonOf(() => scale([{ member: 'a', amountMinor: 5 }], 5, -1))).toBe('amount')
+  })
+
+  const scaled = amount.chain((from) => fc.tuple(fc.constant(from), exactShares(from), fc.oneof(amount, fc.integer({ min: 0, max: 3 }))))
+
+  it('sums exactly to the converted amount, each row within one unit of strict proportion', () => {
+    fc.assert(
+      fc.property(scaled, ([from, shares, to]) => {
+        const out = scale(shares, from, to)
+        expect(total(out)).toBe(big(to))
+        for (const row of out) {
+          const s = shares.find((x) => x.member === row.member)?.amountMinor ?? -1
+          const floor = (big(s) * big(to)) / big(from)
+          expect(big(row.amountMinor) - floor).toBeGreaterThanOrEqual(0n)
+          expect(big(row.amountMinor) - floor).toBeLessThanOrEqual(1n)
+        }
+      }),
+      RUNS,
+    )
+  })
+
+  it('converted shares sum exactly to the converted amount', () => {
+    fc.assert(
+      fc.property(anySplit, ratio, ({ amountMinor, build }, r) => {
+        const to = convert(amountMinor, r)
+        fc.pre(to !== undefined)
+        expect(total(scale(build(asGiven).shares, amountMinor, to ?? 0))).toBe(big(to ?? 0))
+      }),
+      RUNS,
+    )
+  })
+
+  it('does not depend on the order rows are given', () => {
+    fc.assert(
+      fc.property(scaled, ([from, shares, to]) => {
+        expect(scale(reversed(shares), from, to)).toEqual(scale(shares, from, to))
+      }),
+      RUNS,
+    )
+  })
+})
+
+describe('minorRate', () => {
+  it('turns a rate between major units into one between minor units, in lowest terms', () => {
+    // 1 CHF = 1.0654 EUR
+    expect(minorRate({ numerator: 10_654, denominator: 10_000 }, 2, 2)).toEqual({ numerator: 5327, denominator: 5000 })
+    // 1 JPY = 0.0061 EUR: one yen is 0.61 cents.
+    expect(minorRate({ numerator: 61, denominator: 10_000 }, 0, 2)).toEqual({ numerator: 61, denominator: 100 })
+    // 1 KWD = 2.9 EUR: one fils is 0.29 cents.
+    expect(minorRate({ numerator: 29, denominator: 10 }, 3, 2)).toEqual({ numerator: 29, denominator: 100 })
+    // 1 EUR = 163.9 JPY: one cent is 1.639 yen.
+    expect(minorRate({ numerator: 1639, denominator: 10 }, 2, 0)).toEqual({ numerator: 1639, denominator: 1000 })
+    expect(minorRate({ numerator: 6, denominator: 4 }, 4, 4)).toEqual({ numerator: 3, denominator: 2 })
+  })
+
+  it('refuses a rate or exponent it cannot represent', () => {
+    expect(reasonOf(() => minorRate({ numerator: 0, denominator: 1 }, 2, 2))).toBe('rate')
+    expect(reasonOf(() => minorRate({ numerator: 1, denominator: 0 }, 2, 2))).toBe('rate')
+    expect(reasonOf(() => minorRate({ numerator: 1.5, denominator: 1 }, 2, 2))).toBe('rate')
+    expect(reasonOf(() => minorRate({ numerator: 1, denominator: 1 }, -1, 2))).toBe('rate')
+    expect(reasonOf(() => minorRate({ numerator: 1, denominator: 1 }, 2, 1.5))).toBe('rate')
+    expect(reasonOf(() => minorRate({ numerator: MAX, denominator: 1 }, 0, 4))).toBe('rate')
+    expect(reasonOf(() => minorRate({ numerator: 1, denominator: MAX }, 4, 0))).toBe('rate')
+  })
+
+  it('converts a minor amount as the major rate would, to the nearest minor unit', () => {
+    const exponent = fc.constantFrom(0, 2, 3, 4)
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 10_000_000 }), ratio.filter((r) => r.numerator <= 1e9 && r.denominator <= 1e9), exponent, exponent, (a, r, from, to) => {
+        const m = minorRate(r, from, to)
+        // a minor units of `from` is a / 10^from major units, worth a * n / d / 10^from of `to`, which is a * n * 10^to / (d * 10^from) minor units.
+        const want = nearest(a, { numerator: Number(big(r.numerator) * 10n ** big(to)), denominator: Number(big(r.denominator) * 10n ** big(from)) })
+        expect(convert(a, m)).toBe(want <= big(MAX) ? Number(want) : undefined)
+      }),
       RUNS,
     )
   })

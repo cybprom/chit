@@ -1,6 +1,6 @@
 # 0006 — Group currency; rate frozen into the expense version
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-25 (see the Amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -57,6 +57,45 @@ lets one write alter many expenses. D loses to the design.
   dinner table with no signal, nobody knows the true rate.
 - Two people cannot disagree about a rate invisibly.
 - Hermes must support BigInt. To be verified before the currency work.
+
+## Amendment 2026-11-25 — the rate as built
+
+"A ratio of two integers" did not say a ratio of what. As built:
+
+- **The rate is in minor units and names its target.** `money.rate` =
+  `{ to, numerator, denominator }`: `amountMinor` of the expense's currency is
+  `amountMinor × numerator ÷ denominator` minor units of `to`. The writer turns the rate
+  a person reads ("1 CHF = 1.0654 EUR") into this form once, through the ISO 4217
+  table, and reduces it to lowest terms, so one rate has one spelling.
+  Rejected: a rate between major units, converted through the table in the fold. Then
+  the table is fold input, and two app versions whose tables differ (a code withdrawn,
+  an exponent changed) compute different balances from identical records. In minor
+  units the fold never reads the table; it serves writers and screens only.
+  `to` is there because the group's currency is last-writer state (`group.meta`): a rate
+  written against EUR must not be applied once the group says GBP.
+- **The fold reads a rate strictly.** Exactly those three fields; `to` a name other than
+  the expense's own currency; numerator and denominator safe integers of at least 1.
+  Anything else and the money is unreadable, so the version is stored and ignored (I11).
+- **What counts.** Money in the group's currency counts at face value; a rate it carries
+  is not applied, since the amount already needs no conversion. Money in another
+  currency counts only if its rate's `to` is the group's currency, converted; otherwise
+  it is uncounted (`foreign-currency`), as is one whose converted amount is not a safe
+  integer.
+- **Conversion.** The amount is converted with BigInt, to the nearest minor unit, ties
+  to even. Payers and shares are then each converted by largest remainder over that
+  total: rounded down, the units left over to the largest fractions, ties in member
+  order. Both sum exactly to the converted amount, so I6 and I8 hold after conversion
+  and pairwise still adds up to net (ADR-0016). An expense worth less than half a minor
+  unit converts to zero and counts nothing.
+  Rejected: rounding each share half-even on its own and patching the sum. It needs a
+  second rule for where the patch goes; largest remainder is already the split rule.
+- **Not stored.** Converted amounts are derived by the fold on every read, never
+  written: a stored conversion would be a second copy of the rate that could disagree.
+
+`Replica.addExpense` and `editExpense` take an optional `currency` and a `rate` in major
+units, and refuse another currency without a rate, the group's currency with one, and a
+code outside the table. An edit giving the same rate in other terms keeps the money as
+it was; any other rate is a money edit.
 
 ## Revisit if
 

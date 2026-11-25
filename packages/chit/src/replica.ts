@@ -29,7 +29,8 @@ import {
   type RequestId,
 } from './fold/payments.ts'
 import type { Metrics } from './metrics.ts'
-import { type Part, type Payer, payersOf, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
+import { exponentOf } from './currency.ts'
+import { minorRate, type Part, type Payer, payersOf, type Rate, type Ratio, type Share, type Split, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 import { type Body, type FoldRecord, forFold, isName, isRecord, type MemberId, type Record, sameContent } from './record.ts'
 import { RecordSet } from './set.ts'
 import { FINAL, type Received, type Source } from './sync.ts'
@@ -39,9 +40,13 @@ export type SplitInput =
   | { readonly kind: 'exact'; readonly shares: readonly Share[] }
   | { readonly kind: 'percent'; readonly parts: readonly Part[] }
 
-// What a person entered. Shares are worked out here, once; currency is the group's.
+// What a person entered. Shares are worked out here, once. `currency` defaults to the
+// group's; any other needs `rate`: one unit of it is worth numerator / denominator units
+// of the group's currency. It is frozen in minor units (ADR-0006).
 export type ExpenseInput = {
   readonly amountMinor: number
+  readonly currency?: string
+  readonly rate?: Ratio
   // At least one; together exactly the amount.
   readonly payers: readonly Payer[]
   readonly split: SplitInput
@@ -80,7 +85,8 @@ export const JOIN_TIMEOUT_MS = 15_000
 
 // 'malformed': a record this device built would be refused by its peers (I18).
 // 'invite': a token that is not one.
-export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed' | 'invite'
+// 'currency': not in the ISO 4217 table. 'rate': another currency without one, or the group's with one.
+export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed' | 'invite' | 'currency' | 'rate'
 
 export class ReplicaError extends Error {
   readonly reason: ReplicaErrorReason
@@ -104,6 +110,20 @@ export const ackedKey = (group: GroupId): string => `acked:${group}`
 // When this device first tried an invite token, by its own clock; display only.
 export const joinKey = (token: string): string => `join:${tokenHashOf(token)}`
 
+// The rate to freeze, or none for the group's own currency.
+const rateOf = (input: ExpenseInput, group: string): Rate | undefined => {
+  const currency = input.currency ?? group
+  if (currency === group) {
+    if (input.rate !== undefined) throw new ReplicaError('rate')
+    return undefined
+  }
+  const from = exponentOf(currency)
+  const to = exponentOf(group)
+  if (from === undefined || to === undefined) throw new ReplicaError('currency')
+  if (input.rate === undefined) throw new ReplicaError('rate')
+  return { to: group, ...minorRate(input.rate, from, to) }
+}
+
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 const splitOf = (amountMinor: number, split: SplitInput, rotation: number): Split => {
@@ -122,8 +142,8 @@ const membersOf = (split: SplitInput): readonly MemberId[] =>
 
 // Rotation only matters mod n. If some rotation reproduces the current shares, the input
 // says what is already there, and moving the odd unit would be a change nobody asked for.
-const reproduces = (input: ExpenseInput, current: Money, currency: string): boolean => {
-  if (current.amountMinor !== input.amountMinor || current.currency !== currency) return false
+const reproduces = (input: ExpenseInput, current: Money, currency: string, rate: Rate | undefined): boolean => {
+  if (current.amountMinor !== input.amountMinor || current.currency !== currency || !sameContent(current.rate, rate)) return false
   if (!sameContent(payersOf(input.amountMinor, input.payers), current.payers)) return false
   if (current.split.kind !== input.split.kind) return false
   const n = membersOf(input.split).length
@@ -426,10 +446,18 @@ export class Replica {
     if (group === null) throw new ReplicaError('no-group')
     const members = new Set(this.#view.members.map((m) => m.id))
     if (!input.payers.every((p) => members.has(p.member)) || !membersOf(input.split).every((m) => members.has(m))) throw new ReplicaError('unknown-member')
+    const currency = input.currency ?? group.currency
+    const rate = rateOf(input, group.currency)
     const money: Money =
-      current !== undefined && reproduces(input, current, group.currency)
+      current !== undefined && reproduces(input, current, currency, rate)
         ? current
-        : { amountMinor: input.amountMinor, currency: group.currency, payers: payersOf(input.amountMinor, input.payers), split: splitOf(input.amountMinor, input.split, seq) }
+        : {
+            amountMinor: input.amountMinor,
+            currency,
+            payers: payersOf(input.amountMinor, input.payers),
+            split: splitOf(input.amountMinor, input.split, seq),
+            ...(rate && { rate }),
+          }
     // An empty note and no note are different values to the fold; only one is written.
     const words = { description: input.description, date: input.date, ...(input.note ? { note: input.note } : {}) }
     return { money, words }
