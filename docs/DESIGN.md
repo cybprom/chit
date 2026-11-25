@@ -1421,6 +1421,14 @@ For each: what is missing, and the principle that should guide the choice.
     (ADR-0005), with the button leading to the plan. **Left open for the settlement plan
     task (owner, 2026-11-23).** The question to settle there: once a plan exists, does
     "my move" mean my direct debts, or what the plan asks of me?
+35. **A payment that may have been written twice. Not yet drawn (owner, 2026-11-25).**
+    The payee can record money received, and a payer's claim of the same amount written
+    without seeing it may be the same money (ADR-0004, second amendment). Two things are
+    missing. The held claim on the payer's phone: it shows as waiting on that question,
+    never plainly "on its way". The question itself: a screen asking "same payment" or
+    "two payments". Principle: the conflict screen's geometry (`08-conflict-2-decision`):
+    both payments at equal weight, buttons that name their outcome, no dark card once it
+    is decided.
 
 ### Old item numbers
 
