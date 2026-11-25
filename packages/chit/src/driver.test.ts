@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Signer } from './adapters.ts'
 import { authMessage, toBase64Url } from './auth.ts'
-import { backoffDelay, SyncDriver, type SyncDriverOptions } from './driver.ts'
+import { backoffDelay, SyncDriver, type SyncDriverOptions, type SyncStatus } from './driver.ts'
 import { type Faults as HubFaults, ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'
 import type { Record } from './record.ts'
 import { genesisKey, identityKey, Replica, syncPort } from './replica.ts'
@@ -425,6 +425,30 @@ describe('held offline', () => {
     await w.until(100)
     expect(seen.at(-1)).toBe('live:0')
     expect(new Set(seen).size).toBe(seen.length)
+  })
+})
+
+describe('catching up', () => {
+  it('carries the session’s progress while catching up, tells subscribers as it grows, and drops it when live', async () => {
+    const w = await world(2, hubWith())
+    const [a, b] = w.devices
+    if (a === undefined || b === undefined) throw new Error('unreachable')
+    for (let i = 0; i < 9; i++) await a.replica.addMember(`m${i}`)
+    a.driver.start()
+    await w.advance(50)
+    expect(a.driver.status()).toEqual({ state: 'live', held: 0 })
+    const seen: SyncStatus[] = []
+    b.driver.subscribe(() => seen.push(b.driver.status()))
+    b.driver.start()
+    expect(await w.until(400)).toBeGreaterThanOrEqual(0)
+    const catching = seen.filter((s) => s.state === 'catching-up')
+    const done = catching.map((s) => s.progress?.done)
+    // Twelve records in chunks of four: each stored chunk is heard.
+    expect(catching.map((s) => s.progress?.total)).toEqual(done.map(() => 12))
+    // The last chunk is stored, and heard, a moment before the ack that makes the session live.
+    expect(done).toEqual([0, 4, 8, 12])
+    expect(seen.filter((s) => s.state !== 'catching-up').every((s) => s.progress === undefined)).toBe(true)
+    expect(b.driver.status()).toEqual({ state: 'live', held: 0 })
   })
 })
 

@@ -5,7 +5,7 @@ import { answerChallenge, parseChallenge } from './auth.ts'
 import { seqOf } from './clock.ts'
 import type { Metrics } from './metrics.ts'
 import { type Replica, type SyncPort, syncPort } from './replica.ts'
-import { type CloseReason, FINAL, type Output, type Received, Session } from './sync.ts'
+import { type CloseReason, FINAL, type Output, type Progress, type Received, Session } from './sync.ts'
 
 // Provisional until measured (ADR-0013).
 export const BACKOFF = { base: 500, cap: 30_000 } as const
@@ -53,8 +53,9 @@ export class Watchdog {
 
 export type SyncState = 'offline' | 'connecting' | 'catching-up' | 'live' | 'stopped'
 
-// `held`: own records the server has not acknowledged (ADR-0009). `reason` only when stopped.
-export type SyncStatus = { readonly state: SyncState; readonly held: number; readonly reason?: CloseReason }
+// `held`: own records the server has not acknowledged (ADR-0009). `reason` only when stopped;
+// `progress` only while catching up.
+export type SyncStatus = { readonly state: SyncState; readonly held: number; readonly reason?: CloseReason; readonly progress?: Progress }
 
 export type SyncDriverOptions = {
   readonly transport: TransportAdapter
@@ -93,9 +94,11 @@ export class SyncDriver {
   status(): SyncStatus {
     const held = Math.max(0, seqOf(this.#port.vector(), this.#port.replica) - this.#acked)
     if (this.#stopped !== undefined) return { state: 'stopped', held, reason: this.#stopped }
-    const phase = this.#connection?.session?.phase
-    const state: SyncState =
-      this.#connection === undefined ? 'offline' : phase === 'live' ? 'live' : phase === 'catching-up' ? 'catching-up' : 'connecting'
+    const session = this.#connection?.session
+    const phase = session?.phase
+    const progress = phase === 'catching-up' ? session?.progress() : undefined
+    if (progress !== undefined) return { state: 'catching-up', held, progress }
+    const state: SyncState = this.#connection === undefined ? 'offline' : phase === 'live' ? 'live' : phase === 'catching-up' ? 'catching-up' : 'connecting'
     return { state, held }
   }
 
@@ -260,7 +263,7 @@ export class SyncDriver {
 
   #changed(): void {
     const status = this.status()
-    const key = `${status.state}:${status.held}:${status.reason ?? ''}`
+    const key = `${status.state}:${status.held}:${status.reason ?? ''}:${status.progress?.done ?? ''}/${status.progress?.total ?? ''}`
     if (key === this.#last) return
     this.#last = key
     for (const listener of [...this.#listeners]) listener()

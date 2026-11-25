@@ -1,23 +1,33 @@
-// The sync footer's states 01, 02 and 04 (DESIGN §3 Sync footer). 03, 05 and 06 are not
-// built; precedence follows DESIGN §10.12.
+// The sync footer's states 01–04 (DESIGN §3 Sync footer), from the driver's socket and
+// session state, never navigator.onLine. Precedence follows DESIGN §10.12: 03, 02, 04, 01.
 import type { SyncStatus } from 'chit-ledger'
 
-// The count is apart from the words so it can be set as a figure (assertion 25).
-export type FooterLine = { readonly dot: 'hollow' | 'filled'; readonly count: number | null; readonly words: string }
+export type Mark = 'hollow' | 'filled' | { readonly done: number; readonly total: number }
 
-export function footerLine(status: Pick<SyncStatus, 'state' | 'held'>): FooterLine {
-  if (status.held > 0) return { dot: 'hollow', count: status.held, words: 'held offline' }
-  if (status.state === 'live') return { dot: 'filled', count: null, words: 'Up to date' }
-  return { dot: 'hollow', count: null, words: 'Saved on this phone' }
+// Numbers are apart from the words so they can be set as figures (assertion 25).
+export type FooterLine = { readonly mark: Mark; readonly parts: readonly (string | number)[] }
+
+type Status = Pick<SyncStatus, 'state' | 'held' | 'progress'>
+
+export function footerLine({ state, held, progress }: Status): FooterLine {
+  if (state === 'catching-up' && progress !== undefined && progress.total > 0) {
+    return { mark: { done: progress.done, total: progress.total }, parts: ['Catching up, ', progress.done, ' of ', progress.total] }
+  }
+  if (held > 0) return { mark: 'hollow', parts: [held, ' held offline'] }
+  if (state === 'live') return { mark: 'filled', parts: ['Up to date'] }
+  return { mark: 'hollow', parts: ['Saved on this phone'] }
 }
 
-type GroupSync = { readonly status: Pick<SyncStatus, 'state' | 'held'> }
+type GroupSync = { readonly status: Status }
 
-// The group list's footer: held anywhere is 02; up to date only when every group is live.
+// The group list's footer: catching up anywhere sums into one 03; held anywhere is 02; up
+// to date only when every group is live.
 export function groupsFooterLine(groups: readonly GroupSync[]): FooterLine {
   const held = groups.reduce((sum, g) => sum + g.status.held, 0)
+  const moving = groups.flatMap((g) => (g.status.progress === undefined ? [] : [g.status.progress]))
+  const progress = { done: moving.reduce((sum, p) => sum + p.done, 0), total: moving.reduce((sum, p) => sum + p.total, 0) }
   const live = groups.length > 0 && groups.every((g) => g.status.state === 'live')
-  return footerLine({ state: live ? 'live' : 'offline', held })
+  return footerLine({ state: progress.total > 0 ? 'catching-up' : live ? 'live' : 'offline', held, progress })
 }
 
 export const SAVED: FooterLine = footerLine({ state: 'offline', held: 0 })

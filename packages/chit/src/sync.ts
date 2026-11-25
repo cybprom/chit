@@ -71,6 +71,14 @@ const withDot = (vector: VersionVector, { replica, seq }: Dot): VersionVector =>
 const max = (a: VersionVector, b: VersionVector): VersionVector =>
   Object.keys(b).reduce((out, replica) => withDot(out, { replica, seq: seqOf(b, replica) }), a)
 
+// Records in `a` that `b` lacks. Exact, because a vector describes its set exactly (I2).
+const lacking = (a: VersionVector, b: VersionVector): number =>
+  Object.keys(a).reduce((sum, replica) => sum + Math.max(0, seqOf(a, replica) - seqOf(b, replica)), 0)
+
+// Records this session has to move, both ways, and how many have: stored here, or
+// acknowledged by the peer. Records written after the session began are not counted.
+export type Progress = { readonly done: number; readonly total: number }
+
 export class Session {
   readonly role: Role
   readonly #source: Source
@@ -84,6 +92,8 @@ export class Session {
   #inflight: VersionVector | undefined
   #storing = 0
   #resumed = false
+  // Both sides' vectors when the peer's first became known, for progress().
+  #start: { readonly mine: VersionVector; readonly theirs: VersionVector } | undefined
 
   constructor(role: Role, source: Source, options: { readonly chunk?: number } = {}) {
     this.role = role
@@ -97,6 +107,7 @@ export class Session {
   static resume(source: Source, peer: VersionVector, options: { readonly chunk?: number } = {}): Session {
     const session = new Session('server', source, options)
     session.#peer = peer
+    session.#start = { mine: source.vector(), theirs: peer }
     session.#confirmed = true
     session.#resumed = true
     return session
@@ -108,6 +119,14 @@ export class Session {
 
   peer(): VersionVector {
     return this.#peer ?? {}
+  }
+
+  progress(): Progress | undefined {
+    if (this.#start === undefined) return undefined
+    const { mine, theirs } = this.#start
+    const total = lacking(theirs, mine) + lacking(mine, theirs)
+    const left = lacking(theirs, this.#source.vector()) + lacking(mine, this.peer())
+    return { done: total - left, total }
   }
 
   // True while this side is owed a frame. A driver that sees no frame for long enough
@@ -150,12 +169,14 @@ export class Session {
         if (this.role !== 'client') return this.#close('malformed')
         if (this.#peer !== undefined) return []
         this.#peer = frame.vector
+        this.#start = { mine: this.#source.vector(), theirs: frame.vector }
         return [send({ t: 'hello', protocol: PROTOCOL, vector: this.#source.vector() }), ...this.#pump()]
       case 'hello':
         if (this.role !== 'server') return this.#close('malformed')
         if (this.#peer !== undefined) return []
         if (frame.protocol < PROTOCOL) return this.#close('protocol')
         this.#peer = frame.vector
+        this.#start = { mine: this.#source.vector(), theirs: frame.vector }
         this.#confirmed = true
         return [send({ t: 'ack', vector: this.#source.vector() }), ...this.#pump()]
       case 'ack':

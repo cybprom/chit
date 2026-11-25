@@ -19,10 +19,10 @@ describe('check-design', () => {
     expect(rules).toEqual(expected(name))
   })
 
-  it('covers every rule ADR-0012 and ADR-0020 ban', () => {
+  it('covers every rule ADR-0012, ADR-0020 and ARCHITECTURE §9 ban', () => {
     const covered = new Set(names.flatMap(expected))
     expect([...covered].sort()).toEqual([
-      'arbitrary', 'clock', 'confirm', 'dark', 'family', 'hex', 'motion', 'opacity', 'restricted', 'ring', 'rounded',
+      'arbitrary', 'clock', 'confirm', 'dark', 'family', 'hex', 'motion', 'online', 'opacity', 'restricted', 'ring', 'rounded',
       'shadow', 'size', 'surface-text', 'type', 'variant',
     ])
   })

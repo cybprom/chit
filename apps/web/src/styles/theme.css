@@ -252,6 +252,14 @@
   &[data-closing] { translate: 0 100%; transition: translate var(--duration-sheet-close) var(--ease-close); }
 }
 
+/* The catching-up bar fills as records arrive, the one thing in the sync footer that may
+   move (DESIGN §3 Motion). Its duration is not specified: --duration-arrive, as content
+   arriving (DESIGN §10, local choice). Under reduced motion it steps and the words carry it. */
+@utility catch-up-motion {
+  transition: translate var(--duration-arrive) var(--ease-release);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
 /* The keypad tray (DESIGN §3 Motion): up at 260ms on the sheet curve when it appears, down at
    200ms ease-in when it goes; under reduced motion it shows and hides at once (owner, 2026-11-25). */
 @utility keypad-motion {

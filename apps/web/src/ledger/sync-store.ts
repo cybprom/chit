@@ -34,7 +34,8 @@ export class SyncStore {
     const live = status.state === 'live'
     const moved = live && (grew || before.status.state !== 'live' || status.held < before.status.held)
     const movedAt = moved ? this.#runtime.now() : before.movedAt
-    if (status.state === before.status.state && status.held === before.status.held && movedAt === before.movedAt) return
+    const same = status.state === before.status.state && status.held === before.status.held && status.progress?.done === before.status.progress?.done && status.progress?.total === before.status.progress?.total
+    if (same && movedAt === before.movedAt) return
     this.#snapshot = { status, movedAt }
     for (const listener of [...this.#listeners]) listener()
   }

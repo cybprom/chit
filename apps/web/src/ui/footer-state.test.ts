@@ -1,21 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import { footerLine, groupsFooterLine } from './footer-state.ts'
 
+const catching = (done: number, total: number, held = 0) => ({ state: 'catching-up' as const, held, progress: { done, total } })
+
 describe('footerLine: the sync footer’s states (DESIGN §3 Sync footer)', () => {
-  it('01: saved on this phone, hollow, whenever nothing is held and the link is not live', () => {
-    // 03, catching up, is not built: until it is, catching up reads as 01.
+  it('01: saved on this phone, hollow, whenever nothing is held, nothing is moving and the link is not live', () => {
     for (const state of ['connecting', 'offline', 'catching-up', 'stopped'] as const) {
-      expect(footerLine({ state, held: 0 })).toEqual({ dot: 'hollow', count: null, words: 'Saved on this phone' })
+      expect(footerLine({ state, held: 0 })).toEqual({ mark: 'hollow', parts: ['Saved on this phone'] })
     }
   })
 
   it('02: held offline, hollow, with the count apart so it can be set as a figure (assertion 25)', () => {
-    expect(footerLine({ state: 'offline', held: 3 })).toEqual({ dot: 'hollow', count: 3, words: 'held offline' })
-    expect(footerLine({ state: 'live', held: 1 })).toEqual({ dot: 'hollow', count: 1, words: 'held offline' })
+    expect(footerLine({ state: 'offline', held: 3 })).toEqual({ mark: 'hollow', parts: [3, ' held offline'] })
+    expect(footerLine({ state: 'live', held: 1 })).toEqual({ mark: 'hollow', parts: [1, ' held offline'] })
+  })
+
+  it('03: catching up, a bar and both counts, over 02 (DESIGN §10.12)', () => {
+    expect(footerLine(catching(3, 7))).toEqual({ mark: { done: 3, total: 7 }, parts: ['Catching up, ', 3, ' of ', 7] })
+    expect(footerLine(catching(0, 2, 4))).toEqual({ mark: { done: 0, total: 2 }, parts: ['Catching up, ', 0, ' of ', 2] })
+  })
+
+  it('03 only while something is moving: a session with nothing to move reads as 01 or 02', () => {
+    expect(footerLine(catching(0, 0))).toEqual({ mark: 'hollow', parts: ['Saved on this phone'] })
+    expect(footerLine(catching(0, 0, 2))).toEqual({ mark: 'hollow', parts: [2, ' held offline'] })
   })
 
   it('04: up to date, filled, with no age and no clock (assertion 15)', () => {
-    expect(footerLine({ state: 'live', held: 0 })).toEqual({ dot: 'filled', count: null, words: 'Up to date' })
+    expect(footerLine({ state: 'live', held: 0 })).toEqual({ mark: 'filled', parts: ['Up to date'] })
   })
 })
 
@@ -24,12 +35,19 @@ describe('groupsFooterLine: the footer on the group list speaks for every group'
   const off = (held: number) => ({ status: { state: 'offline' as const, held } })
 
   it('anything held anywhere is 02, with the sum', () => {
-    expect(groupsFooterLine([live(0), off(2), live(1)])).toEqual({ dot: 'hollow', count: 3, words: 'held offline' })
+    expect(groupsFooterLine([live(0), off(2), live(1)])).toEqual({ mark: 'hollow', parts: [3, ' held offline'] })
+  })
+
+  it('groups catching up add their counts into one 03', () => {
+    expect(groupsFooterLine([{ status: catching(1, 4) }, off(2), { status: catching(2, 3) }])).toEqual({
+      mark: { done: 3, total: 7 },
+      parts: ['Catching up, ', 3, ' of ', 7],
+    })
   })
 
   it('up to date only when every group is live', () => {
-    expect(groupsFooterLine([live(0), live(0)]).words).toBe('Up to date')
-    expect(groupsFooterLine([live(0), off(0)]).words).toBe('Saved on this phone')
-    expect(groupsFooterLine([]).words).toBe('Saved on this phone')
+    expect(groupsFooterLine([live(0), live(0)]).parts).toEqual(['Up to date'])
+    expect(groupsFooterLine([live(0), off(0)]).parts).toEqual(['Saved on this phone'])
+    expect(groupsFooterLine([]).parts).toEqual(['Saved on this phone'])
   })
 })

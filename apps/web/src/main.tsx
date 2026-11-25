@@ -14,6 +14,9 @@ if (import.meta.env.DEV || import.meta.env.VITE_DEV_HOOK === '1') {
   })
 }
 
+// The worker precaches the shell and fonts, so a cold start needs no network (ADR-0011).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+
 const root = document.getElementById('root')
 if (root) {
   createRoot(root).render(

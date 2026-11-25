@@ -1,5 +1,5 @@
-// Fails on styling that escapes the token system, confirmation dialogs and clock times
-// (ADR-0012, ADR-0020, DESIGN.md §1, §5 assertions 15 and 21, §7).
+// Fails on styling that escapes the token system, confirmation dialogs, clock times and the
+// browser's online flag (ADR-0012, ADR-0020, DESIGN.md §1, §5 assertions 15, 19 and 21, §7).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,6 +43,8 @@ const OPACITY_PROPERTY = /(?<![\w-])opacity\s*:/g
 
 // Assertion 21: no confirmation dialog. Assertion 15: no clock time anywhere.
 const CONFIRM = /(?<![\w$])(?:window\.)?(?:confirm|alert)\s*\(/g
+// ARCHITECTURE §9: online state comes from the socket, never the browser's guess.
+const ONLINE = /(?<![\w$])navigator\s*\.\s*onLine\b|addEventListener\(\s*['"`](?:online|offline)['"`]|\.on(?:online|offline)\b/g
 const CLOCK =
   /(?<![\w$])(?:toLocaleTimeString|get(?:UTC)?(?:Hours|Minutes)|timeStyle|hour12|hourCycle)\b|(?<![\w$-])(?:hour|minute)\s*:\s*['"`]|HH:mm/g
 
@@ -132,6 +134,7 @@ export function checkSource(file: string, source: string): Violation[] {
   if (!css) {
     for (const m of code.matchAll(CONFIRM)) add('confirm', m.index, m[0])
     for (const m of code.matchAll(CLOCK)) add('clock', m.index, m[0])
+    for (const m of code.matchAll(ONLINE)) add('online', m.index, m[0])
     for (const m of code.matchAll(/<[A-Za-z][\w.]*(?:\s[^<>]*?)?\s(primary|muted|error|success|warning)(?=[\s=/>])/g)) {
       add('variant', m.index, m[1] ?? m[0])
     }

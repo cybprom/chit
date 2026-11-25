@@ -336,6 +336,87 @@ describe('phase', () => {
   })
 })
 
+describe('progress', () => {
+  it('is unknown until the peer says what it holds', () => {
+    const client = new Session('client', new RecordSet())
+    client.open()
+    expect(client.progress()).toBeUndefined()
+  })
+
+  it('counts the records each side lacked when the session began, both ways', () => {
+    const a = new RecordSet()
+    const s = new RecordSet()
+    for (let i = 0; i < 3; i++) write(a, 'a')
+    for (let i = 0; i < 4; i++) write(s, 'b')
+    const client = new Session('client', a)
+    client.open()
+    client.frame(text({ t: 'ready', vector: s.vector() }))
+    expect(client.progress()).toEqual({ done: 0, total: 7 })
+  })
+
+  it('counts a received record once it is stored, and a sent one once it is acknowledged', () => {
+    const a = new RecordSet()
+    const s = new RecordSet()
+    for (let i = 0; i < 2; i++) write(a, 'a')
+    for (let i = 0; i < 3; i++) write(s, 'b')
+    const client = new Session('client', a, { chunk: 1 })
+    client.open()
+    client.frame(text({ t: 'ready', vector: s.vector() }))
+    client.frame(text({ t: 'ack', vector: s.vector() }))
+    const [chunk] = receives(client.frame(text({ t: 'records', records: s.records().slice(0, 2) })))
+    expect(client.progress()).toEqual({ done: 0, total: 5 })
+    if (chunk === undefined) throw new Error('no receive')
+    client.received(apply(a, chunk))
+    expect(client.progress()).toEqual({ done: 2, total: 5 })
+    client.frame(text({ t: 'ack', vector: { ...s.vector(), a: 1 } }))
+    expect(client.progress()).toEqual({ done: 3, total: 5 })
+  })
+
+  it('counts each replica apart, when each side is ahead on a different one', () => {
+    const a = new RecordSet()
+    const s = new RecordSet()
+    const first = write(s, 'b')
+    a.ingest(first)
+    a.ingest(write(s, 'a'))
+    for (let i = 0; i < 2; i++) write(s, 'a')
+    for (let i = 0; i < 4; i++) write(a, 'b')
+    expect([a.vector(), s.vector()]).toEqual([{ a: 1, b: 5 }, { a: 3, b: 1 }])
+    const client = new Session('client', a)
+    client.open()
+    client.frame(text({ t: 'ready', vector: s.vector() }))
+    expect(client.progress()).toEqual({ done: 0, total: 6 })
+  })
+
+  it('on a resumed server session, counts from the lower bound it resumed with', () => {
+    const s = new RecordSet()
+    for (let i = 0; i < 3; i++) write(s, 'b')
+    const server = Session.resume(s, { b: 1 })
+    expect(server.progress()).toEqual({ done: 0, total: 2 })
+  })
+
+  it('leaves out records written after the session began', () => {
+    const a = new RecordSet()
+    write(a, 'a')
+    const client = new Session('client', a)
+    client.open()
+    client.frame(text({ t: 'ready', vector: {} }))
+    write(a, 'a')
+    client.grew()
+    expect(client.progress()).toEqual({ done: 0, total: 1 })
+  })
+
+  it('reaches its total when both sides hold the same records', () => {
+    const a = new RecordSet()
+    const s = new RecordSet()
+    for (let i = 0; i < 7; i++) write(a, 'a')
+    for (let i = 0; i < 5; i++) write(s, 'b')
+    const p = pair(a, s, 2)
+    p.open()
+    expect(p.client.progress()).toEqual({ done: 12, total: 12 })
+    expect(p.server.progress()).toEqual({ done: 12, total: 12 })
+  })
+})
+
 describe('a server session resumed after the object slept', () => {
   const live = () => {
     const set = new RecordSet()
