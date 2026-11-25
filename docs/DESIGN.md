@@ -23,6 +23,7 @@ has a copying error: fix the copy, do not change the value.
 | A person's initials colour | §1 Person colours |
 | A font size, weight or tracking | §2 Type |
 | Padding, gaps, radii | §3 Spacing · Radius |
+| What changes on a wide window | §3 Width |
 | How a list row highlights, and where its hairline goes | §3 Lists |
 | What happens to a long name or a large total | §3 Long content |
 | What a pressed, hovered or inactive control looks like | §3 States |
@@ -225,6 +226,9 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
   --breakpoint-*: initial;
   --ease-*: initial;
   --animate-*: initial;
+
+  /* The one breakpoint (§3 Width) */
+  --breakpoint-wide: 768px;
 
   /* Neutral surfaces and lines. They generate bg-, border- and text- utilities;
      text-{surface} is banned by scripts/check-design.ts. */
@@ -563,6 +567,18 @@ Keypad key, search field        14       --radius-key
 Percent and amount fields       10       --radius-input-sm
 Checkbox / toggle circle        6 / 11   --radius-check / --radius-toggle
 Grabber / caret                 3 / 2    --radius-grabber / --radius-caret
+```
+
+### Width
+
+Owner, 2026-11-25. One breakpoint, `--breakpoint-wide`.
+
+```
+BELOW 768    the phone layout
+FROM 768     the same centred column, with the breadcrumb top bar
+             (12-wide-balance-laptop) across the window above it. The
+             in-column back link is hidden; the breadcrumb is the way
+             back. Forms keep Cancel. Never a second pane (§10.22)
 ```
 
 ### Lists
@@ -1365,7 +1381,8 @@ For each: what is missing, and the principle that should guide the choice.
 
 22. **Between phone and laptop.** `12-wide` shows 1440px: a 480px column and a breadcrumb top
     bar. Where the phone layout gives way to the top bar is not given. Principle: one
-    centred column, never a second pane.
+    centred column, never a second pane. **Decided (owner, 2026-11-25):** at 768px
+    (§3 Width). Only the balance's trail is drawn; the others are the owner's.
 23. **Copy that differs between frames.** Known: "Owes you" and "owes you" (`06-saved-2`).
     Principle: ask. Words are design here. **Decided (owner, 2026-11-23):** a count of
     people reads "N so far" in the create-group form, while the group is being made, and

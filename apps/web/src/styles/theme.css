@@ -18,6 +18,8 @@
 
   /* Every screen and sheet, at any window width (DESIGN §9 12-wide, §10.22). */
   --container-column: 480px;
+  /* From here up the breadcrumb top bar replaces the in-column back link (DESIGN §3 Width). */
+  --breakpoint-wide: 768px;
 
   /* text-{surface} is banned by scripts/check-design.ts. */
   --color-page:           #E8ECE3;

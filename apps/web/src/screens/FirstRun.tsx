@@ -5,6 +5,7 @@ import { continueCommand } from '../commands.ts'
 import { Command } from '../ui/Command.tsx'
 import { FieldBox, Input } from '../ui/Field.tsx'
 import { Page } from '../ui/Page.tsx'
+import { trails } from '../ui/TopBar.tsx'
 
 const FORM = 'first-run'
 const FIELD = 'first-run-name'
@@ -23,7 +24,7 @@ export default function FirstRun({ onName }: { onName: (name: string) => Promise
   }
 
   return (
-    <Page form bare bottom={<Command command={command} submit={FORM} />}>
+    <Page trail={trails.firstRun} form bare bottom={<Command command={command} submit={FORM} />}>
       <form id={FORM} onSubmit={submit} className="flex flex-col gap-16">
         {/* The frame's 15/600 wordmark has no role (DESIGN §9); the nearest is the section label. */}
         <p className="type-section-label text-ink-secondary">Tally</p>

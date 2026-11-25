@@ -231,7 +231,7 @@ async function expectFloorAndTargets(page: Page) {
   expect(small, 'text under 12px (assertion 20)').toEqual([])
   const targets = await page.evaluate(() =>
     [...document.querySelectorAll('button, a, input, [role="button"]')]
-      .filter((el) => el.closest('[inert]') === null)
+      .filter((el) => el.closest('[inert]') === null && el.getClientRects().length > 0)
       .map((el) => ({ el: el.outerHTML.slice(0, 60), box: el.getBoundingClientRect() }))
       .filter(({ box }) => box.height < 44 || box.width < 44)
       .map(({ el, box }) => `${el} ${box.width}×${box.height}`),

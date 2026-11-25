@@ -15,6 +15,7 @@ import { ListSection, ListSheet } from '../ui/ListSection.tsx'
 import { Disclosure, Expand, GroupRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
+import { trails } from '../ui/TopBar.tsx'
 import { type GroupRow as GroupRowModel, type GroupsScreen, groupsScreen } from './groups-model.ts'
 
 const NEW_GROUP = '/new'
@@ -30,6 +31,7 @@ const Row = ({ row }: { row: GroupRowModel }) => (
 function NoGroups() {
   return (
     <Page
+      trail={trails.groups}
       bare
       bottom={
         <>
@@ -105,7 +107,7 @@ export default function Groups({ device }: { device: DeviceSnapshot }) {
   const screen = groupsScreen(groups, groupsObligation(groups))
 
   return (
-    <Page bare bottom={<SyncFooter line={groupsFooterLine(groups.map((g) => g.sync))} />}>
+    <Page trail={trails.groups} bare bottom={<SyncFooter line={groupsFooterLine(groups.map((g) => g.sync))} />}>
       <header className="flex items-center justify-between gap-12">
         <h1 className="type-title text-ink">Groups</h1>
         {/* Secondary (DESIGN §3 States). The frame's 14px label is the button role, as on the dark card. */}

@@ -19,7 +19,7 @@ import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/Mon
 import { Page } from '../ui/Page.tsx'
 import { SettledLine } from '../ui/SettledLine.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
-import { TopBar } from '../ui/TopBar.tsx'
+import { TopBar, trails } from '../ui/TopBar.tsx'
 import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
 
 const EMPTY_TITLE = 'No expenses yet'
@@ -90,6 +90,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
 
   return (
     <Page
+      trail={trails.group(screen.title)}
       bottom={
         <>
           {/* Paying and choosing a version are not built: those buttons do nothing yet. */}

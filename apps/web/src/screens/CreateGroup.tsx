@@ -15,7 +15,7 @@ import { ListSection, ListSheet, listItem } from '../ui/ListSection.tsx'
 import { Disclosure, Expand } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Sheet } from '../ui/Sheet.tsx'
-import { CancelBar } from '../ui/TopBar.tsx'
+import { CancelBar, trails } from '../ui/TopBar.tsx'
 
 // EUR until someone picks another on the sheet.
 const DEFAULT_CURRENCY = 'EUR'
@@ -129,6 +129,7 @@ export default function CreateGroup({ me }: { me: string }) {
 
   return (
     <Page
+      trail={trails.newGroup}
       form
       bottom={
         <div className="flex flex-col gap-10">

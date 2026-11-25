@@ -19,7 +19,7 @@ import { listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Sheet } from '../ui/Sheet.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
-import { CancelBar } from '../ui/TopBar.tsx'
+import { CancelBar, trails } from '../ui/TopBar.tsx'
 import { type Segment, Sentence, Words } from '../ui/Words.tsx'
 import { dateWords, isoDate } from '../when.ts'
 import {
@@ -169,6 +169,7 @@ function AddTo({ ledger }: { ledger: Ledger }) {
 
   return (
     <Page
+      trail={trails.addExpense(ledger.replica.group, view.group?.name ?? '')}
       form
       keypadUp={keypad}
       keypad={<Keypad open={keypad} onKey={key} decimal={digits > 0} />}
