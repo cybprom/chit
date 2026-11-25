@@ -245,7 +245,17 @@ test.describe(`at ${WIDE}px`, () => {
     const nav = breadcrumb(page)
     const current = nav.locator('[aria-current="page"]')
     await expect(current).toHaveText(name)
-    expect(await current.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    // The text laid out in full is wider than its box, which ends inside the window. scrollWidth
+    // does not report an ellipsis overflow on Linux WebKit.
+    const fit = await current.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const box = el.getBoundingClientRect()
+      return { text: range.getBoundingClientRect().width, box: box.width, right: box.right, window: document.documentElement.clientWidth }
+    })
+    expect(fit.text).toBeGreaterThan(fit.box)
+    expect(fit.right).toBeLessThanOrEqual(fit.window)
+    await expect(current).toHaveCSS('text-overflow', 'ellipsis')
     expect(await nav.boundingBox()).toMatchObject({ width: WIDE })
     expect((await nav.boundingBox())?.height).toBeLessThan(2 * 44)
   })
