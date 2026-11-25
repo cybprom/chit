@@ -329,6 +329,9 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
   --spacing-initials-header: 30px;  /* header circles, 12px initials */
   --spacing-initials-inline: 24px;
   --spacing-initials-value: 22px;
+  --spacing-sync-dot: 7px;         /* the sync footer's dot (owner, 2026-11-25) */
+  --spacing-sync-bar: 48px;        /* the catching-up bar's width */
+  --spacing-sync-bar-height: 4px;  /* and its height */
 
   /* Radii (§3) */
   --radius-pill: 999px;
@@ -548,6 +551,7 @@ Initials: row / dense / inline / value       32 / 28 / 24 / 22
 Header circles                               30 with 12px initials, overlapping 8, max
                                              four then +N at 12px
 Minimum tap target                           44  (carried rule, assertion 20)
+Sync footer: dot / catching-up bar           7 / 48 × 4  (owner, 2026-11-25)
 ```
 
 ### Radius (px)
@@ -745,9 +749,9 @@ Frame 11 draws the ring 3px out (padding 3 inside a 2px stroke). The token board
 
 ### Sync footer
 
-One line, centred, at the bottom of a screen: a 7px dot and `type-secondary` text in
-`--ink-secondary`. State numbers are kept from the previous design so older references
-still resolve.
+One line, centred, at the bottom of a screen: a 7px dot (`--spacing-sync-dot`) and
+`type-secondary` text in `--ink-secondary`. State numbers are kept from the previous design
+so older references still resolve.
 
 ```
 STATE  DOT              WORDS                                    FRAME
@@ -755,7 +759,9 @@ STATE  DOT              WORDS                                    FRAME
 02     hollow           3 held offline                           10-sync-2-held-offline
 03     bar              Catching up, 3 of 7                      10-sync-3-catching-up
                         (--progress-track with --ink-secondary
-                        fill, radius 2)
+                        fill, radius 2; 48 × 4,
+                        --spacing-sync-bar and
+                        --spacing-sync-bar-height)
 04     filled           Up to date                               10-sync-4-up-to-date
 05     three dots       Inés is adding something                 10-sync-7-ines-adding
 06     replaces the     a dark card: "These three exist only     10-sync-5-storage-risk,
@@ -1414,7 +1420,8 @@ For each: what is missing, and the principle that should guide the choice.
     - How a member gets a person colour, and what happens past nine members.
     - Spacing used in frames but not on the board: 2 (between a row's two lines), 22
       (between sections on the group list), 5 and 7 (small gaps).
-    - The sync dot is 7px; no token.
+    - ~~The sync dot is 7px; no token.~~ Closed 2026-11-25 (owner): `--spacing-sync-dot`,
+      and the catching-up bar's 48 × 4 as `--spacing-sync-bar`, `--spacing-sync-bar-height`.
     - ~~Focus inside the dark card.~~ Closed 2026-11-23 (owner): the ring is `--page` there (§3 Focus).
     - Off-scale type sizes in frames (§2).
 29. **Ages and times in copy. Decided 2026-11-23 (owner).** No clock times anywhere. Coarse

@@ -91,8 +91,8 @@ test('the specimen prints a value for every token and every type role', async ({
   const tokens = page.locator('[data-token]')
   await expect(tokens.first()).toBeVisible()
   // 11 surfaces, 3 text, 6 terracotta, 2 cream, 9 people + initials ink,
-  // 21 spacing, 14 radii, 8 durations, 3 eases.
-  await expect(tokens).toHaveCount(78)
+  // 24 spacing, 14 radii, 8 durations, 3 eases.
+  await expect(tokens).toHaveCount(81)
   for (const text of await tokens.allTextContents()) {
     expect(text.trim().split(' ').length, text).toBeGreaterThan(1)
   }
@@ -227,4 +227,24 @@ test('typing turns the field border 1.5px --ink (DESIGN §3 States)', async ({ p
   const width = await field.evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth))
   expect(width).toBeGreaterThanOrEqual(1)
   expect(width).toBeLessThanOrEqual(1.5)
+})
+
+test('the specimen shows every built sync footer state with sample data, at the token sizes (DESIGN §3 Sync footer)', async ({ page }) => {
+  await page.goto('/specimen')
+  const state = (n: string) => page.locator(`[data-specimen-sync^="${n}"] [data-sync-footer]`)
+  await expect(state('01')).toHaveText('Saved on this phone')
+  await expect(state('02')).toHaveText('3 held offline')
+  await expect(state('03')).toHaveText('Catching up, 3 of 7')
+  await expect(state('04')).toHaveText('Up to date')
+  await expect(state('05')).toHaveText('IInés is adding something')
+  for (const n of ['01', '02', '04']) expect(await state(n).locator('svg').boundingBox()).toMatchObject({ width: 7, height: 7 })
+  expect(await state('03').locator('svg').boundingBox()).toMatchObject({ width: 48, height: 4 })
+  // 05: the person's initials, then three static dots at full opacity (DESIGN §10.21).
+  await expect(state('05').locator('[data-initials]')).toHaveCSS('width', '22px')
+  const dots = state('05').locator('[aria-hidden="true"]').last().locator('span')
+  await expect(dots).toHaveCount(3)
+  for (const dot of await dots.all()) {
+    await expect(dot).toHaveCSS('opacity', '1')
+    expect(await dot.boundingBox()).toMatchObject({ width: 4, height: 4 })
+  }
 })

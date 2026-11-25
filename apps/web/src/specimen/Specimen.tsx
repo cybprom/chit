@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { footerLine, type FooterLine } from '../ui/footer-state.ts'
+import { SyncFooter } from '../ui/SyncFooter.tsx'
 
 // Every token in DESIGN.md §1–§3, drawn with the utilities app code will use.
 // Values are read back from the computed style, so a missing token prints nothing.
@@ -81,6 +83,9 @@ const spacing = [
   ['--spacing-initials-header', 'w-initials-header'],
   ['--spacing-initials-inline', 'w-initials-inline'],
   ['--spacing-initials-value', 'w-initials-value'],
+  ['--spacing-sync-dot', 'w-sync-dot'],
+  ['--spacing-sync-bar', 'w-sync-bar'],
+  ['--spacing-sync-bar-height', 'w-sync-bar-height'],
 ] as const
 
 const radii = [
@@ -99,6 +104,16 @@ const radii = [
   ['--radius-grabber', 'rounded-grabber'],
   ['--radius-caret', 'rounded-caret'],
 ] as const
+
+// DESIGN §3 Sync footer, from sample sync states through the same function the screens use.
+// 06, the storage risk, is not built yet.
+const syncStates: readonly (readonly [string, FooterLine])[] = [
+  ['01 Saved on this phone', footerLine({ state: 'offline', held: 0 })],
+  ['02 Held offline', footerLine({ state: 'offline', held: 3 })],
+  ['03 Catching up', footerLine({ state: 'catching-up', held: 0, progress: { done: 3, total: 7 } })],
+  ['04 Up to date', footerLine({ state: 'live', held: 0 })],
+  ['05 Someone adding', { mark: { presence: { key: 'ines', initial: 'I', colour: 4 } }, parts: ['Inés is adding something'] }],
+]
 
 const durations = ['--duration-release', '--duration-sheet-open', '--duration-sheet-close', '--duration-scrim', '--duration-expand', '--duration-expand-rows', '--duration-arrive', '--duration-reduced'] as const
 const eases = [
@@ -289,6 +304,15 @@ export default function Specimen() {
         <p className="type-secondary text-ink-secondary" data-type="figure-plain">
           Inés paid · Sat <span className="type-figure-plain">23</span> Jan · <span className="type-figure-plain">5</span> people
         </p>
+      </Section>
+
+      <Section title="Sync footer">
+        {syncStates.map(([state, line]) => (
+          <div key={state} data-specimen-sync={state} className="flex flex-col gap-4">
+            <span className="type-caption text-ink-secondary">{state}</span>
+            <SyncFooter line={line} />
+          </div>
+        ))}
       </Section>
 
       <Section title="Spacing">

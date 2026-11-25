@@ -214,7 +214,7 @@ test.describe('the sync footer from socket and session (DESIGN §3 Sync footer)'
     await expect(t.locator(`${footer} .type-figure-plain`)).toHaveText(['2', '3'])
     await expectFiguresFace(t)
     const bar = t.locator(`${footer} svg[data-catch-up]`)
-    await expect(bar).toHaveAttribute('width', '48')
+    expect(await bar.boundingBox()).toMatchObject({ width: 48, height: 4 })
     await expect(bar).toHaveAttribute('aria-hidden', 'true')
     await expect(t.locator(`${footer} circle`)).toHaveCount(0)
     const [track, fill] = await bar.locator('g rect').evaluateAll((rects) =>

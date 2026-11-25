@@ -1,8 +1,10 @@
 // The sync footer's states 01–04 (DESIGN §3 Sync footer), from the driver's socket and
 // session state, never navigator.onLine. Precedence follows DESIGN §10.12: 03, 02, 04, 01.
 import type { SyncStatus } from 'chit-ledger'
+import type { Face } from '../people.ts'
 
-export type Mark = 'hollow' | 'filled' | { readonly done: number; readonly total: number }
+// 05's face and three dots wait for presence (ADR-0013); only /specimen draws it yet.
+export type Mark = 'hollow' | 'filled' | { readonly done: number; readonly total: number } | { readonly presence: Face }
 
 // Numbers are apart from the words so they can be set as figures (assertion 25).
 export type FooterLine = { readonly mark: Mark; readonly parts: readonly (string | number)[] }

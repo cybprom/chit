@@ -1,0 +1,14 @@
+// Development only (`pnpm --filter chit-server dev:slow`): the production Worker behind an
+// entry that delays the server's replies. Never deployed; scripts/check-dev-only.ts keeps
+// wrangler.jsonc and the production bundle free of it.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "tally-sync",
+  "main": "src/dev-worker.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [{ "name": "GROUPS", "class_name": "GroupObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GroupObject"] }],
+  "vars": { "DEV_REPLY_DELAY_MS": "1500" }
+}

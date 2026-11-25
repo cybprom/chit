@@ -8,10 +8,11 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck && tsc -p spike && tsc -p bench && tsc -p scripts",
-    "lint": "biome lint . && pnpm check:core && pnpm check:money && pnpm check:design",
+    "lint": "biome lint . && pnpm check:core && pnpm check:money && pnpm check:design && pnpm check:dev-only",
     "check:core": "node scripts/check-core-dependencies.mjs",
     "check:money": "node scripts/check-integer-money.mjs",
     "check:design": "node scripts/check-design.ts",
+    "check:dev-only": "node scripts/check-dev-only.ts",
     "test": "vitest run",
     "bench:fold": "tsx bench/fold.ts",
     "check:hermes": "node scripts/check-hermes.mjs",
