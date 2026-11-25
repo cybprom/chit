@@ -1,6 +1,6 @@
 # 0005 — Exact minimum-transfer plan up to 12 people, greedy above
 
-**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
+**Status:** Accepted, amended 2026-11-16 and 2026-11-25 (see Amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -73,6 +73,32 @@ Rejected: always raw pairwise (asks a square person to pay); always plan-derived
 (contradicts screen 03); rewriting debts when a plan payment lands (order-dependent,
 hard to explain). Revisit when the settlement screens are built on real data: this is
 the least certain decision in the set.
+
+## Amendment 2026-11-25 — the rules as built (algorithm version 1)
+
+"First found by ascending bitmask order" did not name one partition: a search can meet
+the optimal partitions in several orders. Version 1 of `fold/simplify.ts` fixes it:
+
+- Ids sort by UTF-16 code unit (`compareText`), as everywhere else in the fold, not by
+  UTF-8 byte. Zero positions are dropped; bit i is the i-th remaining member.
+- The threshold counts non-zero positions: exact at 12 or fewer, greedy over everyone above.
+- Exact phase: for every mask, the most zero-sum parts it splits into, in about
+  2^n·n steps. Then, while members remain, take the part holding the lowest remaining
+  bit: the smallest-valued zero-sum submask of the remainder that contains that bit and
+  leaves the most parts possible. Each step picks one part, so devices agree.
+  Rejected: the smallest-valued valid submask overall. It is equally fixed, but which
+  member's part comes first then depends on amounts, not ids alone.
+- Within a part, and in the greedy phase: largest debtor pays largest creditor; on equal
+  amounts the lower id goes first.
+- Transfers are sorted by payer, then payee. A pair appears at most once.
+- The plan carries `version`, `transfers`, `direct` and `exact` (false when greedy ran),
+  and is part of the `View`. `direct` counts unordered pairs whose pairwise balance nets
+  to non-zero.
+- Positions that are not safe integers, repeat a member, or do not sum to zero throw
+  `RangeError`. The fold cannot produce them (I7, I8), so a throw is a bug, not data.
+
+Measured: 0.29 ms for the slowest of three 12-position shapes on an M1 Pro
+(`bench/fold.ts`), against a 50 ms budget.
 
 ## Revisit if
 

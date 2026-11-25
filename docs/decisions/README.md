@@ -13,7 +13,7 @@ supersedes it and link both ways.
 | [0002](0002-version-vectors-not-hlc.md) | Causality by version vectors; wall clock is display only | Accepted, amended twice 2026-11-16 |
 | [0003](0003-edit-vs-delete.md) | Expense as a version graph; concurrent edit and delete is a surfaced conflict | Superseded by 0016 |
 | [0004](0004-settlement-causality.md) | Payments are fixed amounts; the barrier is a causal classification | Accepted |
-| [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted, amended 2026-11-16 |
+| [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted, amended 2026-11-16, 2026-11-25 |
 | [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted |
 | [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted, amended 2026-11-21 |
 | [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted, amended 2026-11-20 |

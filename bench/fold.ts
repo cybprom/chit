@@ -1,9 +1,12 @@
 // Full fold time and JSON size at 1k and 10k records, from the seeded workload the
-// convergence suite uses (ARCHITECTURE §11). Run: pnpm bench:fold
+// convergence suite uses (ARCHITECTURE §11), then simplification at the exact limit
+// (ADR-0005, budget 50 ms). Run: pnpm bench:fold
 import { execSync } from 'node:child_process'
 import { cpus } from 'node:os'
 import { seqOf } from '../packages/chit/src/clock.ts'
+import type { Balance } from '../packages/chit/src/fold/balances.ts'
 import { fold } from '../packages/chit/src/fold/index.ts'
+import { EXACT_LIMIT, simplify } from '../packages/chit/src/fold/simplify.ts'
 import type { RecordSet } from '../packages/chit/src/set.ts'
 import { operations, World } from '../packages/chit/test/workload.ts'
 
@@ -37,12 +40,12 @@ const median = (xs: readonly number[]): number => {
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN
 }
 
-function measure(set: RecordSet, runs: number): number {
-  for (let i = 0; i < 3; i++) fold(set)
+function measure(run: () => unknown, runs: number): number {
+  for (let i = 0; i < 3; i++) run()
   const times: number[] = []
   for (let i = 0; i < runs; i++) {
     const start = performance.now()
-    fold(set)
+    run()
     times.push(performance.now() - start)
   }
   return median(times)
@@ -67,7 +70,7 @@ for (const size of SIZES) {
   for (const { body } of records) {
     if (typeof body.expenseId === 'string') perExpense.set(body.expenseId, (perExpense.get(body.expenseId) ?? 0) + 1)
   }
-  const ms = measure(set, size < 5_000 ? 21 : 7)
+  const ms = measure(() => fold(set), size < 5_000 ? 21 : 7)
   const json = bytes(records)
   console.log(
     [
@@ -80,4 +83,25 @@ for (const size of SIZES) {
       String(bytes(view)).padStart(16),
     ].join(''),
   )
+}
+
+// Positions at the exact limit: no zero-sum part but the whole (one long search), many
+// zero-sum parts (most candidates per step), and mixed.
+const positions = (amounts: readonly number[]): Balance[] => {
+  const last = -amounts.reduce((sum, v) => sum + v, 0)
+  return [...amounts, last].map((amountMinor, i) => ({ member: `m${String(i).padStart(2, '0')}`, amountMinor }))
+}
+const SHAPES: [string, Balance[]][] = [
+  ['one part', positions([1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024])],
+  ['six pairs', positions([1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1])],
+  ['mixed', positions([500, -300, -200, 750, -750, 120, 80, -199, 1, -20, 18])],
+]
+console.log(`\nsimplify at ${EXACT_LIMIT} non-zero positions (budget 50 ms)`)
+console.log('shape        transfers  ms (median)')
+for (const [name, net] of SHAPES) {
+  const plan = simplify(net, [])
+  if (!plan.exact || net.length !== EXACT_LIMIT) throw new Error(`${name} is not at the exact limit`)
+  if (name === 'one part' && plan.transfers.length !== EXACT_LIMIT - 1) throw new Error('one part split')
+  const ms = measure(() => simplify(net, []), 51)
+  console.log([name.padEnd(12), String(plan.transfers.length).padStart(10), ms.toFixed(2).padStart(13)].join(' '))
 }

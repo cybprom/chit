@@ -57,6 +57,8 @@ export type {
 } from './fold/payments.ts'
 export { PaymentError } from './fold/payments.ts'
 export type { CountedExpenseView, View } from './fold/index.ts'
+export type { Plan } from './fold/simplify.ts'
+export { EXACT_LIMIT, SIMPLIFY_VERSION, simplify } from './fold/simplify.ts'
 export type { GroupView, MemberView } from './fold/members.ts'
 export type { Faults, HubStats } from './memory.ts'
 export { ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'

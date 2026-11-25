@@ -122,3 +122,22 @@ describe('an expense carries where it was added in causal order, for lists only'
     expect(fold(ab).expenses.map((e) => [e.id, e.added])).toEqual(fold(ba).expenses.map((e) => [e.id, e.added]))
   })
 })
+
+describe('the view carries the settlement plan (ADR-0005)', () => {
+  it('routes around a chain and counts the direct way from pairwise', () => {
+    const p = group()
+    p.write({ type: 'member.add', memberId: 'theo', name: 'Theo' })
+    // Sam owes Maya 450, Theo owes Sam 450: two direct debts, one transfer in the plan.
+    p.write(expense('e1', 'maya', ['maya', 'sam']))
+    p.write(expense('e2', 'sam', ['sam', 'theo']))
+    const { plan, balances } = p.view()
+    expect(balances.pairwise).toHaveLength(2)
+    expect(plan.direct).toBe(2)
+    expect(plan.transfers).toEqual([{ from: 'theo', to: 'maya', amountMinor: 450 }])
+    expect(plan.exact).toBe(true)
+  })
+
+  it('is empty in a new group', () => {
+    expect(group().view().plan).toEqual({ version: 1, transfers: [], direct: 0, exact: true })
+  })
+})
