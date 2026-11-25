@@ -96,7 +96,8 @@ const SCREENS: Screen[] = [
       await page.goto('/')
       await expect(page.getByLabel(QUESTION)).toBeVisible()
     },
-    trail: ['Tally'],
+    // No bar at any width: its trail would be one crumb that leads nowhere. The wordmark stays.
+    trail: [],
   },
   {
     name: 'empty group list',
@@ -143,10 +144,14 @@ for (const w of [WIDE - 1, WIDE, 1440]) {
   test.describe(`at ${w}px`, () => {
     test.use(at(w))
     for (const screen of SCREENS) {
-      test(`${screen.name}: ${w < WIDE ? 'phone layout, no breadcrumb' : 'the breadcrumb is the way back'}`, async ({ page }) => {
+      const wide = w >= WIDE && screen.trail.length > 0
+      test(`${screen.name}: ${wide ? 'the breadcrumb is the way back' : 'no breadcrumb'}`, async ({ page }) => {
         await screen.reach(page)
         const nav = breadcrumb(page)
-        if (w < WIDE) {
+        if (screen.trail.length === 0) {
+          await expect(nav).toHaveCount(0)
+          await expect(page.locator('main').getByText('Tally', { exact: true })).toBeVisible()
+        } else if (w < WIDE) {
           await expect(nav).toBeHidden()
           if (screen.back) await expect(backLink(page)).toBeVisible()
         } else {

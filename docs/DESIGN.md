@@ -578,7 +578,9 @@ BELOW 768    the phone layout
 FROM 768     the same centred column, with the breadcrumb top bar
              (12-wide-balance-laptop) across the window above it. The
              in-column back link is hidden; the breadcrumb is the way
-             back. Forms keep Cancel. Never a second pane (§10.22)
+             back. Forms keep Cancel. First run has no bar at any
+             width: its trail would be one crumb that leads nowhere.
+             Never a second pane (§10.22)
 ```
 
 ### Lists
