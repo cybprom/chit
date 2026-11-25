@@ -145,7 +145,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
       data-dragging={offset !== null || undefined}
       data-closing={closing || undefined}
       style={offset === null ? undefined : { translate: `0 ${offset}px` }}
-      className={`sheet-motion inset-x-0 top-auto bottom-0 m-0 mx-auto ${tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-md open:flex flex-col rounded-t-sheet bg-surface text-ink`}
+      className={`sheet-motion inset-x-0 top-auto bottom-0 m-0 mx-auto ${tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col rounded-t-sheet bg-surface text-ink`}
     >
       <Close.Provider value={dismiss}>
         <div className="flex min-h-0 flex-col gap-14 px-20 pt-10 pb-28">

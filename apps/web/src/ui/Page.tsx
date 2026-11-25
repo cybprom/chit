@@ -15,7 +15,7 @@ export function Page({
   keypadUp = false,
 }: { bottom: ReactNode; children: ReactNode; form?: boolean; bare?: boolean; keypad?: ReactNode; keypadUp?: boolean }) {
   return (
-    <div className="mx-auto flex h-dvh max-w-md flex-col bg-page text-ink">
+    <div className="mx-auto flex h-dvh max-w-column flex-col bg-page text-ink">
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className={`flex min-h-full flex-col ${form ? 'gap-16' : 'gap-24'} px-20 ${bare ? 'pt-20' : 'pt-8'} pb-12`}>{children}</div>
       </main>
