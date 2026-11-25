@@ -245,13 +245,17 @@ test.describe(`at ${WIDE}px`, () => {
     const nav = breadcrumb(page)
     const current = nav.locator('[aria-current="page"]')
     await expect(current).toHaveText(name)
-    // The text laid out in full is wider than its box, which ends inside the window. scrollWidth
-    // does not report an ellipsis overflow on Linux WebKit.
+    // An untruncated copy of the crumb is wider than the crumb, which ends inside the window.
+    // Linux WebKit reports neither scrollWidth nor a Range past an ellipsis, so measure a copy.
     const fit = await current.evaluate((el) => {
-      const range = document.createRange()
-      range.selectNodeContents(el)
+      const copy = el.cloneNode(true) as HTMLElement
+      copy.classList.remove('truncate')
+      copy.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:max-content'
+      document.body.append(copy)
+      const text = copy.getBoundingClientRect().width
+      copy.remove()
       const box = el.getBoundingClientRect()
-      return { text: range.getBoundingClientRect().width, box: box.width, right: box.right, window: document.documentElement.clientWidth }
+      return { text, box: box.width, right: box.right, window: document.documentElement.clientWidth }
     })
     expect(fit.text).toBeGreaterThan(fit.box)
     expect(fit.right).toBeLessThanOrEqual(fit.window)
