@@ -15,7 +15,7 @@ supersedes it and link both ways.
 | [0004](0004-settlement-causality.md) | Payments are fixed amounts; the barrier is a causal classification | Accepted, amended 2026-11-25 (twice) |
 | [0005](0005-debt-simplification.md) | Exact minimum-transfer plan up to 12 people, greedy above | Accepted, amended 2026-11-16, 2026-11-25 |
 | [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted, amended 2026-11-25 |
-| [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted, amended 2026-11-21 |
+| [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted, amended 2026-11-21 and 2026-11-26 |
 | [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted, amended 2026-11-20 |
 | [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended 2026-11-16 (twice) and 2026-11-20 |
 | [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted, amended 2026-11-16 |
@@ -27,8 +27,9 @@ supersedes it and link both ways.
 | [0016](0016-expense-merge-rules.md) | Expense merge rules: a version carries only the groups it changes | Accepted, supersedes 0003; amended 2026-11-23 |
 | [0017](0017-server-state-and-hibernation.md) | The relay rebuilds its set from SQLite; a session survives hibernation as a saved lower bound | Accepted |
 | [0018](0018-auth-handshake.md) | A signed nonce before `ready`; only the creator's key binds an empty group | Accepted |
-| [0019](0019-invite-redemption.md) | A signed `redeem` in place of `auth`; the server learns invites from records | Accepted |
+| [0019](0019-invite-redemption.md) | A signed `redeem` in place of `auth`; the server learns invites from records | Accepted, amended 2026-11-26 |
 | [0020](0020-visual-redesign.md) | Visual redesign: Kitchen Table; the rules kept, the look replaced | Accepted, supersedes the visual parts of 0012; amended 2026-11-23 (three times) |
+| [0021](0021-invite-links-and-joining.md) | Invite links carry a hint; a joined device writes its bind and name once it holds its member | Accepted |
 
 ## Template
 

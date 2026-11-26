@@ -6,6 +6,7 @@ import { type Balances, foldBalances, type Uncounted, uncounted } from './balanc
 import { type ExpenseView, foldExpenses } from './expenses.ts'
 import { foldGroup, foldMembers, type GroupView, type MemberView, type Ordered } from './members.ts'
 import { foldPayments, type PaymentView } from './payments.ts'
+import { foldPeople, type PersonView } from './people.ts'
 import { type Plan, simplify } from './simplify.ts'
 
 // `uncounted`: why a live expense counts for nothing in the balances, if it does.
@@ -21,6 +22,8 @@ const dotOf = (event: string): Dot => {
 export type View = {
   readonly group: GroupView | null
   readonly members: readonly MemberView[]
+  // In member order: who added each, their invites and their phones (ADR-0021).
+  readonly people: readonly PersonView[]
   readonly expenses: readonly CountedExpenseView[]
   readonly payments: readonly PaymentView[]
   readonly balances: Balances
@@ -38,6 +41,7 @@ export function fold(set: RecordSet): View {
   return {
     group,
     members,
+    people: foldPeople(records),
     expenses: expenses.map((e) => ({
       ...e,
       uncounted: uncounted(e, known, group),

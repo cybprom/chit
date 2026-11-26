@@ -286,9 +286,9 @@ async function main(): Promise<void> {
   assert.deepEqual(after, received)
   step('nothing refused was stored')
 
-  const join = async (token: string) => {
+  const join = async (token: string, name?: string) => {
     const storage = new MemoryStorage()
-    return { storage, result: await Replica.join({ storage, runtime, signer: await signer(), transport, url: BASE + group }, { group, token }) }
+    return { storage, result: await Replica.join({ storage, runtime, signer: await signer(), transport, url: BASE + group }, { group, token, ...(name === undefined ? {} : { name }) }) }
   }
   const unknown = await join(toBase64Url(getRandomValues(new Uint8Array(16))))
   assert.deepEqual({ ...unknown.result, since: 0 }, { status: 'waiting', reason: 'not-known', since: 0 })
@@ -297,7 +297,7 @@ async function main(): Promise<void> {
   const ben = await a.replica.addMember('Ben')
   const token = await a.replica.createInvite(ben)
   await until('a to upload the invite', synced(a))
-  const { storage: dStorage, result } = await join(token)
+  const { storage: dStorage, result } = await join(token, 'Ben K.')
   if (result.status !== 'joined') throw new Error(`join: ${result.status}`)
   assert.equal(result.replica.member, ben)
   const d = connect('d', dStorage, result.replica)
@@ -309,6 +309,11 @@ async function main(): Promise<void> {
   const total = async () => (await records(a)).length === (await records(d)).length
   await until('a and d to converge', async () => synced(a)() && synced(d)() && (await total()))
   assert.deepEqual(d.replica.getSnapshot(), a.replica.getSnapshot())
+  // Its bind names the invite, and its own name replaced the inviter's label (ADR-0021).
+  assert.equal(a.replica.getSnapshot().members.find((m) => m.id === ben)?.name, 'Ben K.')
+  const phone = a.replica.getSnapshot().people.find((p) => p.member === ben)?.phones[0]
+  assert.equal(phone?.invite?.by, a.replica.member)
+  assert.equal(phone?.was, 'Ben')
   step(`a second device joins by redeeming an invite; both write and converge (${(await records(d)).length} records)`)
 
   for (const x of [a, bDevice, aInB, cDevice, d]) x.driver.stop()

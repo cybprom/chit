@@ -1,6 +1,6 @@
 # 0019 — A signed `redeem` in place of `auth`; the server learns invites from records
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-26
 **Date:** 2026-11-21
 
 ## Context
@@ -113,3 +113,10 @@ inviter's clock.
 
 - The join screen settles on a different expiry, or links start leaking. Then the TTL
   changes, and nothing else does.
+
+## Amendment, 2026-11-26
+
+On `joined`, `Replica.join` no longer writes the device's `device.bind` at once. It stores
+the identity and what it still has to write, and writes the bind (now naming the invite)
+and the joiner's rename once its set holds the member. A group the device is already in
+opens without redeeming. Both are ADR-0021.

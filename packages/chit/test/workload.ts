@@ -45,6 +45,9 @@ export type Op =
   | { t: 'resolve'; p: number; e: number; side: number | null }
   | { t: 'member'; p: number; name: number }
   | { t: 'rename'; p: number; m: number; name: number }
+  // p invites q's member; q binds a phone through it and, unless `keep`, renames itself
+  // next; `twice`: a second phone through the same link (ADR-0021).
+  | { t: 'join'; p: number; q: number; name: number; keep: boolean; twice: boolean }
   | { t: 'currency'; p: number; foreign: boolean }
   // p and q change different groups and exchange them, then each changes the money
   // before they meet again: a contest on top of a merged state.
@@ -110,6 +113,7 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     resolve: 6,
     member: 1,
     rename: 2,
+    join: 1,
     currency: 1,
     'merged-contest': 3,
     agree: 2,
@@ -142,6 +146,7 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     // A group is a handful of people: the peers' members, no more.
     member: 0,
     rename: 1,
+    join: 0,
     currency: 0,
     'merged-contest': 0,
     agree: 0,
@@ -187,6 +192,7 @@ export function opArb(profile: Profile): fc.Arbitrary<Op> {
     resolve: fc.record({ t: fc.constant('resolve'), p: peer, e: index, side: fc.option(fc.nat(2), { freq: 3, nil: null }) }),
     member: fc.record({ t: fc.constant('member'), p: peer, name: index }),
     rename: fc.record({ t: fc.constant('rename'), p: peer, m: index, name: index }),
+    join: fc.record({ t: fc.constant('join'), p: peer, q: peer, name: index, keep: rare(3), twice: rare(3) }),
     currency: fc.record({ t: fc.constant('currency'), p: peer, foreign: fc.boolean() }),
     'merged-contest': fc.record({ t: fc.constant('merged-contest'), p: peer, q: peer, ...trio }),
     agree: fc.record({ t: fc.constant('agree'), p: peer, q: peer, r: peer, ...trio }),
@@ -603,6 +609,19 @@ export class World {
         const memberId = at(p.members().slice(0, 2), op.m)
         if (memberId === undefined) return 'refused'
         this.#write(p, { type: 'member.rename', memberId, name: at(NAMES, op.name) ?? 'Someone' })
+        return 'applied'
+      }
+      case 'join': {
+        const q = this.#peer(op.q)
+        // A joining phone has caught up with everything the server held, the invite included.
+        if (q !== p && !this.connected(p, q)) return 'blocked'
+        const tokenHash = [...`${p.replica}:${p.nextSeq}`].map((c) => c.charCodeAt(0).toString(16)).join('').padEnd(64, '0').slice(0, 64)
+        this.#write(p, { type: 'invite.create', memberId: q.member, tokenHash })
+        if (q !== p) deliver(p, q, Number.POSITIVE_INFINITY, op.name)
+        for (let phone = 0; phone < (op.twice ? 2 : 1); phone++) {
+          this.#write(q, { type: 'device.bind', memberId: q.member, devicePublicKey: `key-${q.replica}-${q.nextSeq}`, invite: tokenHash })
+          if (!op.keep) this.#write(q, { type: 'member.rename', memberId: q.member, name: at(NAMES, op.name + phone) ?? 'Someone' })
+        }
         return 'applied'
       }
       case 'currency':

@@ -86,7 +86,8 @@ export const JOIN_TIMEOUT_MS = 15_000
 // 'malformed': a record this device built would be refused by its peers (I18).
 // 'invite': a token that is not one.
 // 'currency': not in the ISO 4217 table. 'rate': another currency without one, or the group's with one.
-export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed' | 'invite' | 'currency' | 'rate'
+// 'has-phone': renaming someone else who has a phone; only they may (DESIGN §10.6).
+export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed' | 'invite' | 'currency' | 'rate' | 'has-phone'
 
 export class ReplicaError extends Error {
   readonly reason: ReplicaErrorReason
@@ -109,6 +110,25 @@ export const ackedKey = (group: GroupId): string => `acked:${group}`
 
 // When this device first tried an invite token, by its own clock; display only.
 export const joinKey = (token: string): string => `join:${tokenHashOf(token)}`
+
+// What a joined device still has to write once it holds its member: its device.bind with
+// the invite, and the name it chose (ADR-0021). Empty once written.
+export const joiningKey = (group: GroupId): string => `joining:${group}`
+
+type Joining = { readonly invite: string; readonly name?: string }
+
+const readJoining = (text: string | undefined): Joining | undefined => {
+  if (text === undefined || text === '') return undefined
+  try {
+    const x: unknown = JSON.parse(text)
+    if (typeof x !== 'object' || x === null) return undefined
+    const { invite, name } = x as { invite?: unknown; name?: unknown }
+    if (typeof invite !== 'string') return undefined
+    return typeof name === 'string' && isName(name) ? { invite, name } : { invite }
+  } catch {
+    return undefined
+  }
+}
 
 // The rate to freeze, or none for the group's own currency.
 const rateOf = (input: ExpenseInput, group: string): Rate | undefined => {
@@ -230,6 +250,8 @@ export class Replica {
   #view: View
   #queue: Promise<unknown> = Promise.resolve()
   #acked = 0
+  #joining: Joining | undefined
+  #finishing = false
 
   private constructor(options: ReplicaOptions, identity: { readonly replica: ReplicaId; readonly genesis: string | undefined }, group: GroupId, member: MemberId, set: RecordSet) {
     this.#options = options
@@ -285,10 +307,13 @@ export class Replica {
     return replica
   }
 
-  // Needs signal, once. On 'joined' the device takes the invite's member as its own and
-  // writes its own device.bind (ADR-0007, ADR-0019).
-  static async join(options: JoinOptions, invite: { readonly group: GroupId; readonly token: string }): Promise<JoinResult> {
+  // Needs signal, once. On 'joined' the device takes the invite's member as its own; its
+  // device.bind and `name` are written once it holds that member (ADR-0007, ADR-0019,
+  // ADR-0021). A group this device is already in opens as it is, and redeems nothing.
+  static async join(options: JoinOptions, invite: { readonly group: GroupId; readonly token: string; readonly name?: string }): Promise<JoinResult> {
     if (!isToken(invite.token)) throw new ReplicaError('invite')
+    if (invite.name !== undefined && !isName(invite.name)) throw new ReplicaError('name')
+    if ((await options.storage.getMeta(identityKey(invite.group))) !== undefined) return { status: 'joined', replica: await Replica.open(options, invite.group) }
     const tried = await options.storage.getMeta(joinKey(invite.token))
     const since = tried === undefined ? Math.floor(options.runtime.now()) : Number(tried)
     if (tried === undefined) await options.storage.setMeta(joinKey(invite.token), String(since))
@@ -297,11 +322,10 @@ export class Replica {
       const { reason } = redeemed
       return reason === 'offline' || reason === 'not-known' ? { status: 'waiting', reason, since } : { status: 'refused', reason }
     }
+    const joining: Joining = { invite: tokenHashOf(invite.token), ...(invite.name === undefined ? {} : { name: invite.name }) }
+    await options.storage.setMeta(joiningKey(invite.group), JSON.stringify(joining))
     await options.storage.setMeta(identityKey(invite.group), redeemed.member)
-    const replica = await Replica.open(options, invite.group)
-    const key = await options.signer.publicKey()
-    await replica.#commit(() => [{ type: 'device.bind', memberId: redeemed.member, devicePublicKey: toBase64Url(key) }])
-    return { status: 'joined', replica }
+    return { status: 'joined', replica: await Replica.open(options, invite.group) }
   }
 
   static async open(options: ReplicaOptions, group: GroupId): Promise<Replica> {
@@ -318,6 +342,8 @@ export class Replica {
     const replica = new Replica(options, identity, group, member, set)
     const acked = Number(await options.storage.getMeta(ackedKey(group)))
     if (Number.isSafeInteger(acked) && acked > 0) replica.#acked = acked
+    replica.#joining = readJoining(await options.storage.getMeta(joiningKey(group)))
+    await replica.#finishJoining()
     return replica
   }
 
@@ -337,6 +363,26 @@ export class Replica {
     const id = hex(this.#options.runtime.randomBytes(16))
     await this.#commit(() => [{ type: 'member.add', memberId: id, name }])
     return id
+  }
+
+  // Anyone may name a member with no phone yet; once they have one, only they may
+  // (DESIGN §10.6). The same name again writes nothing.
+  async renameMember(memberId: MemberId, name: string): Promise<void> {
+    if (!isName(name)) throw new ReplicaError('name')
+    await this.#commit(() => {
+      const current = this.#view.members.find((m) => m.id === memberId)
+      if (current === undefined) throw new ReplicaError('unknown-member')
+      const phoned = this.#view.people.some((p) => p.member === memberId && p.phones.length > 0)
+      if (memberId !== this.member && phoned) throw new ReplicaError('has-phone')
+      return current.name === name ? [] : [{ type: 'member.rename', memberId, name }]
+    })
+  }
+
+  // When a held record was written, by its author's clock. Display only: nothing orders
+  // or resolves by it (ADR-0002).
+  written(event: string): number | undefined {
+    const at = event.lastIndexOf(':')
+    return at > 0 ? this.#set.get({ replica: event.slice(0, at), seq: Number(event.slice(at + 1)) })?.wall : undefined
   }
 
   // The token goes in the link; only its hash is written (ADR-0019).
@@ -479,7 +525,9 @@ export class Replica {
       const replica = this.#replica
       let deps: VersionVector = this.#set.vector()
       const first = seqOf(deps, replica) + 1
-      const records: Record[] = make(first).map((body, i) => {
+      const bodies = make(first)
+      if (bodies.length === 0) return
+      const records: Record[] = bodies.map((body, i) => {
         const record: Record = { dot: { replica, seq: first + i }, deps, author: this.member, wall: Math.floor(runtime.now()), body }
         deps = { ...deps, [replica]: first + i }
         return record
@@ -517,7 +565,29 @@ export class Replica {
       return added.length === records.filter((_, i) => results[i] !== 'held').length ? 'ok' : 'declined'
     })
     this.#queue = run.catch(() => undefined)
+    // Queued behind the receive, never awaited inside it.
+    void run.then(() => this.#finishJoining()).catch(() => undefined)
     return run
+  }
+
+  // Once the member is held, so the rename counts: the fold takes a rename only from an
+  // author who had seen the member added (ADR-0021).
+  async #finishJoining(): Promise<void> {
+    const joining = this.#joining
+    if (joining === undefined || this.#finishing || !this.#view.members.some((m) => m.id === this.member)) return
+    this.#finishing = true
+    try {
+      const key = toBase64Url(await this.#options.signer.publicKey())
+      await this.#commit(() => {
+        const current = this.#view.members.find((m) => m.id === this.member)?.name
+        const bind: Body = { type: 'device.bind', memberId: this.member, devicePublicKey: key, invite: joining.invite }
+        return joining.name === undefined || joining.name === current ? [bind] : [bind, { type: 'member.rename', memberId: this.member, name: joining.name }]
+      })
+      this.#joining = undefined
+      await this.#options.storage.setMeta(joiningKey(this.group), '')
+    } finally {
+      this.#finishing = false
+    }
   }
 
   #refresh(): void {

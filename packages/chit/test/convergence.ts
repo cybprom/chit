@@ -35,6 +35,8 @@ export const SHAPES = [
   'an expense paid by three people',
   'several payers, shares that do not divide across them',
   'concurrent renames of one member',
+  'a phone joined through an invite, renaming its member',
+  'two phones joined through one invite',
   'a contested expense at the end of the run',
   'a payment confirmed',
   'a payment retracted, nobody confirming',
@@ -278,6 +280,9 @@ function classifyPairs(world: World, tally: Tally): void {
   }
   const renames = peer.set.records().filter((r) => r.body.type === 'member.rename')
   if (renames.some((a) => renames.some((b) => a !== b && a.body.memberId === b.body.memberId && concurrent(a, b)))) tally.shapes.add('concurrent renames of one member')
+  const phones = fold(peer.set).people.flatMap((person) => person.phones)
+  if (phones.some((phone) => phone.invite !== null && phone.was !== null)) tally.shapes.add('a phone joined through an invite, renaming its member')
+  if (phones.some((a) => phones.some((b) => a !== b && a.invite !== null && a.invite.event === b.invite?.event))) tally.shapes.add('two phones joined through one invite')
 }
 
 // Returns the settled view's JSON.

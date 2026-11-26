@@ -934,7 +934,7 @@ describe('joining (ADR-0007, ADR-0019)', () => {
   const TOKEN = toBase64Url(new Uint8Array(16).fill(5))
   const joinOptions = (transport: TransportAdapter, over: Partial<ReplicaOptions> = {}) => ({ ...options({ signer: new MemorySigner('nkem'), ...over }), transport, url: `wss://x/g/${GROUP}` })
 
-  it("redeems the token, takes the invite's member as its own, and writes its device.bind", async () => {
+  it("redeems the token and takes the invite's member as its own, writing nothing yet", async () => {
     const { transport, seen } = server(() => ({ joined: 'm2' }))
     const o = joinOptions(transport)
     const result = await Replica.join(o, { group: GROUP, token: TOKEN })
@@ -946,11 +946,76 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     expect(result.replica.member).toBe('m2')
     expect(result.replica.group).toBe(GROUP)
     expect(await o.storage.getMeta(identityKey(GROUP))).toBe('m2')
-    const records = await stored(o.storage, GROUP)
-    expect(records).toHaveLength(1)
-    expect(records[0]).toMatchObject({ dot: { replica: deviceIdOf(key), seq: 1 }, author: 'm2', body: { type: 'device.bind', memberId: 'm2', devicePublicKey: toBase64Url(key) } })
+    // Its device.bind waits until it holds the member (ADR-0021).
+    expect(await stored(o.storage, GROUP)).toEqual([])
     expect(syncPort(result.replica).genesis).toBeUndefined()
     expect((await Replica.open(o, GROUP)).member).toBe('m2')
+  })
+
+  // The inviter's group, and a joining device that redeems Sam's invite as `name`.
+  const joining = async (name?: string) => {
+    const { o: inviter, r, sam } = await setup()
+    const token = await r.createInvite(sam)
+    const { transport } = server(() => ({ joined: sam }))
+    const o = joinOptions(transport, { runtime: new ManualRuntime(1) })
+    const result = await Replica.join(o, { group: r.group, token, ...(name === undefined ? {} : { name }) })
+    if (result.status !== 'joined') throw new Error(result.status)
+    const catchUp = () => syncPort(result.replica).receive(syncPort(r).delta(syncPort(result.replica).vector()))
+    return { inviter, r, sam, token, o, phone: result.replica, catchUp }
+  }
+
+  it('writes its device.bind with the invite, and its own name, once it holds the member (ADR-0007, ADR-0021)', async () => {
+    const { r, sam, token, o, phone, catchUp } = await joining('Samuel K.')
+    expect(await catchUp()).toBe('ok')
+    await settle()
+    await syncPort(phone).receive([])
+    const mine = (await stored(o.storage, r.group)).filter((x) => x.dot.replica === deviceIdOf(MemorySigner.keyOf('nkem')))
+    expect(mine.map((x) => x.body)).toEqual([
+      { type: 'device.bind', memberId: sam, devicePublicKey: toBase64Url(MemorySigner.keyOf('nkem')), invite: tokenHashOf(token) },
+      { type: 'member.rename', memberId: sam, name: 'Samuel K.' },
+    ])
+    expect(mine.every((x) => x.author === sam)).toBe(true)
+    // The rename had seen the member added, so it counts.
+    expect(phone.getSnapshot().members.find((m) => m.id === sam)?.name).toBe('Samuel K.')
+    const person = phone.getSnapshot().people.find((p) => p.member === sam)
+    expect(person?.phones).toMatchObject([{ member: sam, invite: { by: r.member }, was: 'Sam' }])
+    // Written once: more records arriving write nothing more.
+    await r.addMember('Ola')
+    await catchUp()
+    await settle()
+    expect((await stored(o.storage, r.group)).filter((x) => x.dot.replica === deviceIdOf(MemorySigner.keyOf('nkem')))).toHaveLength(2)
+    // And a reload writes nothing more.
+    await Replica.open(o, r.group)
+    expect((await stored(o.storage, r.group)).filter((x) => x.dot.replica === deviceIdOf(MemorySigner.keyOf('nkem')))).toHaveLength(2)
+  })
+
+  it('writes no rename when the name is the one it already has, or none was given', async () => {
+    for (const name of ['Sam', undefined]) {
+      const { r, o, catchUp } = await joining(name)
+      await catchUp()
+      await settle()
+      const mine = (await stored(o.storage, r.group)).filter((x) => x.dot.replica === deviceIdOf(MemorySigner.keyOf('nkem')))
+      expect(mine.map((x) => x.body.type)).toEqual(['device.bind'])
+    }
+  })
+
+  it('still writes them after a reload before the member arrived', async () => {
+    const { r, sam, o } = await joining('Samuel K.')
+    const again = await Replica.open(o, r.group)
+    expect(await stored(o.storage, r.group)).toEqual([])
+    await syncPort(again).receive(syncPort(r).delta(syncPort(again).vector()))
+    await settle()
+    expect(again.getSnapshot().members.find((m) => m.id === sam)?.name).toBe('Samuel K.')
+  })
+
+  it('opens the group it is already in without redeeming, keeping its identity', async () => {
+    const { o, r } = await setup()
+    const { transport, seen } = server(() => ({ joined: 'someone-else' }))
+    const result = await Replica.join({ ...o, transport, url: 'wss://x' }, { group: r.group, token: TOKEN })
+    if (result.status !== 'joined') throw new Error(result.status)
+    expect(seen.urls).toEqual([])
+    expect(result.replica.member).toBe(r.member)
+    expect(await o.storage.getMeta(identityKey(r.group))).toBe(r.member)
   })
 
   // Waiting: try again later, as with no signal. Refused: final (ADR-0019).
@@ -1022,6 +1087,56 @@ describe('joining (ADR-0007, ADR-0019)', () => {
   })
 })
 
+describe('renaming a member (DESIGN §10.6, ADR-0021)', () => {
+  it('renames a member with no phone yet', async () => {
+    const { r, sam } = await setup()
+    await r.renameMember(sam, 'Sam W.')
+    expect(r.getSnapshot().members.find((m) => m.id === sam)?.name).toBe('Sam W.')
+  })
+
+  it('renames itself, phone or not', async () => {
+    const { r } = await setup()
+    await r.renameMember(r.member, 'Maya O.')
+    expect(r.getSnapshot().members.find((m) => m.id === r.member)?.name).toBe('Maya O.')
+  })
+
+  it('refuses someone else who has a phone, a member it does not know and an empty name, writing nothing', async () => {
+    const { o, r, sam } = await setup()
+    const key = toBase64Url(MemorySigner.keyOf('sam'))
+    // Sam's phone binds; Maya's replica learns of it.
+    const bindRecord: Record = { dot: { replica: deviceIdOf(MemorySigner.keyOf('sam')), seq: 1 }, deps: syncPort(r).vector(), author: sam, wall: 1, body: { type: 'device.bind', memberId: sam, devicePublicKey: key } }
+    expect(await syncPort(r).receive([bindRecord])).toBe('ok')
+    const before = (await stored(o.storage, r.group)).length
+    expect(await reasonOf(() => r.renameMember(sam, 'Samuel'))).toBe('has-phone')
+    expect(await reasonOf(() => r.renameMember('nobody', 'X'))).toBe('unknown-member')
+    expect(await reasonOf(() => r.renameMember(r.member, ''))).toBe('name')
+    expect(await stored(o.storage, r.group)).toHaveLength(before)
+  })
+
+  it('writes nothing when the name is unchanged', async () => {
+    const { o, r, sam } = await setup()
+    const before = (await stored(o.storage, r.group)).length
+    await r.renameMember(sam, 'Sam')
+    expect(await stored(o.storage, r.group)).toHaveLength(before)
+  })
+})
+
+describe('when a record was written, for display (ADR-0021)', () => {
+  it("gives a held record's wall clock by event id, and nothing for one it does not hold", async () => {
+    const runtime = new ManualRuntime(1)
+    const o = options({ runtime })
+    const r = await create(o)
+    runtime.advance(5_000)
+    const sam = await r.addMember('Sam')
+    await r.createInvite(sam)
+    const invite = r.getSnapshot().people.find((p) => p.member === sam)?.invites[0]
+    expect(r.written(invite?.event ?? '')).toBe(5_000)
+    expect(r.written(`${MAYA}:1`)).toBe(0)
+    expect(r.written(`${MAYA}:99`)).toBeUndefined()
+    expect(r.written('nonsense')).toBeUndefined()
+  })
+})
+
 describe('the public surface', () => {
   it('offers exactly the intent methods, none taking or returning a version vector', async () => {
     const methods = Object.getOwnPropertyNames(Replica.prototype).filter((name) => name !== 'constructor').sort()
@@ -1040,12 +1155,14 @@ describe('the public surface', () => {
         'held',
         'recordPayment',
         'removeExpense',
+        'renameMember',
         'requestReopen',
         'resolveExpense',
         'restoreExpense',
         'retractPayment',
         'sharesOf',
         'subscribe',
+        'written',
       ].sort(),
     )
     expect(Object.getOwnPropertyNames(Replica).filter((n) => typeof (Replica as unknown as { [k: string]: unknown })[n] === 'function').sort()).toEqual([

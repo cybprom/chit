@@ -37,6 +37,7 @@ chit/
 │   │   │   ├── money.ts       minor units, allocation, conversion
 │   │   │   ├── fold/
 │   │   │   │   ├── members.ts
+│   │   │   │   ├── people.ts      who added whom, invites, phones (ADR-0021)
 │   │   │   │   ├── expenses.ts    version graph, current changes, contested
 │   │   │   │   ├── payments.ts    claim, confirm, retract, reopen, barrier
 │   │   │   │   ├── balances.ts    net and pairwise
@@ -181,8 +182,8 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 | `group.meta` | name, currency | last-writer by `(lamport, replica)`; not money |
 | `member.add` | memberId, name | |
 | `member.rename` | memberId, name | last-writer; a name is not money |
-| `device.bind` | memberId, devicePublicKey | written by a joining device |
-| `invite.create` | memberId, tokenHash, hint | lets invites be created offline |
+| `device.bind` | memberId, devicePublicKey, invite? | valid only from its member; `invite`, the token hash a joining device redeemed, written once it holds the member (ADR-0021) |
+| `invite.create` | memberId, tokenHash | lets invites be created offline; the hint travels in the link only (ADR-0021) |
 | `expense.rev` | expenseId, money?, words? | a version of an expense; carries only the groups it changes |
 | `expense.remove` | expenseId, note | a version that removes it; changes every group |
 | `payment.claim` | paymentId, from, to, amountMinor, note | "I've sent it" |

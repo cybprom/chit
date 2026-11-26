@@ -1,6 +1,6 @@
 # 0007 — Device keys, members separate from devices, invites in the ledger
 
-**Status:** Accepted, amended 2026-11-21
+**Status:** Accepted, amended 2026-11-21 and 2026-11-26
 **Date:** 2026-11-14
 
 ## Context
@@ -115,3 +115,18 @@ the storage that holds the key.
 A group id is no longer 128 random bits. It is a hash of the creator's public key and a
 random salt, so trust on first use binds only the creator's key, even if an invite made
 offline reaches the server first. The wire details are in ADR-0018.
+
+## Amendment, 2026-11-26
+
+"A link that is still unknown long after the date in its hint gets one sentence" is made
+concrete (owner). An unknown link keeps waiting quietly, retried by itself. Counted from
+when the invite was made, as its hint says:
+
+- from 1 day, the waiting screen adds "This link starts working once Priya's phone has had
+  signal. Ask Priya to open Tally.";
+- from 7 days, it also adds "or ask Priya for a new link".
+
+"Priya" is the inviter's name from the hint. The inviter's clock sets the date, which is
+display only (ADR-0002): it decides which sentence shows, never whether the join is tried.
+Only `expired`, from the server's clock, ends the wait. The link format, and what the
+joining device writes and when, are in ADR-0021.
