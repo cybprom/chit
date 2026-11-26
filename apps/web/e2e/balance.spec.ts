@@ -124,11 +124,13 @@ test.describe('every other assertion that reads off the screen, in each state', 
 })
 
 test.describe('keyboard focus (assertion 12)', () => {
-  // See all and each Recent row open a screen, so they are controls too (07-expense-1, 05-history-1).
-  test('one debt: back, See all, the Recent rows, Add, the money move', async ({ page }) => {
+  // See all and each Recent row open a screen, so they are controls too (07-expense-1, 05-history-1),
+  // and so is the people line, which opens People (04-invite-1).
+  test('one debt: back, People, See all, the Recent rows, Add, the money move', async ({ page }) => {
     await seed(page, LISBON)
-    expect(await expectFocusRings(page, 7)).toEqual([
+    expect(await expectFocusRings(page, 8)).toEqual([
       'Groups',
+      'MITYou and three friends',
       'See all',
       'TTaxi to AlfamaTheo paid36.00',
       'YCleaningYou paid85.00',
@@ -140,8 +142,9 @@ test.describe('keyboard focus (assertion 12)', () => {
 
   test('four debts: the summary toggle is a control too', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    expect(await expectFocusRings(page, 8)).toEqual([
+    expect(await expectFocusRings(page, 9)).toEqual([
       'Groups',
+      'TPIM+4You and eight friends',
       'Show all 4: Priya, Theo, Jonas, Nkem',
       'See all',
       'YCoffeeYou paid9.46',
@@ -271,7 +274,7 @@ async function twoPhones(browser: import('@playwright/test').Browser) {
   // The server learns the invite from the record before anyone can redeem it (ADR-0019).
   await expect(a.locator(footer)).toHaveText('Up to date')
   await ready(t)
-  expect(await t.evaluate(({ group, token }) => window.tally?.join(group, token), invite)).toBe('joined')
+  expect(await t.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
   await expect(t.locator('h1')).toHaveText('Lisbon, March')
   return { a, t, aNet, tNet, close: async () => Promise.all([aleks.close(), theo.close()]) }
 }
@@ -331,14 +334,12 @@ test('two profiles: an expense changed on one and removed on the other, offline,
     await expectScreenAssertions(phone)
   }
   // The dark card's ring is --page; the money move is still the only terracotta.
-  expect(await expectFocusRings(t, 5)).toEqual(['Groups', 'Choose a version', 'See all', 'ABoat ticketAleks paid120.00', 'Add'])
+  expect(await expectFocusRings(t, 6)).toEqual(['Groups', 'AYou and one friend', 'Choose a version', 'See all', 'ABoat ticketAleks paid120.00', 'Add'])
   expect((await moveElements(t)).map((p) => p.text)).toEqual(['AAleks R.You owe Aleks60.00', 'Pay Aleks 60.00'])
 
   // On the list the group is the dark card and nothing else, though Theo owes there (DESIGN §10.19).
-  // Theo joined through the console, so the list asks first run's one question first.
+  // Joining answered first run's question (ADR-0007), so the list opens at once.
   await t.getByRole('link', { name: 'Groups' }).click()
-  await t.getByLabel('What should people call you?').fill('Theo B.')
-  await t.getByRole('button', { name: 'Continue as Theo B.' }).click()
   await expect(t.locator('h1')).toHaveText('Groups')
   const listed = t.locator('[data-attend]')
   await expect(listed.getByRole('heading')).toHaveText('Lisbon, March: Boat ticket has two versions')

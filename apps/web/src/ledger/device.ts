@@ -1,7 +1,8 @@
 // This browser profile's device: one storage, one key, one replica and driver per group.
-import { type GroupId, type JoinResult, Replica, type ReplicaOptions, type Runtime, SyncDriver } from 'chit-ledger'
+import { BACKOFF, backoffDelay, deviceIdOf, type GroupId, type JoinRefused, type JoinWaiting, Replica, type ReplicaOptions, type Runtime, SyncDriver } from 'chit-ledger'
 import { IdbSigner, IdbStorage } from 'chit-ledger-idb'
 import { WebSocketTransport } from 'chit-ledger-ws'
+import type { InviteLink } from '../invite-link.ts'
 import { SyncStore } from './sync-store.ts'
 
 const runtime: Runtime = {
@@ -24,14 +25,35 @@ const device = (): Promise<ReplicaOptions> => {
 }
 
 const transport = () => new WebSocketTransport()
+
+// This phone's device id: the replica its records are written under (ADR-0007).
+let deviceId: Promise<string> | undefined
+export const thisDevice = (): Promise<string> => {
+  deviceId ??= device().then(async ({ signer }) => deviceIdOf(await signer.publicKey()))
+  return deviceId
+}
 const urlOf = (group: GroupId) => `${SYNC_BASE}${group}`
 
-// What the shell needs before any group: the first-run name and the groups this device is
-// in. Undefined until storage is open (DESIGN §10.8).
-export type DeviceSnapshot = { readonly name: string | undefined; readonly groups: readonly Ledger[] }
+// A join waiting for signal, or for the server to learn the invite (ADR-0007, ADR-0021):
+// kept, with the name chosen for it, and tried again by itself.
+// `own`: the name is the joiner's (first run, or typed), so joining writes it; the link's
+// label may be stale and is never written back over a name someone chose (ADR-0021).
+export type PendingJoin = { readonly link: InviteLink; readonly name: string; readonly own: boolean; readonly since: number; readonly reason: JoinWaiting['reason'] }
+export type JoinRefusal = JoinRefused['reason']
+
+// What the shell needs before any group: the first-run name, the groups this device is in,
+// its joins still waiting, and the links refused this session, by token. Undefined until
+// storage is open (DESIGN §10.8).
+export type DeviceSnapshot = {
+  readonly name: string | undefined
+  readonly groups: readonly Ledger[]
+  readonly joins: readonly PendingJoin[]
+  readonly refused: { readonly [token: string]: JoinRefusal }
+}
 
 // The first-run answer lives on the device, beside its key, not in any group's ledger.
 const NAME_KEY = 'device:name'
+const JOINS_KEY = 'device:joins'
 
 let snapshot: DeviceSnapshot | undefined
 let loading: Promise<void> | undefined
@@ -71,20 +93,93 @@ export async function createGroup(group: { readonly name: string; readonly curre
   return ledger
 }
 
-export async function joinGroup(group: GroupId, token: string): Promise<JoinResult['status'] | Ledger> {
-  const result = await Replica.join({ ...(await device()), transport: transport(), url: urlOf(group) }, { group, token })
-  if (result.status !== 'joined') return result.status
-  const ledger = started(result.replica)
-  ledgers.set(group, Promise.resolve(ledger))
-  return ledger
+// Joined this session, and as whom: the balance says so once (04-join-4).
+const joinedAs = new Map<GroupId, string>()
+export const justJoined = (group: GroupId): string | undefined => joinedAs.get(group)
+export const forgetJoined = (group: GroupId): void => {
+  joinedAs.delete(group)
+}
+
+const readJoins = (text: string | undefined): PendingJoin[] => {
+  if (text === undefined || text === '') return []
+  try {
+    const x: unknown = JSON.parse(text)
+    return Array.isArray(x) ? (x as PendingJoin[]) : []
+  } catch {
+    return []
+  }
+}
+
+async function saveJoins(joins: readonly PendingJoin[], refused: DeviceSnapshot['refused']): Promise<void> {
+  const { storage } = await device()
+  await storage.setMeta(JOINS_KEY, JSON.stringify(joins))
+  await loading
+  if (snapshot !== undefined) publish({ ...snapshot, joins, refused })
+}
+
+const currentJoins = (): readonly PendingJoin[] => snapshot?.joins ?? []
+const inflight = new Map<string, Promise<'joined' | PendingJoin | JoinRefusal>>()
+
+// One attempt at a time per link: two at once would both redeem and both open the group.
+export function joinGroup(link: InviteLink, name: string, own: boolean): Promise<'joined' | PendingJoin | JoinRefusal> {
+  let attempt = inflight.get(link.token)
+  if (attempt === undefined) {
+    attempt = tryJoin(link, name, own).finally(() => inflight.delete(link.token))
+    inflight.set(link.token, attempt)
+  }
+  return attempt
+}
+
+async function tryJoin(link: InviteLink, name: string, own: boolean): Promise<'joined' | PendingJoin | JoinRefusal> {
+  const o = await device()
+  // The join screen asked the first-run question when there was no answer yet (ADR-0007).
+  if ((await o.storage.getMeta(NAME_KEY)) === undefined) await setDeviceName(name)
+  const already = ledgers.get(link.group)
+  const result = await Replica.join({ ...o, transport: transport(), url: urlOf(link.group) }, { group: link.group, token: link.token, ...(own ? { name } : {}) })
+  const others = currentJoins().filter((j) => j.link.token !== link.token)
+  const refused = { ...(snapshot?.refused ?? {}) }
+  if (result.status === 'joined') {
+    if (already === undefined) {
+      ledgers.set(link.group, Promise.resolve(started(result.replica)))
+      joinedAs.set(link.group, name)
+    }
+    await saveJoins(others, refused)
+    return 'joined'
+  }
+  if (result.status === 'refused') {
+    refused[link.token] = result.reason
+    await saveJoins(others, refused)
+    return result.reason
+  }
+  const pending: PendingJoin = { link, name, own, since: result.since, reason: result.reason }
+  await saveJoins([...others, pending], refused)
+  retrySoon()
+  return pending
+}
+
+// Waiting joins are tried again with the sync driver's backoff while the app is open, and
+// on every start (ADR-0021). No deadline: only an expired link stops it (ADR-0007).
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+let retries = 0
+
+function retrySoon(): void {
+  if (retryTimer !== undefined || currentJoins().length === 0) return
+  const wait = Math.max(BACKOFF.base, backoffDelay(retries, Math.random(), BACKOFF))
+  retryTimer = setTimeout(async () => {
+    retryTimer = undefined
+    retries += 1
+    for (const join of currentJoins()) await joinGroup(join.link, join.name, join.own).catch(() => undefined)
+    if (currentJoins().length === 0) retries = 0
+    else retrySoon()
+  }, wait)
 }
 
 async function load(): Promise<void> {
   const { storage } = await device()
-  const [name, ids] = await Promise.all([storage.getMeta(NAME_KEY), storage.groups()])
-  // A group with records but no identity here (a join still waiting) is not this device's.
+  const [name, ids, joins] = await Promise.all([storage.getMeta(NAME_KEY), storage.groups(), storage.getMeta(JOINS_KEY)])
   await Promise.allSettled(ids.map(openLedger))
-  publish({ name, groups: [...known] })
+  publish({ name, groups: [...known], joins: readJoins(joins), refused: {} })
+  retrySoon()
 }
 
 export const deviceStore = {

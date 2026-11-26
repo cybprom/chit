@@ -1,6 +1,6 @@
 import type { GroupId, MemberId, View } from 'chit-ledger'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { type DeviceSnapshot, deviceStore, type Ledger, openLedger } from './device.ts'
+import { type DeviceSnapshot, deviceStore, type Ledger, openLedger, thisDevice } from './device.ts'
 import type { SyncSnapshot } from './sync-store.ts'
 
 // Undefined until storage is open, or when this device is not in the group (DESIGN §10.8).
@@ -60,4 +60,20 @@ export function useGroups(ledgers: readonly Ledger[]): readonly LiveGroup[] {
     return groups
   }, [ledgers])
   return useSyncExternalStore(subscribe, snapshot)
+}
+
+// This phone's device id, once its key is open.
+export function useThisDevice(): string | undefined {
+  const [id, setId] = useState<string>()
+  useEffect(() => {
+    let current = true
+    thisDevice().then(
+      (found) => current && setId(found),
+      () => undefined,
+    )
+    return () => {
+      current = false
+    }
+  }, [])
+  return id
 }

@@ -1,0 +1,273 @@
+// People (04-invite-2, -6) and the person sheet (04-invite-3, -4, 04-edit-name-*): who is in
+// the group, whose phone has joined, inviting, renaming before they join (DESIGN §10.6),
+// adding someone with a short undo (§10.36) and Remind (§10.37). Nothing here is a money
+// move, so no terracotta (assertion 05).
+import type { GroupId, MemberId } from 'chit-ledger'
+import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
+import type { Ledger } from '../ledger/device.ts'
+import { useLedger, useView } from '../ledger/hooks.ts'
+import { groupPath } from '../route.ts'
+import { shareText } from '../share.ts'
+import { Command } from '../ui/Command.tsx'
+import { FieldBox, Input, SheetFieldBox } from '../ui/Field.tsx'
+import { ChevronRight, Pencil, UserPlus } from '../ui/icons.tsx'
+import { Initials } from '../ui/Initials.tsx'
+import { ListSheet, listItem } from '../ui/ListSection.tsx'
+import { Page } from '../ui/Page.tsx'
+import { SheetFrame } from '../ui/Sheet.tsx'
+import { useShortUndo } from '../ui/short-undo.ts'
+import { TopBar, trails } from '../ui/TopBar.tsx'
+import { isoDate } from '../when.ts'
+import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
+import { type DayOf, type PersonRow, peopleScreen, personSheet, remindMessage } from './people-model.ts'
+
+const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
+const CHIP = `focus-ring min-h-tap shrink-0 rounded-pill bg-field px-12 type-section-label text-ink ${RELEASE} hover:bg-chip-hover active:bg-selected`
+const CONFIRM = `focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
+const SECONDARY = `focus-ring flex h-button w-full items-center justify-center rounded-pill bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
+
+type Step = { readonly kind: 'person'; readonly member: MemberId } | { readonly kind: 'invite'; readonly invite: Invite; readonly back: MemberId | null } | { readonly kind: 'name'; readonly member: MemberId; readonly back: boolean }
+
+export const dayOfIn =
+  (ledger: Ledger): DayOf =>
+  (event) => {
+    const wall = ledger.replica.written(event)
+    return wall === undefined ? undefined : isoDate(new Date(wall))
+  }
+
+// A shared message, or, with no share sheet, copied: the control says so in place, never a toast.
+function useShare(): { done: string | null; share: (key: string, text: string) => Promise<void> } {
+  const [done, setDone] = useState<string | null>(null)
+  return {
+    done,
+    share: async (key, text) => setDone((await shareText(text)) === 'copied' ? key : null),
+  }
+}
+
+type Opener = (event: { currentTarget: HTMLElement }) => void
+
+function Row({ row, last, onOpen, onChip, chipLabel }: { row: PersonRow; last: boolean; onOpen: Opener; onChip: Opener; chipLabel: string | undefined }) {
+  return (
+    <li className={listItem(last)}>
+      <div className="flex items-center gap-4 pr-8">
+        <button type="button" onClick={onOpen} className={`focus-ring flex min-w-0 flex-1 items-center gap-12 rounded-tile px-12 py-8 text-left ${RELEASE} hover:bg-field active:bg-selected`}>
+          <Initials face={row.face} size="row" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate type-row-name text-ink">{row.name}</span>
+            <span className="truncate type-secondary text-ink-secondary">{row.line}</span>
+          </span>
+        </button>
+        {row.chip !== null && (
+          <button type="button" aria-label={row.chip.name} onClick={onChip} className={CHIP}>
+            {chipLabel ?? row.chip.label}
+          </button>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function NameStep({ ledger, member, note, onDone }: { ledger: Ledger; member: MemberId; note: string; onDone: () => void }) {
+  const current = ledger.replica.getSnapshot().members.find((m) => m.id === member)?.name ?? ''
+  const [name, setName] = useState(current)
+  const id = useId()
+  const labelId = useId()
+  const formId = useId()
+  const saving = useRef(false)
+  const ready = name.trim() !== ''
+  const save = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!ready || saving.current) return
+    saving.current = true
+    try {
+      await ledger.replica.renameMember(member, name.trim())
+      onDone()
+    } catch {
+      saving.current = false
+    }
+  }
+  return (
+    <form id={formId} onSubmit={save} className="flex flex-col gap-14">
+      <span id={labelId} className="type-section-label text-ink-secondary">
+        Name
+      </span>
+      <SheetFieldBox>
+        <Input id={id} labelledBy={labelId} value={name} onChange={setName} fill="field" autoFocus />
+      </SheetFieldBox>
+      <p className="type-secondary text-ink-secondary">{note}</p>
+      <Command command={ready ? { words: 'Save name', ready: true } : { words: 'Type a name to save', ready: false }} submit={formId} />
+    </form>
+  )
+}
+
+function PersonStep({ ledger, member, onInvite, onName, share }: { ledger: Ledger; member: MemberId; onInvite: () => void; onName: () => void; share: ReturnType<typeof useShare> }) {
+  const view = useView(ledger)
+  const me = ledger.replica.member
+  const [today] = useState(() => isoDate(new Date()))
+  const sheet = personSheet(view, me, member, today, dayOfIn(ledger))
+  if (sheet === null) return null
+  const reminder = remindMessage(view, me, member)
+  return (
+    <>
+      <p className="-mt-8 type-secondary text-ink-secondary">{sheet.line}</p>
+      {sheet.body !== null && <p className="type-body text-ink">{sheet.body}</p>}
+      {sheet.invite !== null && (
+        <button type="button" onClick={onInvite} className={CONFIRM}>
+          {sheet.invite}
+        </button>
+      )}
+      {sheet.remind !== null && reminder !== null && (
+        <button type="button" onClick={() => void share.share(member, reminder)} className={SECONDARY}>
+          {share.done === member ? 'Reminder copied' : sheet.remind}
+        </button>
+      )}
+      {sheet.edit !== null && (
+        <button type="button" onClick={onName} className={`focus-ring flex min-h-tap w-full items-center gap-12 rounded-tile px-4 text-left text-ink-secondary ${RELEASE} hover:bg-field active:bg-selected`}>
+          <Pencil size={16} />
+          <span className="min-w-0 flex-1 type-body text-ink">{sheet.edit}</span>
+          <ChevronRight size={16} />
+        </button>
+      )}
+    </>
+  )
+}
+
+function SheetTitle({ children, face }: { children: ReactNode; face?: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-12">
+      {face}
+      <span className="min-w-0 truncate">{children}</span>
+    </span>
+  )
+}
+
+function PeopleOf({ ledger }: { ledger: Ledger }) {
+  const view = useView(ledger)
+  const { replica } = ledger
+  const me = replica.member
+  const [today] = useState(() => isoDate(new Date()))
+  const screen = peopleScreen(view, me, today, dayOfIn(ledger))
+  const [step, setStep] = useState<Step | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const [draft, setDraft] = useState('')
+  const ids = { title: useId(), add: useId() }
+  const share = useShare()
+  const adding = useShortUndo((name: string) => replica.addMember(name))
+
+  // Safari does not focus a tapped button, so the sheet is told where to return focus.
+  const from = (event: { currentTarget: HTMLElement }) => {
+    opener.current = event.currentTarget
+  }
+  const invite = async (member: MemberId, back: MemberId | null) => setStep({ kind: 'invite', invite: await createInvite(ledger, member), back })
+  const chip = (row: PersonRow) => {
+    if (row.chip?.kind === 'remind') {
+      const text = remindMessage(view, me, row.member)
+      if (text !== null) void share.share(row.member, text)
+      return
+    }
+    void invite(row.member, null)
+  }
+  const add = (event: FormEvent) => {
+    event.preventDefault()
+    const name = draft.trim()
+    if (name === '') return
+    adding.start(name)
+    setDraft('')
+  }
+
+  const sheet = (() => {
+    if (step === null) return null
+    const close = () => setStep(null)
+    if (step.kind === 'invite') {
+      const name = view.members.find((m) => m.id === step.invite.member)?.name ?? ''
+      const { back } = step
+      return (
+        <SheetFrame title={`Invite ${name.split(/\s+/)[0] ?? name}`} onClose={close} returnTo={opener} back={back === null ? undefined : () => setStep({ kind: 'person', member: back })} closeLabel="Done">
+          <InviteStep ledger={ledger} invite={step.invite} />
+        </SheetFrame>
+      )
+    }
+    const card = personSheet(view, me, step.member, today, dayOfIn(ledger))
+    if (card === null) return null
+    if (step.kind === 'name') {
+      const back = step.back ? () => setStep({ kind: 'person', member: step.member }) : undefined
+      return (
+        <SheetFrame title={card.nameTitle} onClose={close} returnTo={opener} back={back}>
+          <NameStep ledger={ledger} member={step.member} note={card.nameNote} onDone={() => (back === undefined ? close() : back())} />
+        </SheetFrame>
+      )
+    }
+    return (
+      <SheetFrame title={<SheetTitle face={<Initials face={card.face} size="row" />}>{card.title}</SheetTitle>} onClose={close} returnTo={opener}>
+        <PersonStep
+          ledger={ledger}
+          member={step.member}
+          share={share}
+          onInvite={() => void invite(step.member, step.member)}
+          onName={() => setStep({ kind: 'name', member: step.member, back: true })}
+        />
+      </SheetFrame>
+    )
+  })()
+
+  return (
+    <Page trail={trails.people(replica.group, screen.group)} detail bottom={null}>
+      <TopBar href={groupPath(replica.group)} label={screen.group} />
+      <h1 id={ids.title} className="type-title text-ink">
+        People
+      </h1>
+      <p className="type-body text-ink-secondary">Everyone here can add expenses. People without a phone yet can be invited any time.</p>
+      <ListSheet>
+        <ul>
+          {screen.rows.map((row, i) => (
+            <Row
+              key={row.member}
+              row={row}
+              last={i === screen.rows.length - 1}
+              chipLabel={row.chip?.kind === 'remind' && share.done === row.member ? 'Copied' : undefined}
+              onOpen={(event) => {
+                from(event)
+                setStep({ kind: 'person', member: row.member })
+              }}
+              onChip={(event) => {
+                from(event)
+                chip(row)
+              }}
+            />
+          ))}
+        </ul>
+      </ListSheet>
+      {adding.pending === null ? (
+        <form onSubmit={add}>
+          <FieldBox>
+            <span className="text-ink-secondary">
+              <UserPlus size={16} />
+            </span>
+            {/* Named by the People heading: the placeholder is never its only label (assertion 24). */}
+            <Input id={ids.add} labelledBy={ids.title} placeholder="Add someone by name" value={draft} onChange={setDraft} />
+            {draft.trim() !== '' && (
+              <button type="submit" className={`focus-ring min-h-tap shrink-0 rounded-pill bg-field px-16 type-button text-ink ${RELEASE} hover:bg-chip-hover active:bg-selected`}>
+                Add
+              </button>
+            )}
+          </FieldBox>
+        </form>
+      ) : (
+        // In the control's place for 8 seconds; written when the window ends (DESIGN §10.36).
+        <div role="status" className="flex h-button items-center gap-10 rounded-field border border-line bg-surface px-18">
+          <span className="min-w-0 flex-1 truncate type-row-name text-ink">Adding {adding.pending} ·</span>
+          <button type="button" onClick={adding.undo} className={CHIP}>
+            Undo
+          </button>
+        </div>
+      )}
+      {sheet}
+    </Page>
+  )
+}
+
+// Until storage is open, or for a group this device is not in: --page only (DESIGN §10.10).
+export default function People({ group }: { group: GroupId }) {
+  const ledger = useLedger(group)
+  return ledger ? <PeopleOf ledger={ledger} /> : null
+}

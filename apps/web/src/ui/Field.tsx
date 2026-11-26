@@ -26,10 +26,12 @@ type InputProps = {
   onBlur?: () => void
   onFocus?: () => void
   onEnter?: () => void
+  // Inside a sheet a field is --field (DESIGN §1 Colour by job).
+  fill?: 'surface' | 'field'
 }
 
 // The text is a name, so the row name role (the frames' 16 and 18 are not tokens, DESIGN §2).
-export function Input({ id, value, onChange, placeholder, autoFocus = false, autoComplete = 'off', labelledBy, label, onBlur, onFocus, onEnter }: InputProps) {
+export function Input({ id, value, onChange, placeholder, autoFocus = false, autoComplete = 'off', labelledBy, label, onBlur, onFocus, onEnter, fill = 'surface' }: InputProps) {
   return (
     <input
       id={id}
@@ -49,7 +51,7 @@ export function Input({ id, value, onChange, placeholder, autoFocus = false, aut
       // biome-ignore lint/a11y/noAutofocus: a screen whose one job is this field opens on it
       autoFocus={autoFocus}
       spellCheck={false}
-      className="h-full min-h-tap w-full min-w-0 bg-surface text-ink caret-ink outline-none focus-visible:outline-none type-row-name placeholder-quiet"
+      className={`h-full min-h-tap w-full min-w-0 ${fill === 'field' ? 'bg-field' : 'bg-surface'} text-ink caret-ink outline-none focus-visible:outline-none type-row-name placeholder-quiet`}
     />
   )
 }
@@ -61,6 +63,15 @@ export function Field({ label, htmlFor, children }: { label: string; htmlFor: st
       <label htmlFor={htmlFor} className="type-section-label text-ink-secondary">
         {label}
       </label>
+      {children}
+    </div>
+  )
+}
+
+// The same field on a sheet: --field, as the sheet's search field (DESIGN §1, §3 States).
+export function SheetFieldBox({ children }: { children: ReactNode }) {
+  return (
+    <div data-field className="flex h-button items-center gap-10 rounded-field border border-field bg-field px-18 field-typing">
       {children}
     </div>
   )

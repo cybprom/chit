@@ -1205,7 +1205,7 @@ It is an annotation, not UI.
 | 01 First run | `01-first-run-name-empty`, `-filled` | One question: what people call you. Inactive command names what is missing | Field text 18px (not a token); "Tally" wordmark at 15/600 `--ink-secondary` has no role; the keyboard is the OS |
 | 02 Groups | `02-groups-list-default`, `-empty`, `-four-need-you-1-collapsed`, `-2-expanded`, `-3-opens-ski-house` | Which groups need me (wash rows), what is contested (dark card), what ticks along, what is settled (one folded row). The four-group cap: expanded, only the summary row keeps the wash | Figures at 20 and 24 (not tokens); Lisbon is contested and I owe Theo there, yet it shows only as the dark card (§10.19); "I have an invite link" leads nowhere drawn (§10.3) |
 | 03 Create group | `03-create-group-empty` → `-missing-people` → `-adding-people` → `-editing-name` → `-ready`; `-currency` | Offline creation, names before phones, names editable in place, currency on a sheet. A group needs at least one person besides you | The second "Cancel" in the top bar is an invisible spacer: do not build it; currency suggestion reasons ("Common for ski trips you've logged") are invented copy that need history the app does not keep |
-| 04 Invite, edit name, join | `04-invite-1` … `-6`; `04-edit-name-1` … `-3`; `04-join-1` … `-7` | Where an invite is issued (People, person sheet, share), renaming someone before they join, joining under a chosen name, waiting with no signal, an expired link, the line others see when a phone joins ("…joined from Priya's invite while you were away") | `04-invite-4-share-link` draws its own app grid; build the OS share sheet with a copy-link fallback instead (§10.5); `04-invite-5-message-compose` is the OS messaging app; "Theo's phone" pills are annotations; `04-join-1` presents the expense count as current (§10.15); "Not Theo?" and "Ask Priya for a new link" lead nowhere drawn (§10.3); who may rename another member (§10.6) |
+| 04 Invite, edit name, join | `04-invite-1` … `-6`; `04-edit-name-1` … `-3`; `04-join-1` … `-7` | Where an invite is issued (People, person sheet, share), renaming someone before they join, joining under a chosen name, waiting with no signal, an expired link, the line others see when a phone joins ("…joined from Priya's invite while you were away") | `04-invite-4-share-link` draws its own app grid; build the OS share sheet with a copy-link fallback instead (§10.5); its note "stops working once Theo has joined" is false (a link works until it expires and a second phone may join through it, ADR-0019); `04-invite-5-message-compose` is the OS messaging app; "Theo's phone" pills are annotations; `04-join-1` presents the expense count as current (§10.15); "Not Theo?" and "Ask Priya for a new link" lead nowhere drawn (§10.3); who may rename another member (§10.6) |
 | 05 Balance | `05-balance-four-people`, `-four-people-conflict`, `-nine-people-settle-5-debts`, `-nine-people-expanded`, `-no-expenses`; `05-history-1`, `-2`; `05-settle-1`, `-2` | **The balance screen.** Hero total, your move as wash rows, owed-to-you as a quiet list, Recent, actions, footer. Nine people: the summary row and its expansion. Group history by expense date. Entry to the plan | Button amounts in `-expanded` (see "Settle N debts" below); money inside words-face strings (§6); `05-settle-2-plan` has no footer (§10.12); empty-state title 26px (not a token) |
 | 06 Add expense | form states `06-add-expense-empty`, `-typing`, `-pick-who-shared`, `-ready`, `-extra-cents-several`, `-several-payers`, `-other-currency`; sheets `-split-equally`, `-exact-left-to-assign`, `-percentage`, `-sheet-currency`, `-sheet-when`, `-sheet-paid-by`, `-sheet-several-payers`; `-saved-1`, `-saved-2` | Keypad up, amount first, defaults pre-answered, the per-head line naming everyone who gets a cent, every sheet the form opens, several payers, saving offline and landing on the balance | "Split 42.50", "Who paid 42.50?" set money in the words face (§6). "Assign 4.50 more to finish" is drawn on `--field`, not `--inactive`; its bar uses `--key-pressed`, not `--progress-track`. Button amount in `-saved-2` (see below). The currency chip and rate line belong to multi-currency work, not equal split |
 | 07 Expense detail | `07-expense-1` … `-6` | Detail with causal "What happened"; edit with "Was 42.50"; **remove is immediate and "Put it back" undoes it**: no confirmation | Amounts inside history sentences (§6); button amount in `-1` (same screen as `06-…-saved-2`) |
@@ -1302,7 +1302,12 @@ For each: what is missing, and the principle that should guide the choice.
    (`04-join-6`), "You can take the request back" (`09-reopen-4-pending`), "Save a copy"
    (`10-sync-5`, ADR-0014 export). Principle: if the target is out of v1 scope, omit the
    link rather than stub it; ask before omitting any of these, since each frame implies it
-   works.
+   works. **Decided (owner, 2026-11-26):** "I have an invite link" opens a screen with one
+   field to paste the link into (an app on the home screen does not receive links; they
+   open in the browser). "Not Theo?" opens a sheet that says plainly the phone stays in
+   the group as Theo, since a phone cannot be removed yet, and offers "Invite Theo again".
+   "Ask Priya for a new link" opens the OS share sheet with a message to Priya, as invites
+   do (§10.5); "Start my own group instead" opens a new group.
 4. **Icons. Decided 2026-11-23 (owner).** Allowed: exactly the icons the frames use, copied
    into the repo as inline SVG components (from Lucide, ISC licence). No icon package as a
    dependency. A new icon needs the owner's approval. The set: chevron-left, chevron-right,
@@ -1477,6 +1482,16 @@ For each: what is missing, and the principle that should guide the choice.
     with a message naming the amount and the group; "Copy" where sharing is unavailable,
     as invites do (§10.5). Never terracotta: money owed to me needs the other person
     (assertion 05). Tally sends no reminders itself.
+38. **An invite link the server does not know yet. Decided (owner, 2026-11-26); not
+    drawn.** The joining screen keeps waiting quietly and retries by itself, with no
+    spinner and no retry button. Counted from when the invite was made (the date in the
+    link): from 1 day it adds "This link starts working once Nkem's phone has had signal.
+    Ask Nkem to open Tally."; from 7 days, "…, or ask Nkem for a new link." Nkem is the
+    inviter's name from the link. Only an expired link stops the wait (ADR-0007 amendment).
+39. **A join waiting for signal, on the group list. Decided (owner, 2026-11-26); not
+    drawn.** A plain row: the group's name from the link, then "Waiting for signal to
+    join". Tapping it reopens the waiting screen. No signal colour (assertion 19 allows the
+    words on join screens, and this row is the way back to one).
 
 ### Old item numbers
 

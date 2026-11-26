@@ -133,3 +133,21 @@ export const Archive = ({ size }: IconProps) => (
     <path d="M10 12h4" />
   </Icon>
 )
+
+export const LinkIcon = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </Icon>
+)
+
+export const CalendarX = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M8 2v4" />
+    <path d="M16 2v4" />
+    <rect width="18" height="18" x="3" y="4" rx="2" />
+    <path d="M3 10h18" />
+    <path d="m14 14-4 4" />
+    <path d="m10 14 4 4" />
+  </Icon>
+)

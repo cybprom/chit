@@ -1,0 +1,129 @@
+// The People screen and person sheet (04-invite-2, -3, -6, 04-edit-name-*), as data. Nothing
+// here is a money move: no signal (assertion 05 for Remind, DESIGN §10.37).
+import type { MemberId, View } from 'chit-ledger'
+import { amount, currencyOf, firstName } from '../format.ts'
+import { type Face, faceOf } from '../people.ts'
+import { daysBefore } from '../when.ts'
+
+export type Chip = { readonly kind: 'invite' | 'resend' | 'remind'; readonly label: string; readonly name: string }
+
+export type PersonRow = {
+  readonly member: MemberId
+  readonly face: Face
+  readonly name: string
+  readonly line: string
+  readonly chip: Chip | null
+}
+
+export type PersonSheet = {
+  readonly member: MemberId
+  readonly face: Face
+  readonly title: string
+  readonly line: string
+  readonly body: string | null
+  readonly invite: string | null
+  readonly remind: string | null
+  // "Edit Theo’s name", where this phone may rename them (DESIGN §10.6).
+  readonly edit: string | null
+  readonly nameTitle: string
+  readonly nameNote: string
+}
+
+export type PeopleScreen = { readonly group: string; readonly rows: readonly PersonRow[] }
+
+// A record's local day, from its wall clock: display only (ADR-0002, DESIGN §10.29).
+export type DayOf = (event: string) => string | undefined
+
+type Status = { readonly phone: boolean; readonly invited: string | undefined }
+
+const statusOf = (view: View, id: MemberId, dayOf: DayOf): Status => {
+  const person = view.people.find((p) => p.member === id)
+  const last = person?.invites.at(-1)
+  return { phone: (person?.phones.length ?? 0) > 0, invited: last === undefined ? undefined : (dayOf(last.event) ?? '') }
+}
+
+// "today", "yesterday", "3 days ago": a coarse age for a human fact (DESIGN §10.29).
+export function ageWords(day: string, today: string): string {
+  if (day === '' || day >= today) return 'today'
+  if (day === daysBefore(today, 1)) return 'yesterday'
+  for (let n = 2; n < 366; n++) if (day >= daysBefore(today, n)) return `${n} days ago`
+  return 'over a year ago'
+}
+
+// What they owe me, as a figure, or null.
+const owesMe = (view: View, me: MemberId, id: MemberId): number | null => view.balances.pairwise.find((d) => d.from === id && d.to === me)?.amountMinor ?? null
+
+export function peopleScreen(view: View, me: MemberId, today: string, dayOf: DayOf): PeopleScreen {
+  const rows = view.members.map((m): PersonRow => {
+    const face = faceOf(view, m.id, m.id === me ? 'You' : m.name)
+    if (m.id === me) return { member: m.id, face, name: 'You', line: `This phone · others see you as ${m.name}`, chip: null }
+    const first = firstName(m.name)
+    const { phone, invited } = statusOf(view, m.id, dayOf)
+    if (phone) {
+      const chip: Chip | null = owesMe(view, me, m.id) === null ? null : { kind: 'remind', label: 'Remind', name: `Remind ${first}` }
+      return { member: m.id, face, name: m.name, line: 'Joined', chip }
+    }
+    if (invited !== undefined) return { member: m.id, face, name: m.name, line: `Invited ${ageWords(invited, today)}`, chip: { kind: 'resend', label: 'Resend', name: `Resend ${first}’s invite` } }
+    return { member: m.id, face, name: m.name, line: 'No phone yet', chip: { kind: 'invite', label: 'Invite', name: `Invite ${first}` } }
+  })
+  return { group: view.group?.name ?? '', rows }
+}
+
+export function personSheet(view: View, me: MemberId, id: MemberId, today: string, dayOf: DayOf): PersonSheet | null {
+  const m = view.members.find((x) => x.id === id)
+  if (m === undefined) return null
+  const group = view.group?.name ?? ''
+  if (id === me) {
+    return {
+      member: id,
+      face: faceOf(view, id, 'You'),
+      title: 'You',
+      line: `This phone · others see you as ${m.name}`,
+      body: null,
+      invite: null,
+      remind: null,
+      edit: 'Edit your name',
+      nameTitle: 'Your name',
+      nameNote: `This is how you appear to everyone in ${group}.`,
+    }
+  }
+  const first = firstName(m.name)
+  const { phone, invited } = statusOf(view, id, dayOf)
+  const addedBy = view.people.find((p) => p.member === id)?.addedBy
+  const by = addedBy === me ? 'you' : firstName(view.members.find((x) => x.id === addedBy)?.name ?? '')
+  const status = phone ? 'joined' : invited !== undefined ? `invited ${ageWords(invited, today)}` : 'no phone yet'
+  return {
+    member: id,
+    face: faceOf(view, id, m.name),
+    title: m.name,
+    line: by === '' ? status.charAt(0).toUpperCase() + status.slice(1) : `Added by ${by} · ${status}`,
+    body: phone ? null : `Everything added for ${first} is kept. When ${first} opens their invite link, their phone picks all of it up.`,
+    invite: phone ? null : `Invite ${first}`,
+    remind: owesMe(view, me, id) === null ? null : `Remind ${first}`,
+    edit: phone ? null : `Edit ${first}’s name`,
+    nameTitle: `${first}’s name`,
+    nameNote: `This is how ${first} appears to everyone in ${group}. ${first} can change it again when they join.`,
+  }
+}
+
+// The words the share sheet fills in (04-invite-5); the link goes last, so it survives a
+// target that drops a separate url.
+export function inviteMessage(view: View, id: MemberId, expenses: number, url: string): string {
+  const name = view.members.find((m) => m.id === id)?.name ?? ''
+  const waiting = expenses === 0 ? '' : expenses === 1 ? ', and your expense is waiting' : `, and your ${expenses} expenses are waiting`
+  return `Join ${view.group?.name ?? ''} on Tally. You’re in as ${name}${waiting}: ${url}`
+}
+
+// Remind (DESIGN §10.37): the amount and the group. Tally sends nothing itself.
+export function remindMessage(view: View, me: MemberId, id: MemberId): string | null {
+  const minor = owesMe(view, me, id)
+  if (minor === null) return null
+  const { glyph, digits } = currencyOf(view.group?.currency ?? '')
+  const money = `${glyph}${glyph.length > 1 ? ' ' : ''}${amount(minor, digits)}`
+  const first = firstName(view.members.find((m) => m.id === id)?.name ?? '')
+  return `Hi ${first}, a reminder from ${view.group?.name ?? ''} on Tally: you owe me ${money}.`
+}
+
+// The invite sheet's note (04-invite-4). The frame's "stops working once Theo has joined" is
+// false: a link works until it expires (ADR-0019, DESIGN §9).
+export const inviteNote = (view: View, id: MemberId): string => `This link is for ${firstName(view.members.find((m) => m.id === id)?.name ?? '')} only. It works for 7 days.`

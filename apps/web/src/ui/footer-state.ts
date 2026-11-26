@@ -33,3 +33,6 @@ export function groupsFooterLine(groups: readonly GroupSync[]): FooterLine {
 }
 
 export const SAVED: FooterLine = footerLine({ state: 'offline', held: 0 })
+
+// The join screens' line while a join waits (DESIGN §3 Sync footer, 04-join-5).
+export const WAITING_TO_JOIN: FooterLine = { mark: 'hollow', parts: ['Waiting for signal to join'] }

@@ -1,19 +1,44 @@
 // The group history as data (05-history-2): every expense under the day it says it happened.
 // The day is a person's assertion and heads the section; sync state is on the row's own
 // line, so the two never share one (DESIGN §4 DATE VS ORDER, assertion 16).
-import { compareText, type MemberId, type View } from 'chit-ledger'
+import { compareText, type MemberId, type PhoneView, type View } from 'chit-ledger'
 import { historyLine } from '../copy/history.ts'
 import { shownValues } from '../expense.ts'
-import { amount, currencyOf } from '../format.ts'
+import { amount, currencyOf, firstName } from '../format.ts'
 import type { Face } from '../people.ts'
 import { dateWords } from '../when.ts'
 import { historyContext, peopleOf, titleOf } from './expense-model.ts'
 
 export type HistoryRow = { readonly id: string; readonly face: Face; readonly title: string; readonly line: string; readonly amount: string; readonly removed: boolean }
-export type HistorySection = { readonly date: string; readonly label: string; readonly rows: readonly HistoryRow[] }
+// A phone that joined through an invite (04-join-7): the safeguard ADR-0007 promises for a
+// link that still works after it is used. `not`: "Not Theo?", absent on the phone itself.
+export type JoinLine = { readonly event: string; readonly member: MemberId; readonly face: Face; readonly title: string; readonly line: string; readonly not: string | null }
+export type HistorySection = { readonly date: string; readonly label: string; readonly joins: readonly JoinLine[]; readonly rows: readonly HistoryRow[] }
 export type HistoryScreen = { readonly group: string; readonly sections: readonly HistorySection[] }
 
-export function historyScreen(view: View, me: MemberId, today: string, unsent: (event: string) => boolean): HistoryScreen {
+// Which local day a record was written, by its wall clock (display only, ADR-0002), and
+// whether an event is this phone's own.
+export type Phones = { readonly dayOf: (event: string) => string | undefined; readonly thisPhone: (event: string) => boolean }
+
+const NO_PHONES: Phones = { dayOf: () => undefined, thisPhone: () => false }
+
+function joinLine(view: View, me: MemberId, phone: PhoneView, thisPhone: boolean, face: Face): JoinLine | null {
+  const { invite } = phone
+  if (invite === null) return null
+  const name = view.members.find((m) => m.id === phone.member)?.name ?? ''
+  const first = firstName(name)
+  const by = invite.by === me ? 'your' : `${firstName(view.members.find((m) => m.id === invite.by)?.name ?? '')}’s`
+  const was = phone.was === null ? [] : [`was ${phone.was}`]
+  const mine = phone.member === me
+  if (thisPhone) return { event: phone.event, member: phone.member, face, title: `This phone joined as ${name}`, line: [...was, `from ${by} invite`].join(' · '), not: null }
+  // Causal, never a clock: it arrived from another phone (DESIGN §4).
+  const from = `joined from ${by} invite while you were away`
+  return mine
+    ? { event: phone.event, member: phone.member, face, title: 'A new phone joined as you', line: [...was, from].join(' · '), not: 'Not you?' }
+    : { event: phone.event, member: phone.member, face, title: `A new phone joined as ${name}`, line: [...was, from].join(' · '), not: `Not ${first}?` }
+}
+
+export function historyScreen(view: View, me: MemberId, today: string, unsent: (event: string) => boolean, phones: Phones = NO_PHONES): HistoryScreen {
   const { short, face } = peopleOf(view, me)
   const ctx = historyContext(view, me, unsent)
   // Newest day first. Within a day, by when each reached this phone's set (`added`), which
@@ -24,14 +49,17 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       return values === null ? [] : [{ e, values }]
     })
     .sort((a, b) => compareText(b.values.words.date, a.values.words.date) || b.e.added - a.e.added || compareText(b.e.id, a.e.id))
-  const sections: { date: string; label: string; rows: HistoryRow[] }[] = []
-  for (const { e, values } of shown) {
-    const { date } = values.words
-    let section = sections.at(-1)
-    if (section?.date !== date) {
-      section = { date, label: dateWords(date, today), rows: [] }
+  const sections: { date: string; label: string; joins: JoinLine[]; rows: HistoryRow[] }[] = []
+  const sectionOf = (date: string) => {
+    let section = sections.find((x) => x.date === date)
+    if (section === undefined) {
+      section = { date, label: dateWords(date, today), joins: [], rows: [] }
       sections.push(section)
     }
+    return section
+  }
+  for (const { e, values } of shown) {
+    const section = sectionOf(values.words.date)
     section.rows.push({
       id: e.id,
       face: face(values.money.payers[0]?.member ?? ''),
@@ -41,5 +69,13 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       removed: e.status === 'removed' && e.contested.length === 0,
     })
   }
+  // A join sits under the day its phone wrote it; within a day, before the expenses.
+  for (const person of view.people) {
+    for (const phone of person.phones) {
+      const line = joinLine(view, me, phone, phones.thisPhone(phone.event), face(phone.member))
+      if (line !== null) sectionOf(phones.dayOf(phone.event) ?? today).joins.push(line)
+    }
+  }
+  sections.sort((a, b) => compareText(b.date, a.date))
   return { group: view.group?.name ?? '', sections }
 }

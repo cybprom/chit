@@ -2,18 +2,18 @@
 // pieces. The obligation is derived once, here; everything signal-coloured receives it as
 // data (ADR-0015, DESIGN §10.1).
 import type { GroupId } from 'chit-ledger'
-import { useState } from 'react'
-import type { Ledger } from '../ledger/device.ts'
+import { useEffect, useState } from 'react'
+import { forgetJoined, justJoined, type Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
-import { addPath, expensePath, historyPath, navigate } from '../route.ts'
+import { addPath, expensePath, historyPath, navigate, peoplePath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { footerLine } from '../ui/footer-state.ts'
 import { GroupHeader } from '../ui/GroupHeader.tsx'
 import { Hero } from '../ui/Hero.tsx'
-import { Receipt } from '../ui/icons.tsx'
+import { Check, Receipt } from '../ui/icons.tsx'
 import { ListSection, ListSheet, SectionLink } from '../ui/ListSection.tsx'
 import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -21,6 +21,7 @@ import { SettledLine } from '../ui/SettledLine.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
+import { joinedNote } from './join-model.ts'
 
 const EMPTY_TITLE = 'No expenses yet'
 const EMPTY_BODY = 'Add the first one. Everyone sees it on their own phone once they’re online.'
@@ -87,6 +88,10 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
   const me = ledger.replica.member
   const screen = balanceScreen(view, me, balanceObligation(view, me))
   const add = () => navigate(addPath(ledger.replica.group))
+  // Said once, on the balance this phone lands on after joining (04-join-4).
+  const [joinedAs] = useState(() => justJoined(ledger.replica.group))
+  useEffect(() => forgetJoined(ledger.replica.group), [ledger.replica.group])
+  const expenses = view.expenses.filter((e) => e.status === 'live').length
 
   return (
     <Page
@@ -100,7 +105,14 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       }
     >
       <TopBar href="/" label="Groups" />
-      <GroupHeader title={screen.title} members={screen.members} />
+      <GroupHeader title={screen.title} members={screen.members} people={peoplePath(ledger.replica.group)} />
+      {joinedAs !== undefined && (
+        // A quiet card: not contested, nothing to lose (DESIGN §3 Surface, assertion 07).
+        <p className="flex items-start gap-10 rounded-row border border-line bg-surface p-16 type-secondary text-ink-secondary">
+          <Check size={16} />
+          <span className="min-w-0">{joinedNote(joinedAs, expenses)}</span>
+        </p>
+      )}
       {screen.contested.map((card) => (
         <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} />
       ))}

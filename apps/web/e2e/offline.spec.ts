@@ -196,7 +196,7 @@ test.describe('the sync footer from socket and session (DESIGN §3 Sync footer)'
     if (invite === undefined) throw new Error('no invite')
     await expect(a.locator(footer)).toHaveText('Up to date')
     await ready(t)
-    expect(await t.evaluate(({ group, token }) => window.tally?.join(group, token), invite)).toBe('joined')
+    expect(await t.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
     await expect(t.locator(footer)).toHaveText('Up to date')
 
     // Theo is cut off and writes one; Aleks writes two that reach the server.

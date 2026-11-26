@@ -1,10 +1,11 @@
 // The group list (02-groups-*). Which groups need me is derived once, here; every
 // signal-coloured row receives it as data (ADR-0015, DESIGN §10.1).
 import { useState } from 'react'
-import type { DeviceSnapshot } from '../ledger/device.ts'
+import { inviteUrl } from '../invite-link.ts'
+import type { DeviceSnapshot, PendingJoin } from '../ledger/device.ts'
 import { useGroups } from '../ledger/hooks.ts'
 import { groupsObligation } from '../obligation.ts'
-import { groupPath, navigate } from '../route.ts'
+import { groupPath, navigate, PASTE_LINK_PATH } from '../route.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { Command } from '../ui/Command.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
@@ -17,6 +18,7 @@ import { Page } from '../ui/Page.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
 import { trails } from '../ui/TopBar.tsx'
 import { type GroupRow as GroupRowModel, type GroupsScreen, groupsScreen } from './groups-model.ts'
+import { stackOf } from './join-model.ts'
 
 const NEW_GROUP = '/new'
 const START = { words: 'Start a group', ready: true } as const
@@ -27,7 +29,7 @@ const Row = ({ row }: { row: GroupRowModel }) => (
   <GroupRow href={groupPath(row.group)} name={row.name} faces={row.faces} more={row.more} line={row.line} amount={row.amount} signal={row.signal} />
 )
 
-// "I have an invite link" leads nowhere drawn and joining is not built: omitted (DESIGN §10.3).
+// "I have an invite link" opens the paste screen (DESIGN §10.3, owner 2026-11-26).
 function NoGroups() {
   return (
     <Page
@@ -35,7 +37,13 @@ function NoGroups() {
       bare
       bottom={
         <>
-          <Command command={START} onClick={() => navigate(NEW_GROUP)} />
+          <div className="flex flex-col gap-12">
+            <Command command={START} onClick={() => navigate(NEW_GROUP)} />
+            {/* The frame's 15/600 link: the button role in --ink. */}
+            <Link href={PASTE_LINK_PATH} className="focus-ring flex min-h-tap items-center justify-center type-button text-ink">
+              I have an invite link
+            </Link>
+          </div>
           <SyncFooter line={SAVED} />
         </>
       }
@@ -101,9 +109,23 @@ function Settled({ settled }: { settled: NonNullable<GroupsScreen['settled']> })
   )
 }
 
+// A join waiting for signal: a plain row that reopens its screen (DESIGN §10.39).
+function Waiting({ joins }: { joins: readonly PendingJoin[] }) {
+  return (
+    <ListSheet>
+      <ul>
+        {joins.map((join) => {
+          const { faces, more } = stackOf(join.link.hint)
+          return <GroupRow key={join.link.token} href={inviteUrl('', join.link)} name={join.link.hint.group} faces={faces} more={more} line="Waiting for signal to join" amount={null} />
+        })}
+      </ul>
+    </ListSheet>
+  )
+}
+
 export default function Groups({ device }: { device: DeviceSnapshot }) {
   const groups = useGroups(device.groups)
-  if (groups.length === 0) return <NoGroups />
+  if (groups.length === 0 && device.joins.length === 0) return <NoGroups />
   const screen = groupsScreen(groups, groupsObligation(groups))
 
   return (
@@ -124,6 +146,7 @@ export default function Groups({ device }: { device: DeviceSnapshot }) {
         // Choosing happens on the group's own screen (owner, 2026-11-23).
         <AttendCard key={card.group} title={card.title} body={card.body} action={card.action} onAction={() => navigate(groupPath(card.group))} />
       ))}
+      {device.joins.length > 0 && <Waiting joins={device.joins} />}
       {screen.ticking.length > 0 && (
         <ListSection label="Ticking along">
           <ListSheet>

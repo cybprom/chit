@@ -1,8 +1,9 @@
 // Console access to the ledger until the screens that write exist. Seeds data for the
 // balance screen and the two-profile demo. Present only in dev, or with VITE_DEV_HOOK=1.
 import type { GroupId, MemberId } from 'chit-ledger'
+import { hintOf, inviteUrl, readInviteUrl } from '../invite-link.ts'
 import { groupPath, navigate, routeOf } from '../route.ts'
-import { createGroup, joinGroup, type Ledger, openLedger } from './device.ts'
+import { createGroup, joinGroup, type Ledger, openLedger, thisDevice } from './device.ts'
 
 type SpendInput = {
   readonly amountMinor: number
@@ -83,15 +84,31 @@ export const devHook = {
       e.status === 'live' && e.money !== null && e.words !== null ? [{ description: e.words.description, date: e.words.date, amountMinor: e.money.amountMinor, payers: e.money.payers.map((p) => p.member) }] : [],
     )
   },
-  async invite(who: string): Promise<{ group: GroupId; token: string }> {
+  // The invite link, as the share sheet would send it.
+  async invite(who: string): Promise<string> {
     const ledger = await current()
-    return { group: ledger.replica.group, token: await ledger.replica.createInvite(memberOf(ledger, who)) }
+    const member = memberOf(ledger, who)
+    const token = await ledger.replica.createInvite(member)
+    return inviteUrl(location.origin, { group: ledger.replica.group, token, hint: hintOf(ledger.replica.getSnapshot(), ledger.replica.member, member, Date.now()) })
   },
-  async join(group: GroupId, token: string): Promise<string> {
-    const result = await joinGroup(group, token)
-    if (typeof result === 'string') return result
-    go(group)
-    return 'joined'
+  // Joins under the link's own name unless given another; 'waiting' or the refusal otherwise.
+  async join(url: string, name?: string): Promise<string> {
+    const link = readInviteUrl(url)
+    if (link === undefined) throw new Error('tally: not an invite link')
+    const result = await joinGroup(link, name ?? link.hint.as, name !== undefined)
+    if (typeof result !== 'string') return 'waiting'
+    if (result !== 'joined') return result
+    // Resolves once this phone has caught up and written its own bind (ADR-0021), so a
+    // test that cuts the link next has nothing of the join still in flight.
+    const ledger = await openLedger(link.group)
+    const device = await thisDevice()
+    const bound = () => ledger.replica.getSnapshot().people.some((p) => p.phones.some((phone) => phone.event.startsWith(`${device}:`)))
+    await new Promise<void>((resolve) => {
+      if (bound()) return resolve()
+      const off = ledger.replica.subscribe(() => bound() && (off(), resolve()))
+    })
+    go(link.group)
+    return result
   },
   async sync(): Promise<{ state: string; held: number }> {
     const { status } = (await current()).sync.getSnapshot()

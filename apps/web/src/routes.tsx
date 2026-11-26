@@ -9,6 +9,9 @@ import ExpenseDetail from './screens/ExpenseDetail.tsx'
 import FirstRun from './screens/FirstRun.tsx'
 import Groups from './screens/Groups.tsx'
 import History from './screens/History.tsx'
+import Join from './screens/Join.tsx'
+import PasteLink from './screens/PasteLink.tsx'
+import People from './screens/People.tsx'
 
 const Specimen = lazy(() => import('./specimen/Specimen.tsx'))
 
@@ -22,7 +25,9 @@ function Named({ screen }: { screen: 'groups' | 'new-group' }) {
 }
 
 export function App() {
-  const route = routeOf(useSyncExternalStore(onNavigate, () => location.pathname))
+  // The hash is part of the snapshot: the invite rides in it (ADR-0021).
+  const at = useSyncExternalStore(onNavigate, () => location.pathname + location.hash)
+  const route = routeOf(at.split('#')[0] ?? '')
   switch (route.screen) {
     case 'groups':
     case 'new-group':
@@ -33,6 +38,12 @@ export function App() {
       return <AddExpense key={route.group} group={route.group} />
     case 'history':
       return <History key={route.group} group={route.group} />
+    case 'people':
+      return <People key={route.group} group={route.group} />
+    case 'join':
+      return <Join key={at} />
+    case 'paste-link':
+      return <PasteLink />
     case 'expense':
       return <ExpenseDetail key={`${route.group}/${route.expense}`} group={route.group} expense={route.expense} />
     case 'edit-expense':

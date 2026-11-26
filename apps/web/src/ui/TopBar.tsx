@@ -28,6 +28,8 @@ export const trails = {
   group: (name: string): Crumb[] => [TALLY, GROUPS, { label: name }],
   addExpense: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Add expense' }],
   history: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'History' }],
+  people: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'People' }],
+  pasteLink: [TALLY, GROUPS, { label: 'Invite link' }],
   expense: (group: string, name: string, title: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: title }],
   editExpense: (group: string, name: string, expense: string, title: string): Crumb[] => [
     TALLY,

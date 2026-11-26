@@ -107,10 +107,12 @@ type FrameProps = {
   // Stays above the scrolling body: a search field (DESIGN §3 Surface, sheet).
   head?: ReactNode
   footer?: ReactNode
+  // "Done" once the sheet has acted (04-invite-4): Cancel would say nothing happened.
+  closeLabel?: string
   children: ReactNode
 }
 
-export function SheetFrame({ title, onClose, returnTo, back, tall = false, head, footer, children }: FrameProps) {
+export function SheetFrame({ title, onClose, returnTo, back, tall = false, head, footer, closeLabel = 'Cancel', children }: FrameProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const { dismiss, drag, offset, closing } = useDismiss(dialog)
@@ -167,7 +169,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
                 </h2>
               </div>
               <button type="button" onClick={() => dismiss()} className="focus-ring min-h-tap min-w-tap shrink-0 text-right type-body text-ink-secondary">
-                Cancel
+                {closeLabel}
               </button>
             </div>
           </div>

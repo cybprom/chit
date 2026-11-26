@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editPath, expensePath, historyPath, routeOf } from './route.ts'
+import { editPath, expensePath, historyPath, PASTE_LINK_PATH, peoplePath, routeOf } from './route.ts'
 
 describe('routeOf: a path to a screen', () => {
   it('names the four routes', () => {
@@ -9,6 +9,9 @@ describe('routeOf: a path to a screen', () => {
     expect(routeOf('/specimen')).toEqual({ screen: 'specimen' })
     expect(routeOf('/g/0a1b2c/add')).toEqual({ screen: 'add-expense', group: '0a1b2c' })
     expect(routeOf('/g/0a1b2c/history')).toEqual({ screen: 'history', group: '0a1b2c' })
+    expect(routeOf('/g/0a1b2c/people')).toEqual({ screen: 'people', group: '0a1b2c' })
+    expect(routeOf('/j')).toEqual({ screen: 'join' })
+    expect(routeOf('/join')).toEqual({ screen: 'paste-link' })
     expect(routeOf('/g/0a1b2c/e/9f8e')).toEqual({ screen: 'expense', group: '0a1b2c', expense: '9f8e' })
     expect(routeOf('/g/0a1b2c/e/9f8e/edit')).toEqual({ screen: 'edit-expense', group: '0a1b2c', expense: '9f8e' })
   })
@@ -17,6 +20,8 @@ describe('routeOf: a path to a screen', () => {
     expect(routeOf(historyPath('0a1b2c'))).toEqual({ screen: 'history', group: '0a1b2c' })
     expect(routeOf(expensePath('0a1b2c', '9f8e'))).toEqual({ screen: 'expense', group: '0a1b2c', expense: '9f8e' })
     expect(routeOf(editPath('0a1b2c', '9f8e'))).toEqual({ screen: 'edit-expense', group: '0a1b2c', expense: '9f8e' })
+    expect(routeOf(peoplePath('0a1b2c'))).toEqual({ screen: 'people', group: '0a1b2c' })
+    expect(routeOf(PASTE_LINK_PATH)).toEqual({ screen: 'paste-link' })
   })
 
   it('tolerates one trailing slash, as a pasted link may carry it', () => {

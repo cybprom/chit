@@ -9,6 +9,9 @@ export type Route =
   | { readonly screen: 'history'; readonly group: GroupId }
   | { readonly screen: 'expense'; readonly group: GroupId; readonly expense: ExpenseId }
   | { readonly screen: 'edit-expense'; readonly group: GroupId; readonly expense: ExpenseId }
+  | { readonly screen: 'people'; readonly group: GroupId }
+  | { readonly screen: 'join' }
+  | { readonly screen: 'paste-link' }
   | { readonly screen: 'specimen' }
   | { readonly screen: 'none' }
 
@@ -18,11 +21,15 @@ export function routeOf(pathname: string): Route {
   if (path === '/') return { screen: 'groups' }
   if (path === '/new') return { screen: 'new-group' }
   if (path === '/specimen') return { screen: 'specimen' }
+  // The invite itself is in the fragment (ADR-0021).
+  if (path === '/j') return { screen: 'join' }
+  if (path === '/join') return { screen: 'paste-link' }
   const [, group, rest = ''] = /^\/g\/([^/]+)(\/.*)?$/.exec(path) ?? []
   if (group === undefined) return { screen: 'none' }
   if (rest === '') return { screen: 'group', group }
   if (rest === '/add') return { screen: 'add-expense', group }
   if (rest === '/history') return { screen: 'history', group }
+  if (rest === '/people') return { screen: 'people', group }
   const [, expense, edit] = /^\/e\/([^/]+)(\/edit)?$/.exec(rest) ?? []
   if (expense === undefined) return { screen: 'none' }
   return edit === undefined ? { screen: 'expense', group, expense } : { screen: 'edit-expense', group, expense }
@@ -31,6 +38,8 @@ export function routeOf(pathname: string): Route {
 export const groupPath = (group: GroupId): string => `/g/${group}`
 export const addPath = (group: GroupId): string => `/g/${group}/add`
 export const historyPath = (group: GroupId): string => `/g/${group}/history`
+export const peoplePath = (group: GroupId): string => `/g/${group}/people`
+export const PASTE_LINK_PATH = '/join'
 export const expensePath = (group: GroupId, expense: ExpenseId): string => `/g/${group}/e/${expense}`
 export const editPath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/edit`
 
