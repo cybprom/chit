@@ -8,16 +8,22 @@ type DevEnv = Env & { readonly DEV_REPLY_DELAY_MS?: string }
 
 let patched = false
 
-// Sends and closes keep their order: each waits the same delay, and timers run in order.
+// Each frame leaves `ms` after the one before it, not `ms` after it was sent: a uniform
+// delay lets the hello's ack and the records' ack land together, hiding "Catching up".
 function delayReplies(ms: number): void {
   if (patched || !(ms > 0)) return
   patched = true
   const { send, close } = WebSocket.prototype
+  let next = 0
+  const later = (fn: () => void) => {
+    next = Math.max(Date.now(), next) + ms
+    setTimeout(fn, next - Date.now())
+  }
   WebSocket.prototype.send = function (this: WebSocket, message) {
-    setTimeout(() => send.call(this, message), ms)
+    later(() => send.call(this, message))
   }
   WebSocket.prototype.close = function (this: WebSocket, code?: number, reason?: string) {
-    setTimeout(() => close.call(this, code, reason), ms)
+    later(() => close.call(this, code, reason))
   }
 }
 
