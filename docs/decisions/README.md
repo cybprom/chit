@@ -19,7 +19,7 @@ supersedes it and link both ways.
 | [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted, amended 2026-11-20 |
 | [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended 2026-11-16 (twice) and 2026-11-20 |
 | [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted, amended 2026-11-16 |
-| [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted |
+| [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted, amended 2026-11-26 |
 | [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted, amended 2026-11-21 and 2026-11-23; visual parts superseded by 0020 |
 | [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted |
 | [0014](0014-storage-eviction.md) | Warn on risk, export, recover by re-invite | Accepted |
@@ -29,7 +29,7 @@ supersedes it and link both ways.
 | [0018](0018-auth-handshake.md) | A signed nonce before `ready`; only the creator's key binds an empty group | Accepted |
 | [0019](0019-invite-redemption.md) | A signed `redeem` in place of `auth`; the server learns invites from records | Accepted, amended 2026-11-26 |
 | [0020](0020-visual-redesign.md) | Visual redesign: Kitchen Table; the rules kept, the look replaced | Accepted, supersedes the visual parts of 0012; amended 2026-11-23 (three times) |
-| [0021](0021-invite-links-and-joining.md) | Invite links carry a hint; a joined device writes its bind and name once it holds its member | Accepted |
+| [0021](0021-invite-links-and-joining.md) | Invite links carry a hint; a joined device writes its bind and name once it holds its member | Accepted, amended 2026-11-26 |
 
 ## Template
 

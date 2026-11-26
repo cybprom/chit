@@ -9,12 +9,11 @@ import { useLedger, useSync, useView } from '../ledger/hooks.ts'
 import { editPath, groupPath, navigate } from '../route.ts'
 import { shownValues } from '../expense.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
-import { footerLine } from '../ui/footer-state.ts'
 import { Archive } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { ListSection, listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
-import { SyncFooter } from '../ui/SyncFooter.tsx'
+import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { Sentence, Words } from '../ui/Words.tsx'
 import { isoDate } from '../when.ts'
@@ -119,7 +118,7 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
           {screen.actions !== null && (
             <Actions actions={screen.actions} onEdit={() => navigate(editPath(replica.group, expense))} onRemove={remove} onRestore={restore} />
           )}
-          <SyncFooter line={footerLine(sync.status)} />
+          <GroupFooter ledger={ledger} />
         </>
       }
     >

@@ -599,6 +599,9 @@ HIGHLIGHT    hover, pressed and selected show a rounded fill (--radius-tile) ins
              the row: it never touches a hairline (4 clear above and below) and is
              inset from the list's edges by the list's own inset
 HAIRLINES    never hidden: not under, over or beside a highlighted or selected row
+LONG LISTS   the owed-to-you list shows its five largest, then an "N more" row that
+             expands the rest in place, as create group folds its people; the fifth
+             row keeps its hairline across the join (owner, 2026-11-26)
 ```
 
 ### Surface and elevation
@@ -768,10 +771,36 @@ STATE  DOT              WORDS                                    FRAME
        footer           on this phone", Save a copy / Not now;   10-sync-6-storage-risk-folded
                         folded, a dark pill "3 exist only on
                         this phone"
+07     replaces the     a dark card: "3 can’t reach the others", not drawn; owner,
+       footer           the body by reason, the fix, Save a      2026-11-26
+                        copy / Not now; folded, a dark pill
+                        "3 can’t reach the others". With
+                        nothing held: a hollow line, "This
+                        phone can’t sync with the group"
 --     hollow           No signal · it saves on this phone       06-add-expense-saved-1-tap-add
                         (the moment of saving with no signal)
 --     hollow           Waiting for signal to join               04-join-5-waiting-for-signal
 ```
+
+**State 07, refused for good (owner, 2026-11-26).** The server has closed this phone's
+connection with a final reason (`unauthorized`, `protocol`, `mismatch`); nothing will retry.
+"Held offline" would promise that what is held will go, so it is never said. With records
+held it is the storage-risk shape, a dark card (§4 attend rule: they can be lost), never red:
+
+```
+REASON        BODY                                                         FIX
+unauthorized  The server doesn’t know this phone in Ski house, Jan any     Ask for a new link
+              more. What you added is safe on this phone. Ask someone      (OS share sheet)
+              for a new invite link: once you join again, it sends.
+protocol      This version of Tally is too old for the group’s server.     Update Tally (the
+              Update Tally and what you added will send.                   waiting worker, reload)
+mismatch      This phone and the server disagree about what was saved.     none
+              What you added stays on this phone.
+```
+
+Every reason also offers Save a copy (ADR-0014) and Not now, which folds the card to the
+pill for the visit. Joining again through a new invite for the same member sends what the
+phone held. On the group list a refused group's count wins the footer.
 
 A hollow dot means something on this phone has not reached the others yet, or nothing
 has been tried; filled means up to date. This reading is inferred from the frames, not
@@ -1015,7 +1044,7 @@ own digit widths: in Linux Chromium its tabular digits set up to a pixel apart a
 | `5` and `4` in `5 people`, `Settle 5 debts`, `4 groups need you` | Roboto Flex `type-figure-plain` | a count in a label or row changes in place (assertion 25); the words stay Bricolage |
 | `23` in `Sat 23 Jan` on a row, in Recent or history | Roboto Flex `type-figure-plain` | a date in a list aligns with the rows around it (assertion 25) |
 | `3`, `7` in `3 held offline`, `Catching up, 3 of 7` | Roboto Flex `type-figure-plain` | the sync count changes in place (assertion 25) |
-| `tally.app/j/ski-7KQ2-theo` | Roboto Flex | a machine string, as the frames set it |
+| `tally.app/j#…`, an invite link | Bricolage `type-body`, zero tracking, breaking anywhere | a machine string, never cut; the frames' Roboto Flex set it too tight (owner, 2026-11-26) |
 | `1` … `31` in the WHEN calendar, `2026` under a month | Roboto Flex | a grid of digits to pick from |
 | `You owe`, `Recent`, `Your move`, `Needs you` | Bricolage `type-section-label` | section label |
 | `people`, `so far`, `Settle … debts`, `groups need you` | Bricolage | the words of a phrase; its digits are above |
@@ -1468,7 +1497,10 @@ For each: what is missing, and the principle that should guide the choice.
     (`visibilitychange` to hidden, `pagehide`), the record is written at once, so a real
     action is never lost. After the window, the action's own way back applies (the
     reopen request for a confirmed payment). It is a state of the control, in place,
-    never a toast or banner. Applies to:
+    never a toast or banner. **The window shows (owner, 2026-11-26):** a bar along the
+    bottom of Undo, 4 high (`--spacing-sync-bar-height`), `--ink-secondary` fill,
+    shrinks linearly over the 8 seconds (`--duration-undo`). Under reduced motion nothing
+    moves and the label reads "Undo · 8s", counting down once a second. Applies to:
     - confirming a payment arrived ("Yes, it arrived");
     - the payee recording a payment received;
     - putting a never-arrived payment back;

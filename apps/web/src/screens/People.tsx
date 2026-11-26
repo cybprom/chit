@@ -16,6 +16,7 @@ import { ListSheet, listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SheetFrame } from '../ui/Sheet.tsx'
 import { useShortUndo } from '../ui/short-undo.ts'
+import { UndoButton } from '../ui/UndoButton.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { isoDate } from '../when.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
@@ -256,9 +257,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
         // In the control's place for 8 seconds; written when the window ends (DESIGN §10.36).
         <div role="status" className="flex h-button items-center gap-10 rounded-field border border-line bg-surface px-18">
           <span className="min-w-0 flex-1 truncate type-row-name text-ink">Adding {adding.pending} ·</span>
-          <button type="button" onClick={adding.undo} className={CHIP}>
-            Undo
-          </button>
+          <UndoButton onUndo={adding.undo} />
         </div>
       )}
       {sheet}

@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
+import { SYNC_PORT } from './e2e/ports.ts'
 
-const SYNC_PORT = 8787
 const SYNC_URL = `ws://127.0.0.1:${SYNC_PORT}/g/`
 const PREVIEW = 'http://localhost:4173'
 // The dev server runs React in StrictMode with development checks, as a person testing

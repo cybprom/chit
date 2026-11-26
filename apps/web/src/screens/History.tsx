@@ -6,13 +6,12 @@ import { useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useThisDevice, useView } from '../ledger/hooks.ts'
 import { expensePath, groupPath } from '../route.ts'
-import { footerLine } from '../ui/footer-state.ts'
 import { ListSection, ListSheet } from '../ui/ListSection.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { PersonRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SheetFrame } from '../ui/Sheet.tsx'
-import { SyncFooter } from '../ui/SyncFooter.tsx'
+import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { isoDate } from '../when.ts'
 import { firstName } from '../format.ts'
@@ -87,7 +86,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
   const screen = historyScreen(view, replica.member, today, (event) => sync.status.state !== 'live' && replica.held(event), phones)
 
   return (
-    <Page trail={trails.history(replica.group, screen.group)} detail bottom={<SyncFooter line={footerLine(sync.status)} />}>
+    <Page trail={trails.history(replica.group, screen.group)} detail bottom={<GroupFooter ledger={ledger} />}>
       <TopBar href={groupPath(replica.group)} label={screen.group} />
       <h1 className="type-title text-ink">History</h1>
       {screen.sections.map((section) => (

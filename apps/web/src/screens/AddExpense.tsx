@@ -12,14 +12,13 @@ import { faceOf, stack } from '../people.ts'
 import { expensePath, groupPath, navigate } from '../route.ts'
 import { Command } from '../ui/Command.tsx'
 import { Field, FieldBox, Input } from '../ui/Field.tsx'
-import { footerLine } from '../ui/footer-state.ts'
 import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Sheet } from '../ui/Sheet.tsx'
-import { SyncFooter } from '../ui/SyncFooter.tsx'
+import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { CancelBar, trails } from '../ui/TopBar.tsx'
 import { type Segment, Sentence, Words } from '../ui/Words.tsx'
 import { dateWords, isoDate } from '../when.ts'
@@ -218,7 +217,7 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
             </p>
           )}
           <Command command={command} onClick={save} />
-          <SyncFooter line={footerLine(sync.status)} />
+          <GroupFooter ledger={ledger} />
         </div>
       }
     >

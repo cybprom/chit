@@ -2,7 +2,7 @@
 // contact everything shown comes from the link's hint, said as of the invite (DESIGN
 // §10.15). With no signal it waits, with no spinner, retry or error, and finishes by
 // itself (ADR-0021). Only an expired link stops it (ADR-0007).
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { type InviteLink, readInvite } from '../invite-link.ts'
 import { type DeviceSnapshot, joinGroup, type PendingJoin } from '../ledger/device.ts'
 import { useDevice } from '../ledger/hooks.ts'
@@ -33,6 +33,7 @@ import {
   waitingWords,
 } from './join-model.ts'
 
+const noSubscribe = () => () => undefined
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 // The frames' 15/600 text links: the button role in --ink (02-groups-empty, 04-join-6).
 const TEXT_LINK = 'focus-ring flex min-h-tap items-center justify-center gap-6 type-button text-ink'
@@ -184,7 +185,13 @@ function JoinOf({ device, link }: { device: DeviceSnapshot; link: InviteLink }) 
   const [name, setName] = useState(device.name ?? link.hint.as)
   const [own, setOwn] = useState(device.name !== undefined)
   const trying = useRef(false)
-  const member = device.groups.some((g) => g.replica.group === link.group)
+  const ledger = device.groups.find((g) => g.replica.group === link.group)
+  // A phone the server no longer knows joins again with a new link; any other phone already
+  // in the group just opens it, once its first try at the server says which (state 07).
+  const status = useSyncExternalStore(ledger?.sync.subscribe ?? noSubscribe, () => ledger?.sync.getSnapshot().status)
+  const refusedHere = status?.state === 'stopped' && status.reason === 'unauthorized'
+  const deciding = ledger !== undefined && status?.state === 'connecting'
+  const member = ledger !== undefined && !refusedHere && !deciding
   const pending = device.joins.find((j) => j.link.token === link.token)
   const refused = device.refused[link.token]
 
@@ -197,13 +204,14 @@ function JoinOf({ device, link }: { device: DeviceSnapshot; link: InviteLink }) 
     if (trying.current) return
     trying.current = true
     try {
-      await joinGroup(link, name, own)
+      const wasRefused = refusedHere
+      if ((await joinGroup(link, name, own)) === 'joined' && wasRefused) navigate(groupPath(link.group), { replace: true })
     } finally {
       trying.current = false
     }
   }
 
-  if (member) return null
+  if (member || deciding) return null
   if (refused === 'expired') return <Expired link={link} />
   if (refused !== undefined) return <Sentence text={refusedSentence(link.hint, refused)} />
   if (pending !== undefined) return <Waiting pending={pending} />

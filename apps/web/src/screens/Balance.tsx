@@ -10,7 +10,6 @@ import { addPath, expensePath, historyPath, navigate, peoplePath } from '../rout
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
-import { footerLine } from '../ui/footer-state.ts'
 import { GroupHeader } from '../ui/GroupHeader.tsx'
 import { Hero } from '../ui/Hero.tsx'
 import { Check, Receipt } from '../ui/icons.tsx'
@@ -18,7 +17,7 @@ import { ListSection, ListSheet, SectionLink } from '../ui/ListSection.tsx'
 import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SettledLine } from '../ui/SettledLine.tsx'
-import { SyncFooter } from '../ui/SyncFooter.tsx'
+import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
 import { joinedNote } from './join-model.ts'
@@ -64,19 +63,33 @@ function Owe({ owe }: { owe: OweSection }) {
   )
 }
 
+// The five largest, then "N more" expanding in place, as create group folds its people
+// (DESIGN §3 Lists, owner 2026-11-26).
+const OWED_SHOWN = 5
+
 function Owed({ owed }: { owed: OwedSection }) {
+  const [open, setOpen] = useState(false)
+  const row = (r: OwedSection['rows'][number], i: number) => {
+    const last = i === owed.rows.length - 1
+    return owed.compact ? (
+      <CompactRow key={r.member} face={r.face} name={r.name} line={r.line} amount={r.amount} last={last} />
+    ) : (
+      <PersonRow key={r.member} face={r.face} name={r.name} line={r.line} amount={r.amount} last={last} />
+    )
+  }
+  const rest = owed.rows.length - OWED_SHOWN
   return (
     <ListSection label="Owe you" aside={owed.aside}>
       <ListSheet>
-        <ul>
-          {owed.rows.map((row) =>
-            owed.compact ? (
-              <CompactRow key={row.member} face={row.face} name={row.name} line={row.line} amount={row.amount} />
-            ) : (
-              <PersonRow key={row.member} face={row.face} name={row.name} line={row.line} amount={row.amount} />
-            ),
-          )}
-        </ul>
+        <ul>{owed.rows.slice(0, OWED_SHOWN).map(row)}</ul>
+        {rest > 0 && (
+          <div>
+            <Expand open={open}>
+              <ul>{owed.rows.slice(OWED_SHOWN).map((r, i) => row(r, i + OWED_SHOWN))}</ul>
+            </Expand>
+            <Disclosure open={open} onToggle={() => setOpen(!open)} closed={`${rest} more`} opened={`${rest} more`} />
+          </div>
+        )}
       </ListSheet>
     </ListSection>
   )
@@ -100,7 +113,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
         <>
           {/* Paying and choosing a version are not built: those buttons do nothing yet. */}
           <Actions add={screen.add} onAdd={add} move={screen.move} />
-          <SyncFooter line={footerLine(sync.status)} />
+          <GroupFooter ledger={ledger} />
         </>
       }
     >

@@ -14,7 +14,7 @@ const runtime: Runtime = {
 
 const SYNC_BASE = import.meta.env.VITE_SYNC_URL ?? 'ws://127.0.0.1:8787/g/'
 
-export type Ledger = { readonly replica: Replica; readonly sync: SyncStore }
+export type Ledger = { readonly replica: Replica; readonly sync: SyncStore; readonly driver: SyncDriver }
 
 let options: Promise<ReplicaOptions> | undefined
 const ledgers = new Map<GroupId, Promise<Ledger>>()
@@ -69,7 +69,7 @@ const known = new Set<Ledger>()
 
 const started = (replica: Replica): Ledger => {
   const driver = new SyncDriver(replica, { transport: transport(), runtime, url: urlOf(replica.group) })
-  const ledger = { replica, sync: new SyncStore(replica, driver, runtime) }
+  const ledger = { replica, sync: new SyncStore(replica, driver, runtime), driver }
   driver.start()
   known.add(ledger)
   if (snapshot !== undefined) publish({ ...snapshot, groups: [...known] })
@@ -141,6 +141,12 @@ async function tryJoin(link: InviteLink, name: string, own: boolean): Promise<'j
   if (result.status === 'joined') {
     if (already === undefined) {
       ledgers.set(link.group, Promise.resolve(started(result.replica)))
+      joinedAs.set(link.group, name)
+    } else {
+      // Joined again after the server refused this phone: the same replica, syncing again;
+      // what it held now sends (state 07).
+      const ledger = await already
+      ledger.driver.start()
       joinedAs.set(link.group, name)
     }
     await saveJoins(others, refused)

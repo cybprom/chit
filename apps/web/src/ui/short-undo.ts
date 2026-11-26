@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 export const UNDO_MS = 8_000
 
 export function useShortUndo<T>(commit: (value: T) => Promise<unknown>): { pending: T | null; start: (value: T) => void; undo: () => void } {
+  // The window's length is the token --duration-undo; UNDO_MS mirrors it for the timer.
   const [pending, setPending] = useState<T | null>(null)
   const held = useRef<{ value: T; timer: ReturnType<typeof setTimeout> } | null>(null)
   const write = useRef(commit)

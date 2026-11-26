@@ -170,6 +170,7 @@
   --duration-expand-rows: 150ms;
   --duration-arrive: 180ms;
   --duration-reduced: 120ms;
+  --duration-undo: 8000ms;
 }
 
 @utility text-ink { color: var(--ink); }
@@ -261,6 +262,16 @@
 @utility catch-up-motion {
   transition: translate var(--duration-arrive) var(--ease-release);
   @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+/* The short undo's countdown (DESIGN §10.36, owner 2026-11-26): a bar along the bottom of
+   Undo shrinks linearly over the window. Under reduced motion it does not move; the label
+   counts the seconds instead. */
+@keyframes undo-countdown { from { scale: 1 1; } to { scale: 0 1; } }
+@utility undo-motion {
+  transform-origin: left;
+  animation: undo-countdown var(--duration-undo) linear forwards;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
 }
 
 /* The keypad tray (DESIGN §3 Motion): up at 260ms on the sheet curve when it appears, down at

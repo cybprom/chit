@@ -368,3 +368,22 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   await expectScreenAssertions(a)
   await close()
 })
+
+test('a long owed-to-you list shows the five largest, then "N more" opens the rest in place (DESIGN §3 Lists)', async ({ page }) => {
+  const others = ['Ana B.', 'Ben C.', 'Cleo D.', 'Dev E.', 'Eli F.', 'Fay G.', 'Gus H.']
+  await seed(page, { name: 'Flat 9', you: 'Aleks R.', others, spends: others.map((who, i) => ({ amountMinor: 1000 * (i + 1) * 2, paidBy: 'Aleks R.', among: ['Aleks R.', who], description: `Thing ${i}` })) })
+  const owed = section(page, 'Owe you')
+  // The rows before the fold; the rest sit in the closed, inert expansion.
+  const shown = owed.locator('ul').first().locator('li')
+  await expect(shown).toHaveCount(5)
+  await expect(shown.first()).toContainText('Gus H.')
+  await expect(shown.last()).toContainText('Cleo D.')
+  const more = owed.getByRole('button', { name: '2 more' })
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await more.click()
+  await expect(owed.getByText('Ben C.')).toBeVisible()
+  await expect(owed.getByText('Ana B.')).toBeVisible()
+  // The fifth row keeps its hairline across the join (DESIGN §3 Lists).
+  await expect(owed.locator('li').nth(4)).toHaveCSS('border-bottom-width', '1px')
+  await expectScreenAssertions(page)
+})

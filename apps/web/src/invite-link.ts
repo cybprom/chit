@@ -1,10 +1,13 @@
-// The invite link (ADR-0021): /j#<payload>, base64url JSON of the group, the token and a
-// hint of what the inviter's phone knew. The fragment never reaches a server.
-import { type GroupId, isToken, type MemberId, type View } from 'chit-ledger'
+// The invite link (ADR-0021): /j#<payload>, the group, the token and a hint of what the
+// inviter's phone knew, packed as bytes and base64url-encoded so the whole link stays under
+// 150 characters (owner, 2026-11-26). The fragment never reaches a server.
+import { fromBase64Url, type GroupId, isToken, type MemberId, toBase64Url, type View } from 'chit-ledger'
+import { firstName } from './format.ts'
 import { faceOf } from './people.ts'
 
 // What the join screen shows before first contact. Stale by nature: say it as of the
-// invite (DESIGN §10.15). `at`: when the invite was made, by the inviter's clock.
+// invite (DESIGN §10.15). `at`: when the invite was made, by the inviter's clock, to the
+// minute. `by` is the inviter's first name, all the screen says.
 export type InviteHint = {
   readonly group: string
   readonly by: string
@@ -21,51 +24,69 @@ export type InviteHint = {
 export type InviteLink = { readonly group: GroupId; readonly token: string; readonly hint: InviteHint }
 
 export const JOIN_PATH = '/j'
-const VERSION = 1
+export const MAX_LINK = 150
+const VERSION = 2
 const FACES = 4
+const MINUTE = 60_000
+// version, group (16), token (16), colour and face count, people, expenses, minutes (4)
+const FIXED = 1 + 16 + 16 + 1 + 1 + 1 + 4
 
-const toBase64Url = (text: string): string => {
-  let binary = ''
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const hexBytes = (hex: string): number[] => Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16))
+const bytesHex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+const clean = (text: string): string => text.replace(/\0/g, '')
+
+function pack(group: GroupId, token: string, hint: InviteHint, faces: InviteHint['faces'], groupName: string): string {
+  const out: number[] = [VERSION, ...hexBytes(group), ...(fromBase64Url(token) ?? [])]
+  const minutes = Math.max(0, Math.floor(hint.at / MINUTE))
+  out.push((hint.colour << 4) | faces.length, Math.min(255, hint.people), Math.min(255, hint.expenses), (minutes >>> 24) & 255, (minutes >>> 16) & 255, (minutes >>> 8) & 255, minutes & 255)
+  for (const [initial, colour] of faces) out.push(colour, ...new TextEncoder().encode(Array.from(initial)[0] ?? '?'))
+  out.push(...new TextEncoder().encode([groupName, firstName(hint.by), hint.as].map(clean).join('\0')))
+  return toBase64Url(Uint8Array.from(out))
 }
 
-const fromBase64Url = (text: string): string | undefined => {
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) return undefined
-  try {
-    const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'))
-    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))
-  } catch {
-    return undefined
-  }
-}
-
+// Fits MAX_LINK with this origin: the faces go first, then the group name shortens.
 export function inviteUrl(origin: string, { group, token, hint }: InviteLink): string {
-  const payload = { v: VERSION, g: group, t: token, h: { g: hint.group, b: hint.by, a: hint.as, c: hint.colour, n: hint.people, x: hint.expenses, d: hint.at, f: hint.faces } }
-  return `${origin}${JOIN_PATH}#${toBase64Url(JSON.stringify(payload))}`
+  const url = (faces: InviteHint['faces'], name: string) => `${origin}${JOIN_PATH}#${pack(group, token, hint, faces, name)}`
+  const faces = hint.faces.slice(0, FACES)
+  let link = url(faces, hint.group)
+  if (link.length <= MAX_LINK) return link
+  link = url([], hint.group)
+  let name = Array.from(hint.group)
+  while (link.length > MAX_LINK && name.length > 1) {
+    name = name.slice(0, -1)
+    link = url([], `${name.join('').trimEnd()}…`)
+  }
+  return link
 }
-
-const isText = (x: unknown): x is string => typeof x === 'string' && x.length > 0
-const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
-const isColour = (x: unknown): x is number => isCount(x) && x >= 1 && x <= 9
 
 // A location hash ("#…"), or undefined for anything that is not one of ours.
 export function readInvite(hash: string): InviteLink | undefined {
-  const text = fromBase64Url(hash.replace(/^#/, ''))
-  if (text === undefined) return undefined
-  let x: unknown
+  const bytes = fromBase64Url(hash.replace(/^#/, ''))
+  if (bytes === undefined || bytes.length < FIXED + 4 || bytes[0] !== VERSION) return undefined
+  const at = (i: number): number => bytes[i] ?? 0
+  const group = bytesHex(bytes.slice(1, 17))
+  const token = toBase64Url(bytes.slice(17, 33))
+  const colour = at(33) >> 4
+  const count = at(33) & 15
+  if (!isToken(token) || colour < 1 || colour > 9 || count > FACES) return undefined
+  const minutes = ((at(36) << 24) >>> 0) + (at(37) << 16) + (at(38) << 8) + at(39)
+  let text: string
   try {
-    x = JSON.parse(text)
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.slice(FIXED))
   } catch {
     return undefined
   }
-  if (typeof x !== 'object' || x === null) return undefined
-  const { v, g, t, h } = x as { v?: unknown; g?: unknown; t?: unknown; h?: unknown }
-  if (v !== VERSION || typeof g !== 'string' || !/^[0-9a-f]{32}$/.test(g) || !isToken(t) || typeof h !== 'object' || h === null) return undefined
-  const hint = h as { g?: unknown; b?: unknown; a?: unknown; c?: unknown; n?: unknown; x?: unknown; d?: unknown; f?: unknown }
-  if (!isText(hint.g) || !isText(hint.b) || !isText(hint.a) || !isColour(hint.c) || !isCount(hint.n) || !isCount(hint.x) || !isCount(hint.d) || !Array.isArray(hint.f)) return undefined
-  const faces = hint.f.filter((f): f is [string, number] => Array.isArray(f) && isText(f[0]) && isColour(f[1])).slice(0, FACES)
-  return { group: g, token: t, hint: { group: hint.g, by: hint.b, as: hint.a, colour: hint.c, people: hint.n, expenses: hint.x, at: hint.d, faces } }
+  const chars = Array.from(text)
+  const faces: [string, number][] = []
+  for (let i = 0; i < count; i++) {
+    const c = chars.shift()?.codePointAt(0) ?? 0
+    const initial = chars.shift()
+    if (c < 1 || c > 9 || initial === undefined) return undefined
+    faces.push([initial, c])
+  }
+  const [groupName, by, as] = chars.join('').split('\0')
+  if (!groupName || !by || !as) return undefined
+  return { group, token, hint: { group: groupName, by, as, colour, people: at(34), expenses: at(35), at: minutes * MINUTE, faces } }
 }
 
 // A pasted link, whole.
@@ -89,7 +110,7 @@ export function hintOf(view: View, me: MemberId, invitee: MemberId, at: number):
   const ordered = [...others.filter((m) => m.id === me), ...others.filter((m) => m.id !== me)]
   return {
     group: view.group?.name ?? '',
-    by: name(me),
+    by: firstName(name(me)),
     as: name(invitee),
     colour: faceOf(view, invitee, name(invitee)).colour,
     people: view.members.length,

@@ -1,6 +1,6 @@
 # 0021 — Invite links carry a hint; a joined device writes its bind and name once it holds its member
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-26
 **Date:** 2026-11-26
 
 ## Context
@@ -119,3 +119,21 @@ the fold for no money.
   with the waiting rules of ADR-0007.
 - Groups stop being mutually trusting. Then renames by others move into the fold, along
   with member removal.
+
+## Amendment, 2026-11-26 (later the same day)
+
+Three changes, after the first use.
+
+- **A shorter link.** The payload is bytes, not JSON: version, the group id and token as
+  raw bytes, the invitee's colour and face count, head count, expense count, the minute
+  the invite was made, up to four faces, then the group name, the inviter's first name and
+  the invitee's label. A usual link is about 120 characters on a short origin. If a link
+  would pass 150, the faces go first, then the group name shortens with an ellipsis.
+  JSON lost on length (around 400 characters), which the owner wanted under 150.
+- **Joining a group the device is already in redeems again.** A server can lose a
+  binding (a local server with a throwaway store did, GOTCHAS 2026-11-26), and then
+  refuses the phone with `unauthorized`, which is final. A fresh invite for the same
+  member binds it again and what it held sends. An invite for another member is refused
+  and the identity stays. The screens open the group directly for a phone the server has
+  not refused, so decision I stands for everyone else.
+- **`Replica.records()`**, every record held, for "Save a copy" (ADR-0014).

@@ -6,7 +6,7 @@ import type { Face } from '../people.ts'
 import { ArrowRightLeft, ChevronDown, ChevronRight, ChevronUp } from './icons.tsx'
 import { Initials, type InitialsSize, InitialsStack } from './Initials.tsx'
 import { Link } from './Link.tsx'
-import { LIST_ITEM } from './ListSection.tsx'
+import { LIST_ITEM, listItem } from './ListSection.tsx'
 import { signalWash } from './signal.ts'
 import { Words } from './Words.tsx'
 
@@ -19,9 +19,12 @@ const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 // The radius is the selected row's, so the fill keeps inside the list's corners.
 const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile px-12 py-8 ${RELEASE} hover:bg-field active:bg-selected`
 
-type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean }
+// `last`, when given, places the hairline itself: rows folded behind "N more" are a second
+// list, and the line runs across the join (DESIGN §3 Lists).
+type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined }
 
-function Row({ lead, title, line, amount, signal, href, trail, removed = false }: RowProps) {
+function Row({ lead, title, line, amount, signal, href, trail, removed = false, last }: RowProps) {
+  const item = last === undefined ? LIST_ITEM : listItem(last)
   // A removed expense keeps its words and figure, in --ink-secondary (07-expense-5).
   const ink = removed ? 'text-ink-secondary' : 'text-ink'
   const content = (
@@ -39,13 +42,13 @@ function Row({ lead, title, line, amount, signal, href, trail, removed = false }
     return signal ? (
       <li className={`${WASHED} ${signalWash(signal)}`}>{content}</li>
     ) : (
-      <li className={LIST_ITEM}>
+      <li className={item}>
         <div className={NEUTRAL}>{content}</div>
       </li>
     )
   // A washed row keeps its wash under the pointer: the signal does not flicker (DESIGN §10, local).
   return (
-    <li className={signal ? '' : LIST_ITEM}>
+    <li className={signal ? '' : item}>
       <Link href={href} className={signal ? `focus-ring ${WASHED} ${signalWash(signal)}` : NEUTRAL_LINK}>
         {content}
       </Link>
@@ -92,8 +95,9 @@ export function PersonRow({
   size = 'row',
   href,
   removed = false,
-}: { face: Face; name: string; line: string | null; amount: string; signal?: ActionSignal | undefined; size?: InitialsSize; href?: string | undefined; removed?: boolean }) {
-  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} />
+  last,
+}: { face: Face; name: string; line: string | null; amount: string; signal?: ActionSignal | undefined; size?: InitialsSize; href?: string | undefined; removed?: boolean; last?: boolean | undefined }) {
+  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} last={last} />
 }
 
 // Four or more of your moves, as one washed row (assertion 03).
@@ -114,9 +118,9 @@ export function SummaryRow({ title, line, amount, signal }: { title: string; lin
 }
 
 // The quiet owed-to-you list when it is long: one line per person (06-add-expense-saved-2).
-export function CompactRow({ face, name, line, amount }: { face: Face; name: string; line: string; amount: string }) {
+export function CompactRow({ face, name, line, amount, last }: { face: Face; name: string; line: string; amount: string; last?: boolean | undefined }) {
   return (
-    <li className={LIST_ITEM}>
+    <li className={last === undefined ? LIST_ITEM : listItem(last)}>
       <div className="flex items-center gap-10 px-10 py-4">
         <Initials face={face} size="value" />
         <span className="min-w-0 flex-1 truncate type-row-name text-ink">{name}</span>

@@ -1008,13 +1008,25 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     expect(again.getSnapshot().members.find((m) => m.id === sam)?.name).toBe('Samuel K.')
   })
 
-  it('opens the group it is already in without redeeming, keeping its identity', async () => {
-    const { o, r } = await setup()
-    const { transport, seen } = server(() => ({ joined: 'someone-else' }))
+  // A phone the server refused (a server that lost its binding) joins again with a fresh
+  // invite for its own member and keeps everything it holds (ADR-0021 amendment).
+  it('redeems again for a group it is in, keeping its identity and its records', async () => {
+    const { o, r, input } = await setup()
+    await r.addExpense(input(900))
+    const before = await stored(o.storage, r.group)
+    const { transport, seen } = server(() => ({ joined: r.member }))
     const result = await Replica.join({ ...o, transport, url: 'wss://x' }, { group: r.group, token: TOKEN })
     if (result.status !== 'joined') throw new Error(result.status)
-    expect(seen.urls).toEqual([])
+    expect(seen.urls).toEqual(['wss://x'])
     expect(result.replica.member).toBe(r.member)
+    expect(await stored(o.storage, r.group)).toEqual(before)
+    expect(syncPort(result.replica).genesis).toBe(syncPort(r).genesis)
+  })
+
+  it("refuses an invite for another member of a group it is in, keeping its identity", async () => {
+    const { o, r, sam } = await setup()
+    const { transport } = server(() => ({ joined: sam }))
+    expect(await Replica.join({ ...o, transport, url: 'wss://x' }, { group: r.group, token: TOKEN })).toEqual({ status: 'refused', reason: 'unauthorized' })
     expect(await o.storage.getMeta(identityKey(r.group))).toBe(r.member)
   })
 
@@ -1121,6 +1133,17 @@ describe('renaming a member (DESIGN §10.6, ADR-0021)', () => {
   })
 })
 
+describe('a copy of the records (ADR-0014)', () => {
+  it('gives every record held, as stored, in an order a fresh set ingests', async () => {
+    const { o, r, input } = await setup()
+    await r.addExpense(input(900))
+    const copy = r.records()
+    expect([...copy].sort((a, b) => a.dot.seq - b.dot.seq)).toEqual(await stored(o.storage, r.group))
+    const set = new RecordSet()
+    for (const record of copy) expect(set.ingest(record)).toBe('added')
+  })
+})
+
 describe('when a record was written, for display (ADR-0021)', () => {
   it("gives a held record's wall clock by event id, and nothing for one it does not hold", async () => {
     const runtime = new ManualRuntime(1)
@@ -1154,6 +1177,7 @@ describe('the public surface', () => {
         'getSnapshot',
         'held',
         'recordPayment',
+        'records',
         'removeExpense',
         'renameMember',
         'requestReopen',

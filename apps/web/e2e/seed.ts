@@ -1,5 +1,6 @@
 // Seeds groups through the dev console hook (window.tally), as a person at the console would.
 import { type BrowserContext, expect, type Page, type WebSocketRoute } from '@playwright/test'
+import { SYNC_SOCKETS } from './ports.ts'
 
 type Spend = { amountMinor: number; paidBy: string; among?: string[]; description?: string; date?: string }
 
@@ -85,7 +86,7 @@ export const SQUARE = {
 export async function link(context: BrowserContext) {
   let up = true
   const open = new Set<WebSocketRoute>()
-  await context.routeWebSocket(/:8787\/g\//, async (ws) => {
+  await context.routeWebSocket(SYNC_SOCKETS, async (ws) => {
     if (!up) return ws.close({ code: 1001 })
     const server = ws.connectToServer()
     open.add(ws)

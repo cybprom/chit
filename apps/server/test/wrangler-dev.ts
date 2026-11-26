@@ -29,7 +29,9 @@ import { WebSocketTransport } from 'chit-ledger-ws'
 // Where a creator keeps its group's salt; read here to play a device that copied it.
 import { genesisKey } from '../../../packages/chit/src/replica.ts'
 
-const PORT = Number(process.env.PORT ?? 8787 + Math.floor(Math.random() * 1000))
+// Never `pnpm dev`'s 8787 or the e2e server's 18787: a browser tested by hand must not sync to
+// this check's throwaway store.
+const PORT = Number(process.env.PORT ?? 28787 + Math.floor(Math.random() * 1000))
 const BASE = `ws://127.0.0.1:${PORT}/g/`
 const state = mkdtempSync(join(tmpdir(), 'chit-wrangler-'))
 

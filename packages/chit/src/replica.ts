@@ -309,11 +309,12 @@ export class Replica {
 
   // Needs signal, once. On 'joined' the device takes the invite's member as its own; its
   // device.bind and `name` are written once it holds that member (ADR-0007, ADR-0019,
-  // ADR-0021). A group this device is already in opens as it is, and redeems nothing.
+  // ADR-0021). In a group it is already in, it redeems again, for a server that lost its
+  // binding: the same member keeps everything; another member is refused, changing nothing.
   static async join(options: JoinOptions, invite: { readonly group: GroupId; readonly token: string; readonly name?: string }): Promise<JoinResult> {
     if (!isToken(invite.token)) throw new ReplicaError('invite')
     if (invite.name !== undefined && !isName(invite.name)) throw new ReplicaError('name')
-    if ((await options.storage.getMeta(identityKey(invite.group))) !== undefined) return { status: 'joined', replica: await Replica.open(options, invite.group) }
+    const known = await options.storage.getMeta(identityKey(invite.group))
     const tried = await options.storage.getMeta(joinKey(invite.token))
     const since = tried === undefined ? Math.floor(options.runtime.now()) : Number(tried)
     if (tried === undefined) await options.storage.setMeta(joinKey(invite.token), String(since))
@@ -322,6 +323,7 @@ export class Replica {
       const { reason } = redeemed
       return reason === 'offline' || reason === 'not-known' ? { status: 'waiting', reason, since } : { status: 'refused', reason }
     }
+    if (known !== undefined) return redeemed.member === known ? { status: 'joined', replica: await Replica.open(options, invite.group) } : { status: 'refused', reason: 'unauthorized' }
     const joining: Joining = { invite: tokenHashOf(invite.token), ...(invite.name === undefined ? {} : { name: invite.name }) }
     await options.storage.setMeta(joiningKey(invite.group), JSON.stringify(joining))
     await options.storage.setMeta(identityKey(invite.group), redeemed.member)
@@ -376,6 +378,12 @@ export class Replica {
       if (memberId !== this.member && phoned) throw new ReplicaError('has-phone')
       return current.name === name ? [] : [{ type: 'member.rename', memberId, name }]
     })
+  }
+
+  // Every record held, in causal order: "Save a copy" (ADR-0014). An export, so it carries
+  // the records as they are, dependencies and all.
+  records(): readonly Record[] {
+    return this.#set.records()
   }
 
   // When a held record was written, by its author's clock. Display only: nothing orders

@@ -1,7 +1,8 @@
 // Inviting and joining (04-invite-*, 04-edit-name-*, 04-join-*), through the real server.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
-import { expectScreenAssertions, movePixels } from './assertions.ts'
+import { darkCards, expectScreenAssertions, movePixels } from './assertions.ts'
 import { link, ready, seed } from './seed.ts'
+import { SYNC_SOCKETS } from './ports.ts'
 
 const footer = '[data-sync-footer]'
 const DAY = 86_400_000
@@ -179,7 +180,7 @@ test('an expired link says so, and asks the inviter for a new one through the sh
   // The server's own answer to a link past its 7 days (ADR-0019), without waiting a week.
   const theo = await browser.newContext()
   await stubShare(theo, false)
-  await theo.routeWebSocket(/:8787\/g\//, (ws) => {
+  await theo.routeWebSocket(SYNC_SOCKETS, (ws) => {
     ws.send(JSON.stringify({ t: 'challenge', nonce: 'AQEBAQEBAQEBAQEBAQEBAQ' }))
     ws.onMessage(() => ws.close({ code: 4000, reason: 'expired' }))
   })
@@ -209,11 +210,11 @@ test('a link the server does not know keeps waiting; from 1 day it asks the invi
   ] as const) {
     // A token the server never learned, in a link made `days` ago.
     const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url')
-    const hint = { g: 'Lisbon, March', b: 'Aleks R.', a: 'Theo B.', c: 2, n: 3, x: 1, d: Date.now() - days * DAY, f: [['A', 1]] }
-    const payload = Buffer.from(JSON.stringify({ v: 1, g: id, t: token, h: hint })).toString('base64url')
+    const hint = { group: 'Lisbon, March', by: 'Aleks', as: 'Theo B.', colour: 2, people: 3, expenses: 1, at: Date.now() - days * DAY, faces: [['A', 1]] as [string, number][] }
+    const url = await a.evaluate(({ id, token, hint }) => window.tally?.link(id, token, hint), { id, token, hint })
     const context = await browser.newContext()
     const t = await context.newPage()
-    await t.goto(`/j#${payload}`)
+    await t.goto(url ?? '')
     await t.getByRole('button', { name: 'Join as Theo B.' }).click()
     await expect(t.getByText('Your phone will finish joining by itself, and everything added for Theo will appear.')).toBeVisible({ timeout: 30_000 })
     await expect(t.getByText(ask)).toBeVisible()
@@ -298,4 +299,84 @@ test('a link for a group this phone is already in opens the group', async ({ pag
   await page.goto(url)
   await expect(page).toHaveURL(new RegExp(`/g/${id}$`))
   await expect(page.locator('h1')).toHaveText('Lisbon, March')
+})
+
+// A server that forgot this phone's binding (state 07): what it holds can't go, and the
+// footer says so honestly; a new invite for the same member sends it all from this phone.
+test('a phone the server refuses for good shows what can’t reach anyone; joining again with a new invite sends it', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const aleks = await browser.newContext()
+  const a = await aleks.newPage()
+  const id = await seed(a, GROUP)
+  await expect(a.locator(footer)).toHaveText('Up to date')
+  const first = await inviteFor(a, 'Theo B.')
+  await expect(a.locator(footer)).toHaveText('Up to date')
+
+  const theo = await browser.newContext()
+  await stubShare(theo, true)
+  // While `refuse`, the server answers this phone's auth as one that lost its binding would;
+  // a redeem still goes through, and the server knows the phone again after it.
+  let refuse = false
+  await theo.routeWebSocket(SYNC_SOCKETS, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((message) => {
+      const frame = typeof message === 'string' ? (JSON.parse(message) as { t?: string }) : {}
+      if (refuse && frame.t === 'auth') return void ws.close({ code: 4000, reason: 'unauthorized' })
+      if (frame.t === 'redeem') refuse = false
+      server.send(message)
+    })
+  })
+  const t = await theo.newPage()
+  await ready(t)
+  expect(await t.evaluate((url) => window.tally?.join(url), first)).toBe('joined')
+  await expect(t.locator('h1')).toHaveText('Lisbon, March', { timeout: 30_000 })
+  await expect(t.locator(footer)).toHaveText('Up to date')
+
+  // The server now refuses Theo's phone; Theo adds an expense.
+  refuse = true
+  await t.reload()
+  await t.evaluate(() => window.tally?.spend({ amountMinor: 1200, paidBy: 'Theo B.', description: 'Tram' }))
+  const card = t.locator('[data-refused]')
+  await expect(card).toContainText('1 can’t reach the others', { timeout: 30_000 })
+  await expect(card).toContainText('The server doesn’t know this phone in Lisbon, March any more. What you added is safe on this phone. Ask someone for a new invite link: once you join again, it sends.')
+  await expect(t.getByText('held offline')).toHaveCount(0)
+  // Can be lost, so the dark card (attend rule), and only it; Theo's own move is still his.
+  expect(await darkCards(t)).toEqual(['attend'])
+  await expectScreenAssertions(t)
+  await card.getByRole('button', { name: 'Ask for a new link' }).click()
+  expect((await sent(t)).at(-1)).toBe('Hi, Tally can’t sync my phone in Lisbon, March any more. Could you send me a new invite link?')
+  const download = t.waitForEvent('download')
+  await card.getByRole('button', { name: 'Save a copy' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^Tally Lisbon, March \d{4}-\d{2}-\d{2}\.json$/)
+  await card.getByRole('button', { name: 'Not now' }).click()
+  await expect(t.locator('[data-refused]')).toHaveText('1 can’t reach the others')
+
+  // A new invite from Aleks; the same phone joins again and what it held reaches Aleks.
+  const second = await inviteFor(a, 'Theo B.')
+  await expect(a.locator(footer)).toHaveText('Up to date')
+  await t.goto(second)
+  await t.getByRole('button', { name: /^Join as / }).click()
+  await expect(t.locator('h1')).toHaveText('Lisbon, March', { timeout: 30_000 })
+  await expect(t.locator(footer)).toHaveText('Up to date', { timeout: 30_000 })
+  await a.goto(`/g/${id}/history`)
+  await expect(a.getByText('Tram')).toBeVisible({ timeout: 30_000 })
+  await Promise.all([aleks.close(), theo.close()])
+})
+
+test('Undo shows its window as a bar that shrinks over 8 seconds; under reduced motion the label counts instead (DESIGN §10.36)', async ({ page }) => {
+  await seed(page, GROUP)
+  await toPeople(page)
+  await page.getByRole('textbox', { name: 'People' }).fill('Hanna L.')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  const bar = page.locator('[data-undo-bar]')
+  await expect(bar).toHaveCSS('animation-duration', '8s')
+  await expect(bar).toHaveCSS('animation-timing-function', 'linear')
+  await page.getByRole('button', { name: 'Undo' }).click()
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('textbox', { name: 'People' }).fill('Hanna L.')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Undo · 8s' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo · 7s' })).toBeVisible({ timeout: 2_500 })
+  await expect(page.locator('[data-undo-bar]')).toHaveCount(0)
 })

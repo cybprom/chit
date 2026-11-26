@@ -1,7 +1,7 @@
 // Console access to the ledger until the screens that write exist. Seeds data for the
 // balance screen and the two-profile demo. Present only in dev, or with VITE_DEV_HOOK=1.
 import type { GroupId, MemberId } from 'chit-ledger'
-import { hintOf, inviteUrl, readInviteUrl } from '../invite-link.ts'
+import { hintOf, type InviteHint, inviteUrl, readInviteUrl } from '../invite-link.ts'
 import { groupPath, navigate, routeOf } from '../route.ts'
 import { createGroup, joinGroup, type Ledger, openLedger, thisDevice } from './device.ts'
 
@@ -90,6 +90,10 @@ export const devHook = {
     const member = memberOf(ledger, who)
     const token = await ledger.replica.createInvite(member)
     return inviteUrl(location.origin, { group: ledger.replica.group, token, hint: hintOf(ledger.replica.getSnapshot(), ledger.replica.member, member, Date.now()) })
+  },
+  // A link as another phone would have made it, for links no server knows.
+  link(group: GroupId, token: string, hint: InviteHint): string {
+    return inviteUrl(location.origin, { group, token, hint })
   },
   // Joins under the link's own name unless given another; 'waiting' or the refusal otherwise.
   async join(url: string, name?: string): Promise<string> {

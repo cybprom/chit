@@ -29,15 +29,13 @@ export function InviteStep({ ledger, invite }: { ledger: Ledger; invite: Invite 
     <>
       {/* --field with a --surface chip on it: the frame's Copy, with secondary states (§3 States). */}
       <div className="flex flex-col gap-10 rounded-field bg-field p-16">
-        <div className="flex items-center gap-10">
-          <span className="text-ink-secondary">
+        <div className="flex items-start gap-10">
+          <span className="mt-4 text-ink-secondary">
             <LinkIcon size={16} />
           </span>
-          {/* A machine string, set as the frames set it (DESIGN §6). */}
-          <span className="min-w-0 flex-1 truncate type-body text-ink">
-            <span data-invite-link className="type-figure-plain">
-              {invite.url}
-            </span>
+          {/* A machine string: zero tracking, breaking anywhere, never cut (owner, 2026-11-26; DESIGN §6). */}
+          <span data-invite-link className="min-w-0 flex-1 break-all type-body text-ink">
+            {invite.url}
           </span>
           <button type="button" onClick={copy} className={`focus-ring min-h-tap shrink-0 rounded-pill bg-surface px-12 type-section-label text-ink ${RELEASE} hover:bg-field active:bg-selected`}>
             {copied ? 'Copied' : 'Copy'}

@@ -12,6 +12,9 @@ export type FooterLine = { readonly mark: Mark; readonly parts: readonly (string
 type Status = Pick<SyncStatus, 'state' | 'held' | 'progress'>
 
 export function footerLine({ state, held, progress }: Status): FooterLine {
+  // Refused for good: never "held offline", which says it will go (state 07). With records
+  // held, the screen shows the dark card instead of this line.
+  if (state === 'stopped') return held > 0 ? { mark: 'hollow', parts: [held, ' can’t reach the others'] } : { mark: 'hollow', parts: ['This phone can’t sync with the group'] }
   if (state === 'catching-up' && progress !== undefined && progress.total > 0) {
     return { mark: { done: progress.done, total: progress.total }, parts: ['Catching up, ', progress.done, ' of ', progress.total] }
   }
@@ -25,6 +28,9 @@ type GroupSync = { readonly status: Status }
 // The group list's footer: catching up anywhere sums into one 03; held anywhere is 02; up
 // to date only when every group is live.
 export function groupsFooterLine(groups: readonly GroupSync[]): FooterLine {
+  // A refused group wins: its records will not go by themselves (state 07).
+  const refused = groups.filter((g) => g.status.state === 'stopped').reduce((sum, g) => sum + g.status.held, 0)
+  if (refused > 0) return { mark: 'hollow', parts: [refused, ' can’t reach the others'] }
   const held = groups.reduce((sum, g) => sum + g.status.held, 0)
   const moving = groups.flatMap((g) => (g.status.progress === undefined ? [] : [g.status.progress]))
   const progress = { done: moving.reduce((sum, p) => sum + p.done, 0), total: moving.reduce((sum, p) => sum + p.total, 0) }

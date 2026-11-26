@@ -4,6 +4,7 @@ import { type BrowserContext, expect, type Page, test, type WebSocketRoute } fro
 import { expectFiguresFace } from './figures.ts'
 import { LISBON, link, ready, seed } from './seed.ts'
 import { tap, typeInto } from './touch.ts'
+import { SYNC_SOCKETS } from './ports.ts'
 
 const footer = '[data-sync-footer]'
 const ME = 'Aleks R.'
@@ -145,7 +146,7 @@ async function slowLink(context: BrowserContext) {
   let holding = false
   const open = new Set<WebSocketRoute>()
   const held: (() => void)[] = []
-  await context.routeWebSocket(/:8787\/g\//, (ws) => {
+  await context.routeWebSocket(SYNC_SOCKETS, (ws) => {
     if (!up) return ws.close({ code: 1001 })
     const server = ws.connectToServer()
     open.add(ws)

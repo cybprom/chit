@@ -5,7 +5,7 @@ const catching = (done: number, total: number, held = 0) => ({ state: 'catching-
 
 describe('footerLine: the sync footer’s states (DESIGN §3 Sync footer)', () => {
   it('01: saved on this phone, hollow, whenever nothing is held, nothing is moving and the link is not live', () => {
-    for (const state of ['connecting', 'offline', 'catching-up', 'stopped'] as const) {
+    for (const state of ['connecting', 'offline', 'catching-up'] as const) {
       expect(footerLine({ state, held: 0 })).toEqual({ mark: 'hollow', parts: ['Saved on this phone'] })
     }
   })
@@ -23,6 +23,12 @@ describe('footerLine: the sync footer’s states (DESIGN §3 Sync footer)', () =
   it('03 only while something is moving: a session with nothing to move reads as 01 or 02', () => {
     expect(footerLine(catching(0, 0))).toEqual({ mark: 'hollow', parts: ['Saved on this phone'] })
     expect(footerLine(catching(0, 0, 2))).toEqual({ mark: 'hollow', parts: [2, ' held offline'] })
+  })
+
+  it('07: refused for good never says held offline; with nothing held it says it cannot sync', () => {
+    expect(footerLine({ state: 'stopped', held: 2 })).toEqual({ mark: 'hollow', parts: [2, ' can’t reach the others'] })
+    expect(footerLine({ state: 'stopped', held: 0 })).toEqual({ mark: 'hollow', parts: ['This phone can’t sync with the group'] })
+    expect(groupsFooterLine([{ status: { state: 'stopped', held: 2 } }, { status: { state: 'offline', held: 5 } }]).parts).toEqual([2, ' can’t reach the others'])
   })
 
   it('04: up to date, filled, with no age and no clock (assertion 15)', () => {

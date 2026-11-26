@@ -1,6 +1,6 @@
 # 0011 — Vite SPA PWA, not Next.js
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-11-26
 **Date:** 2026-11-14
 
 ## Context
@@ -55,3 +55,10 @@ Supporting choices:
 
 - A public, indexable surface is needed (marketing pages, shareable read-only views).
   Build that as a separate site rather than moving the app.
+
+## Amendment, 2026-11-26
+
+A new service worker still waits for the next launch, with one exception: "Update Tally",
+offered only when the group's server has refused this version (`protocol`, DESIGN §3 Sync
+footer state 07). Tapped, the page tells the waiting worker to `skipWaiting` and reloads
+when it takes control. Nothing else activates a worker early.
