@@ -335,6 +335,7 @@ test('a phone the server refuses for good shows what can’t reach anyone; joini
   // The server now refuses Theo's phone; Theo adds an expense.
   refuse = true
   await t.reload()
+  await expect(t.locator(footer)).toHaveText('This phone can’t sync with the group', { timeout: 30_000 })
   await t.evaluate(() => window.tally?.spend({ amountMinor: 1200, paidBy: 'Theo B.', description: 'Tram' }))
   const card = t.locator('[data-refused]')
   await expect(card).toContainText('1 can’t reach the others', { timeout: 30_000 })
@@ -347,7 +348,7 @@ test('a phone the server refuses for good shows what can’t reach anyone; joini
   expect((await sent(t)).at(-1)).toBe('Hi, Tally can’t sync my phone in Lisbon, March any more. Could you send me a new invite link?')
   const download = t.waitForEvent('download')
   await card.getByRole('button', { name: 'Save a copy' }).click()
-  expect((await download).suggestedFilename()).toMatch(/^Tally Lisbon, March \d{4}-\d{2}-\d{2}\.json$/)
+  expect((await download).suggestedFilename()).toMatch(/^tally-lisbon-march-\d{4}-\d{2}-\d{2}\.json$/)
   await card.getByRole('button', { name: 'Not now' }).click()
   await expect(t.locator('[data-refused]')).toHaveText('1 can’t reach the others')
 

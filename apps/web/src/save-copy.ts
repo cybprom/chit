@@ -9,7 +9,9 @@ export function saveCopy(replica: Replica): void {
   const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `Tally ${name.replace(/[\\/:*?"<>|]/g, ' ')} ${isoDate(new Date())}.json`
+  // A slug: browsers rewrite spaces and punctuation in download names differently.
+  const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'group'
+  a.download = `tally-${slug}-${isoDate(new Date())}.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
