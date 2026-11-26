@@ -156,7 +156,7 @@ test.describe('keyboard focus (assertion 12)', () => {
 test.describe('what the frames draw', () => {
   test('direction is a word on every row and in the hero (assertion 08)', async ({ page }) => {
     await seed(page, LISBON)
-    await expect(page.locator('main section').first()).toHaveText('Owed to you, in total€128.40')
+    await expect(page.locator('main section').first()).toHaveText('Overall, you’re owed€128.40')
     await expect(section(page, 'You owe').locator('li')).toHaveText(['TTheo B.You owe Theo18.00'])
     await expect(section(page, 'Owe you').locator('li')).toHaveText(['IInés R.Owes you103.90', 'MMaya O.Owes you42.50'])
   })
@@ -169,7 +169,7 @@ test.describe('what the frames draw', () => {
   test('the people with nothing between us fold into one line', async ({ page }) => {
     await seed(page, SKI_HOUSE)
     await expect(page.getByText('Hanna: settled, nothing between you')).toBeVisible()
-    await expect(page.locator('main section').first()).toHaveText('You owe, in total€42.47')
+    await expect(page.locator('main section').first()).toHaveText('Overall, you owe€42.47')
     await expect(section(page, 'Owe you')).toContainText('3 people')
   })
 
@@ -185,7 +185,7 @@ test.describe('what the frames draw', () => {
     await seed(page, EMPTY)
     await expect(page.getByRole('heading', { name: 'No expenses yet' })).toBeVisible()
     await expect(page.getByText('Add the first one. Everyone sees it on their own phone once they’re online.')).toBeVisible()
-    await expect(page.getByText(/in total/)).toHaveCount(0)
+    await expect(page.getByText(/^Overall/)).toHaveCount(0)
     await button(page, 'Add the first expense').click()
     await expect(page).toHaveURL(/\/g\/[0-9a-f]+\/add$/)
   })
@@ -293,7 +293,7 @@ test('two profiles: an expense added offline on one arrives on the other after r
   await expect(a.locator(footer)).toHaveText('Up to date', { timeout: 45_000 })
   await expect(button(t, 'Pay Aleks 18.00')).toBeVisible()
   await expect(section(t, 'You owe').locator('li')).toHaveText(['AAleks R.You owe Aleks18.00'])
-  await expect(t.locator('main section').first()).toContainText('You owe, in total')
+  await expect(t.locator('main section').first()).toContainText('Overall, you owe')
   await close()
 })
 

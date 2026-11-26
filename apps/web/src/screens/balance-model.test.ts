@@ -135,11 +135,11 @@ describe('balanceScreen: who owes whom', () => {
 
 describe('balanceScreen: the hero', () => {
   it('totals my net position, direction in the label (assertion 08)', async () => {
-    expect(screenOf(await lisbon()).hero).toEqual({ label: 'Owed to you, in total', glyph: '€', amount: '128.40', note: null })
+    expect(screenOf(await lisbon()).hero).toEqual({ label: 'Overall, you’re owed', glyph: '€', amount: '128.40', note: null })
     const g = await testGroup(ME)
     await g.member('Theo B.')
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
-    expect(screenOf(g).hero).toMatchObject({ label: 'You owe, in total', amount: '18.00' })
+    expect(screenOf(g).hero).toMatchObject({ label: 'Overall, you owe', amount: '18.00' })
   })
 
   it('groups thousands (DESIGN §3 Long content)', async () => {

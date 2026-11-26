@@ -130,7 +130,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
       ? null
       : state === 'square'
         ? { label: 'Everyone is square', glyph, amount: money(0), note: 'Nothing owed either way.' }
-        : { label: net < 0 ? 'You owe, in total' : 'Owed to you, in total', glyph, amount: money(net), note: null }
+        : { label: net < 0 ? 'Overall, you owe' : 'Overall, you’re owed', glyph, amount: money(net), note: null }
 
   const recent: RecentRow[] = counted(view)
     .sort((a, b) => b.added - a.added || compareText(b.id, a.id))
