@@ -115,7 +115,7 @@ describe('perHead: names everyone who gets a leftover cent (assertion 22)', () =
         const up = NINE.filter((p) => (shares.find((s) => s.member === p.id)?.amountMinor ?? 0) > base)
         const line = text(perHead(shares, NINE, YOU.id, 2)) ?? ''
         for (const p of NINE) {
-          const named = p.id === YOU.id ? /\byour\b/.test(line) : line.includes(`${p.name.split(' ')[0]}’s`)
+          const named = p.id === YOU.id ? /\byours?\b/.test(line) : line.includes(`${p.name.split(' ')[0]}’s`)
           expect(named, `${amountMinor} at ${rotation}: ${p.name} in "${line}"`).toBe(up.includes(p))
         }
       }
@@ -125,6 +125,14 @@ describe('perHead: names everyone who gets a leftover cent (assertion 22)', () =
   it('says one share in the singular, and me as "your"', () => {
     const shares = splitEqually(1000, [YOU.id, THEO.id, PRIYA.id], 0).shares
     expect(text(perHead(shares, [YOU, THEO, PRIYA], YOU.id, 2))).toBe('3.33 each. The extra 0.01 goes on your share.')
+  })
+
+  it('puts my share last as "yours" when others get a cent too', () => {
+    const four = [YOU, THEO, PRIYA, MAYA]
+    const shares = splitEqually(1003, four.map((p) => p.id), 0).shares
+    expect(text(perHead(shares, four, YOU.id, 2))).toBe('2.50 each. The extra 0.03 goes on Theo’s and Priya’s shares and yours, one cent each.')
+    const two = splitEqually(1002, four.map((p) => p.id), 0).shares
+    expect(text(perHead(two, four, YOU.id, 2))).toBe('2.50 each. The extra 0.02 goes on Theo’s share and yours, one cent each.')
   })
 
   it('says each share alone when nothing is left over', () => {

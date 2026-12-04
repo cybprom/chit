@@ -84,8 +84,11 @@ export function perHead(shares: readonly Share[], people: readonly Person[], me:
   const { base, up } = extras(shares, people)
   const each = { figure: amount(base, digits) }
   if (up.length === 0) return [each, ' each.']
-  const whose = list(up.map((id) => possessive(short(id))))
-  const tail = up.length === 1 ? ' share.' : digits === 2 ? ' shares, one cent each.' : ' shares.'
+  // "your, Theo’s and Priya’s shares" reads wrong; mine goes last as "and yours" (owner, 2026-12-04).
+  const others = up.filter((id) => id !== me)
+  const sharesOf = (ids: readonly MemberId[]) => `${list(ids.map((id) => possessive(short(id))))} ${ids.length === 1 ? 'share' : 'shares'}`
+  const whose = others.length < up.length && others.length > 0 ? `${sharesOf(others)} and yours` : sharesOf(up)
+  const tail = up.length > 1 && digits === 2 ? ', one cent each.' : '.'
   return [each, ' each. The extra ', { figure: amount(up.length, digits) }, ` goes on ${whose}${tail}`]
 }
 

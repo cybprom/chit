@@ -264,9 +264,8 @@
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 
-/* The short undo's countdown (DESIGN §10.36, owner 2026-11-26): a bar along the bottom of
-   Undo shrinks linearly over the window. Under reduced motion it does not move; the label
-   counts the seconds instead. */
+/* The short undo's countdown (DESIGN §10.36, owner 2026-12-04): Undo's darker fill drains
+   left to right over the window. Under reduced motion it is not drawn. */
 @keyframes undo-countdown { from { scale: 1 1; } to { scale: 0 1; } }
 @utility undo-motion {
   transform-origin: left;

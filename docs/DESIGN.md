@@ -1497,10 +1497,11 @@ For each: what is missing, and the principle that should guide the choice.
     (`visibilitychange` to hidden, `pagehide`), the record is written at once, so a real
     action is never lost. After the window, the action's own way back applies (the
     reopen request for a confirmed payment). It is a state of the control, in place,
-    never a toast or banner. **The window shows (owner, 2026-11-26):** a bar along the
-    bottom of Undo, 4 high (`--spacing-sync-bar-height`), `--ink-secondary` fill,
-    shrinks linearly over the 8 seconds (`--duration-undo`). Under reduced motion nothing
-    moves and the label reads "Undo · 8s", counting down once a second. Applies to:
+    never a toast or banner. **The window shows (owner, 2026-12-04, replacing the
+    2026-11-26 bar, which read as decoration):** Undo is a `--field` chip whose whole
+    background carries a `--selected` fill that drains left to right, linearly, over the
+    8 seconds (`--duration-undo`), and the label counts them: "Undo · 8s", "Undo · 7s".
+    Under reduced motion the fill is not drawn and only the number changes. Applies to:
     - confirming a payment arrived ("Yes, it arrived");
     - the payee recording a payment received;
     - putting a never-arrived payment back;

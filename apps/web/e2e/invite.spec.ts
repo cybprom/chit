@@ -364,14 +364,15 @@ test('a phone the server refuses for good shows what can’t reach anyone; joini
   await Promise.all([aleks.close(), theo.close()])
 })
 
-test('Undo shows its window as a bar that shrinks over 8 seconds; under reduced motion the label counts instead (DESIGN §10.36)', async ({ page }) => {
+test('Undo shows its window as a fill that drains over 8 seconds and counts the seconds; under reduced motion only the count (DESIGN §10.36)', async ({ page }) => {
   await seed(page, GROUP)
   await toPeople(page)
   await page.getByRole('textbox', { name: 'People' }).fill('Hanna L.')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  const bar = page.locator('[data-undo-bar]')
-  await expect(bar).toHaveCSS('animation-duration', '8s')
-  await expect(bar).toHaveCSS('animation-timing-function', 'linear')
+  const fill = page.locator('[data-undo-fill]')
+  await expect(fill).toHaveCSS('animation-duration', '8s')
+  await expect(fill).toHaveCSS('animation-timing-function', 'linear')
+  await expect(page.getByRole('button', { name: 'Undo · 7s' })).toBeVisible({ timeout: 2_500 })
   await page.getByRole('button', { name: 'Undo' }).click()
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -379,5 +380,5 @@ test('Undo shows its window as a bar that shrinks over 8 seconds; under reduced 
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Undo · 8s' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo · 7s' })).toBeVisible({ timeout: 2_500 })
-  await expect(page.locator('[data-undo-bar]')).toHaveCount(0)
+  await expect(page.locator('[data-undo-fill]')).toHaveCount(0)
 })
