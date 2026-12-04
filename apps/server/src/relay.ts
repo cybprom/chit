@@ -3,7 +3,8 @@
 // plus authorship (I13). A socket gets nothing but a challenge until its device signs
 // it (I12, ADR-0018). Hibernation keeps sockets and drops this object; each session is
 // rebuilt from what its socket's attachment says (ADR-0017). A second device binds by
-// redeeming an invite the server learned from a record (ADR-0019).
+// redeeming an invite the server learned from a record (ADR-0019). A removed phone is
+// refused for good, and a revoked link is unknown (ADR-0022).
 import {
   type Auth,
   type CloseReason,
@@ -20,6 +21,7 @@ import {
   type Received,
   type Redeem,
   type RedeemRefusal,
+  revokeOf,
   Session,
   tokenHashOf,
   toBase64Url,
@@ -62,6 +64,9 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, member TEXT NOT NULL, key TEXT NOT NULL)',
   // since: the server's clock when the record that carried the hash was first stored.
   'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, member TEXT NOT NULL, since INTEGER NOT NULL)',
+  // Removed by their own member; never bound again (ADR-0022).
+  'CREATE TABLE IF NOT EXISTS revoked_devices (id TEXT PRIMARY KEY)',
+  'CREATE TABLE IF NOT EXISTS revoked_invites (hash TEXT PRIMARY KEY)',
 ]
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
@@ -101,6 +106,7 @@ export class GroupRelay {
   readonly #random: (n: number) => Uint8Array
   readonly #set = new RecordSet()
   readonly #devices = new Map<string, { readonly member: string; readonly key: string }>()
+  readonly #revoked = new Set<string>()
   #sessions: Map<Socket, Entry> | undefined
   // Unauthenticated sockets, with when each was challenged.
   readonly #pending = new Map<Socket, Pending>()
@@ -118,6 +124,7 @@ export class GroupRelay {
     this.#random = options.random ?? ((n) => crypto.getRandomValues(new Uint8Array(n)))
     for (const statement of SCHEMA) sql.exec(statement)
     for (const row of sql.exec('SELECT id, member, key FROM devices')) this.#devices.set(String(row.id), { member: String(row.member), key: String(row.key) })
+    for (const row of sql.exec('SELECT id FROM revoked_devices')) this.#revoked.add(String(row.id))
     for (const row of sql.exec('SELECT json FROM records ORDER BY id')) {
       const record: Record = JSON.parse(String(row.json))
       if (this.#set.ingest(record) !== 'added') throw new Error(`records: ${record.dot.replica}:${record.dot.seq} breaks the closed set`)
@@ -185,6 +192,7 @@ export class GroupRelay {
     this.#check()
     if (key === undefined) return this.#close(socket, 'unauthorized')
     const device = deviceIdOf(key)
+    if (this.#revoked.has(device)) return this.#close(socket, 'revoked')
     const bound = this.#devices.get(device)
     // Trust on first use: only a group nobody has written to, and only by the key its id
     // commits to (ADR-0018).
@@ -201,11 +209,14 @@ export class GroupRelay {
     if (this.#gone.has(socket)) return
     this.#check()
     if (key === undefined) return this.#close(socket, 'unauthorized')
-    const [invite] = this.#sql.exec('SELECT member, since FROM invites WHERE hash = ?', tokenHashOf(redeem.token))
-    if (invite === undefined) return this.#close(socket, 'not-known')
+    const device = deviceIdOf(key)
+    if (this.#revoked.has(device)) return this.#close(socket, 'revoked')
+    const hash = tokenHashOf(redeem.token)
+    const [invite] = this.#sql.exec('SELECT member, since FROM invites WHERE hash = ?', hash)
+    const [revoked] = this.#sql.exec('SELECT hash FROM revoked_invites WHERE hash = ?', hash)
+    if (invite === undefined || revoked !== undefined) return this.#close(socket, 'not-known')
     if (this.#now() - Number(invite.since) >= INVITE_TTL_MS) return this.#close(socket, 'expired')
     const member = String(invite.member)
-    const device = deviceIdOf(key)
     const bound = this.#devices.get(device)
     if (bound === undefined) this.#bind(device, redeem.publicKey, member)
     else if (bound.member !== member) return this.#close(socket, 'unauthorized')
@@ -248,6 +259,10 @@ export class GroupRelay {
         this.#pending.set(socket, auth)
         continue
       }
+      if (this.#revoked.has(auth.device)) {
+        this.#close(socket, 'revoked')
+        continue
+      }
       if (peer === null) {
         sessions.set(socket, { session: new Session('server', this.#set, this.#options()), auth })
         continue
@@ -275,10 +290,15 @@ export class GroupRelay {
           return
         }
         const before = this.#set.size
-        this.#run(socket, entry, session.received(this.#store(o.records)))
+        const received = this.#store(o.records)
+        // A removed phone hears nothing more, not even that the set grew (ADR-0022).
+        for (const [other, theirs] of [...this.#all()]) if (this.#revoked.has(theirs.auth.device)) this.#close(other, 'revoked')
+        const removed = this.#gone.has(socket)
+        if (!removed) this.#run(socket, entry, session.received(received))
         // Persist, acknowledge, then relay (ADR-0013). The platform holds outgoing frames
         // until the write is durable.
         if (this.#set.size > before) for (const [other, theirs] of this.#all()) if (other !== socket) this.#run(other, theirs, theirs.session.grew())
+        if (removed) return
       } else {
         this.#close(socket, o.reason)
         return
@@ -304,6 +324,15 @@ export class GroupRelay {
           this.#sql.exec('INSERT INTO records (replica, seq, lamport, json) VALUES (?, ?, ?, ?)', record.dot.replica, record.dot.seq, lamport, JSON.stringify(record))
           const invite = inviteOf(record.body)
           if (invite !== undefined) this.#sql.exec('INSERT OR IGNORE INTO invites (hash, member, since) VALUES (?, ?, ?)', invite.tokenHash, invite.member, this.#now())
+          const revoke = revokeOf(record.body)
+          if (revoke !== undefined && 'tokenHash' in revoke) this.#sql.exec('INSERT OR IGNORE INTO revoked_invites (hash) VALUES (?)', revoke.tokenHash)
+          // Only the device's own member may remove it.
+          if (revoke !== undefined && 'device' in revoke && this.#devices.get(revoke.device)?.member === record.author) {
+            this.#sql.exec('INSERT OR IGNORE INTO revoked_devices (id) VALUES (?)', revoke.device)
+            this.#sql.exec('DELETE FROM devices WHERE id = ?', revoke.device)
+            this.#devices.delete(revoke.device)
+            this.#revoked.add(revoke.device)
+          }
         }
       })
     } catch (error) {

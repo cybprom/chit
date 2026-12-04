@@ -1,6 +1,6 @@
 // The public API. A write is durable before anyone is told about it (ARCHITECTURE §6, I15).
 import type { GroupId, Runtime, Signer, StorageAdapter, TransportAdapter } from './adapters.ts'
-import { answerInvite, deviceIdOf, groupIdOf, isToken, parseChallenge, parseJoined, TOKEN_BYTES, tokenHashOf, toBase64Url } from './auth.ts'
+import { answerInvite, deviceIdOf, fromBase64Url, groupIdOf, isToken, parseChallenge, parseJoined, TOKEN_BYTES, tokenHashOf, toBase64Url } from './auth.ts'
 import { type ReplicaId, seqOf, type VersionVector } from './clock.ts'
 import {
   draftAdd,
@@ -75,7 +75,7 @@ export type JoinOptions = ReplicaOptions & { readonly transport: TransportAdapte
 // yet (ADR-0007); 'offline', no answer or a close the driver would retry. `since`: when
 // this device first tried the token. When to give up is the UI's call. Refused: final.
 export type JoinWaiting = { readonly status: 'waiting'; readonly reason: 'offline' | 'not-known'; readonly since: number }
-export type JoinRefused = { readonly status: 'refused'; readonly reason: 'expired' | 'unauthorized' | 'malformed' }
+export type JoinRefused = { readonly status: 'refused'; readonly reason: 'expired' | 'unauthorized' | 'revoked' | 'malformed' }
 export type JoinResult = { readonly status: 'joined'; readonly replica: Replica } | JoinWaiting | JoinRefused
 type JoinReason = JoinWaiting['reason'] | JoinRefused['reason']
 type Redeemed = { readonly member: MemberId } | { readonly reason: JoinReason }
@@ -87,7 +87,8 @@ export const JOIN_TIMEOUT_MS = 15_000
 // 'invite': a token that is not one.
 // 'currency': not in the ISO 4217 table. 'rate': another currency without one, or the group's with one.
 // 'has-phone': renaming someone else who has a phone; only they may (DESIGN §10.6).
-export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed' | 'invite' | 'currency' | 'rate' | 'has-phone'
+// 'not-yours', 'this-phone': removing a phone of someone else, or the calling one (ADR-0022).
+export type ReplicaErrorReason = 'no-identity' | 'name' | 'unknown-member' | 'no-group' | 'storage' | 'malformed' | 'invite' | 'currency' | 'rate' | 'has-phone' | 'not-yours' | 'this-phone'
 
 export class ReplicaError extends Error {
   readonly reason: ReplicaErrorReason
@@ -193,7 +194,7 @@ const ports = new WeakMap<Replica, SyncPort>()
 // A close the driver would retry is 'offline'; any other final close is the server
 // breaking the protocol (ADR-0019).
 const closeResult = (reason: string): JoinReason => {
-  if (reason === 'not-known' || reason === 'expired' || reason === 'unauthorized' || reason === 'malformed') return reason
+  if (reason === 'not-known' || reason === 'expired' || reason === 'unauthorized' || reason === 'revoked' || reason === 'malformed') return reason
   return FINAL.some((final) => final === reason) ? 'malformed' : 'offline'
 }
 
@@ -374,7 +375,7 @@ export class Replica {
     await this.#commit(() => {
       const current = this.#view.members.find((m) => m.id === memberId)
       if (current === undefined) throw new ReplicaError('unknown-member')
-      const phoned = this.#view.people.some((p) => p.member === memberId && p.phones.length > 0)
+      const phoned = this.#view.people.some((p) => p.member === memberId && p.phones.some((phone) => phone.removed === null))
       if (memberId !== this.member && phoned) throw new ReplicaError('has-phone')
       return current.name === name ? [] : [{ type: 'member.rename', memberId, name }]
     })
@@ -391,6 +392,31 @@ export class Replica {
   written(event: string): number | undefined {
     const at = event.lastIndexOf(':')
     return at > 0 ? this.#set.get({ replica: event.slice(0, at), seq: Number(event.slice(at + 1)) })?.wall : undefined
+  }
+
+  // One of this member's other phones, by its key as `PhoneView.device` gives it, and the
+  // invite it came through if still live, so the link cannot attach another (ADR-0022).
+  async removePhone(device: string): Promise<void> {
+    await this.#commit(() => {
+      const bytes = fromBase64Url(device)
+      const id = bytes === undefined ? undefined : deviceIdOf(bytes)
+      if (id === this.#replica) throw new ReplicaError('this-phone')
+      const phone = this.#view.people.find((p) => p.member === this.member)?.phones.find((p) => p.device === device)
+      if (phone === undefined || id === undefined) throw new ReplicaError('not-yours')
+      if (phone.removed !== null) return []
+      const invite = phone.invite !== null && phone.invite.revoked === null ? [{ type: 'invite.revoke', tokenHash: phone.invite.hash }] : []
+      return [{ type: 'device.revoke', deviceId: id }, ...invite]
+    })
+  }
+
+  // Every live invite for the member that no phone came through (ADR-0022).
+  async revokeInvites(memberId: MemberId): Promise<void> {
+    await this.#commit(() => {
+      const person = this.#view.people.find((p) => p.member === memberId)
+      if (person === undefined) throw new ReplicaError('unknown-member')
+      const used = new Set(person.phones.map((p) => p.invite?.hash))
+      return person.invites.filter((i) => i.revoked === null && !used.has(i.hash)).map((i) => ({ type: 'invite.revoke', tokenHash: i.hash }))
+    })
   }
 
   // The token goes in the link; only its hash is written (ADR-0019).

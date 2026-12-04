@@ -16,12 +16,13 @@ export type Role = 'client' | 'server'
 
 export type Phase = 'handshake' | 'catching-up' | 'live' | 'closed'
 
-// 'protocol', 'mismatch' and 'unauthorized' end syncing until something changes; the
-// others are retried. Only the server says 'unauthorized' (ADR-0018).
-export type CloseReason = 'protocol' | 'malformed' | 'mismatch' | 'declined' | 'stalled' | 'unauthorized'
+// 'protocol', 'mismatch', 'unauthorized' and 'revoked' end syncing until something changes;
+// the others are retried. Only the server says 'unauthorized' (ADR-0018) and 'revoked', for a
+// removed phone (ADR-0022).
+export type CloseReason = 'protocol' | 'malformed' | 'mismatch' | 'declined' | 'stalled' | 'unauthorized' | 'revoked'
 
 // Closes a client does not retry: the same attempt cannot succeed.
-export const FINAL: readonly CloseReason[] = ['protocol', 'mismatch', 'unauthorized']
+export const FINAL: readonly CloseReason[] = ['protocol', 'mismatch', 'unauthorized', 'revoked']
 
 // What storing a received chunk came to. 'declined': some record's past was missing.
 export type Received = 'ok' | 'declined' | 'mismatch' | 'malformed'

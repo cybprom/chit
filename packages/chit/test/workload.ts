@@ -2,6 +2,7 @@
 // (ARCHITECTURE §11). Peers write only through the drafts, as a Replica does, and
 // exchange records only within a partition, in random order.
 import fc from 'fast-check'
+import { deviceIdOf, fromBase64Url } from '../src/auth.ts'
 import { compareDots, compareText, type ReplicaId } from '../src/clock.ts'
 import {
   draftAdd,
@@ -46,8 +47,13 @@ export type Op =
   | { t: 'member'; p: number; name: number }
   | { t: 'rename'; p: number; m: number; name: number }
   // p invites q's member; q binds a phone through it and, unless `keep`, renames itself
-  // next; `twice`: a second phone through the same link (ADR-0021).
-  | { t: 'join'; p: number; q: number; name: number; keep: boolean; twice: boolean }
+  // next; `twice`: a second phone through the same link (ADR-0021); `unopened`: nobody opens it.
+  | { t: 'join'; p: number; q: number; name: number; keep: boolean; twice: boolean; unopened: boolean }
+  // p removes a phone it holds of its own member, or with `other`, one of another member's,
+  // which the fold must ignore (ADR-0022).
+  | { t: 'remove-phone'; p: number; pick: number; other: boolean }
+  // p revokes an invite it holds, for anyone; `unused`: one no phone bound through (ADR-0022).
+  | { t: 'revoke-invite'; p: number; pick: number; unused: boolean }
   | { t: 'currency'; p: number; foreign: boolean }
   // p and q change different groups and exchange them, then each changes the money
   // before they meet again: a contest on top of a merged state.
@@ -114,6 +120,8 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     member: 1,
     rename: 2,
     join: 1,
+    'remove-phone': 2,
+    'revoke-invite': 1,
     currency: 1,
     'merged-contest': 3,
     agree: 2,
@@ -147,6 +155,8 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     member: 0,
     rename: 1,
     join: 0,
+    'remove-phone': 0,
+    'revoke-invite': 0,
     currency: 0,
     'merged-contest': 0,
     agree: 0,
@@ -192,7 +202,9 @@ export function opArb(profile: Profile): fc.Arbitrary<Op> {
     resolve: fc.record({ t: fc.constant('resolve'), p: peer, e: index, side: fc.option(fc.nat(2), { freq: 3, nil: null }) }),
     member: fc.record({ t: fc.constant('member'), p: peer, name: index }),
     rename: fc.record({ t: fc.constant('rename'), p: peer, m: index, name: index }),
-    join: fc.record({ t: fc.constant('join'), p: peer, q: peer, name: index, keep: rare(3), twice: rare(3) }),
+    join: fc.record({ t: fc.constant('join'), p: peer, q: peer, name: index, keep: rare(3), twice: rare(3), unopened: rare(3) }),
+    'remove-phone': fc.record({ t: fc.constant('remove-phone'), p: peer, pick: index, other: rare(2) }),
+    'revoke-invite': fc.record({ t: fc.constant('revoke-invite'), p: peer, pick: index, unused: fc.boolean() }),
     currency: fc.record({ t: fc.constant('currency'), p: peer, foreign: fc.boolean() }),
     'merged-contest': fc.record({ t: fc.constant('merged-contest'), p: peer, q: peer, ...trio }),
     agree: fc.record({ t: fc.constant('agree'), p: peer, q: peer, r: peer, ...trio }),
@@ -617,11 +629,31 @@ export class World {
         if (q !== p && !this.connected(p, q)) return 'blocked'
         const tokenHash = [...`${p.replica}:${p.nextSeq}`].map((c) => c.charCodeAt(0).toString(16)).join('').padEnd(64, '0').slice(0, 64)
         this.#write(p, { type: 'invite.create', memberId: q.member, tokenHash })
+        if (op.unopened) return 'applied'
         if (q !== p) deliver(p, q, Number.POSITIVE_INFINITY, op.name)
         for (let phone = 0; phone < (op.twice ? 2 : 1); phone++) {
-          this.#write(q, { type: 'device.bind', memberId: q.member, devicePublicKey: `key-${q.replica}-${q.nextSeq}`, invite: tokenHash })
+          // A decodable key, so its device id can be named by a removal.
+          const key = `k${q.replica}x${q.nextSeq}`
+          this.#write(q, { type: 'device.bind', memberId: q.member, devicePublicKey: key.padEnd(Math.ceil(key.length / 4) * 4, 'A'), invite: tokenHash })
           if (!op.keep) this.#write(q, { type: 'member.rename', memberId: q.member, name: at(NAMES, op.name + phone) ?? 'Someone' })
         }
+        return 'applied'
+      }
+      case 'remove-phone': {
+        const bindsOf = (x: Peer) => x.set.records().filter((r) => r.body.type === 'device.bind' && typeof r.body.devicePublicKey === 'string' && (r.body.memberId === x.member) !== op.other)
+        // Few peers hold a phone of their own member, so the first from p on that does.
+        const writer = [...this.peers.slice(op.p % this.peers.length), ...this.peers].find((x) => bindsOf(x).length > 0)
+        const key = writer === undefined ? undefined : at(bindsOf(writer), op.pick)?.body.devicePublicKey
+        if (writer === undefined || typeof key !== 'string') return 'refused'
+        this.#write(writer, { type: 'device.revoke', deviceId: deviceIdOf(fromBase64Url(key) ?? new Uint8Array()) })
+        return 'applied'
+      }
+      case 'revoke-invite': {
+        const held = p.set.records()
+        const used = new Set(held.filter((r) => r.body.type === 'device.bind').map((r) => r.body.invite))
+        const hash = at(held.filter((r) => r.body.type === 'invite.create' && (!op.unused || !used.has(r.body.tokenHash))), op.pick)?.body.tokenHash
+        if (typeof hash !== 'string') return 'refused'
+        this.#write(p, { type: 'invite.revoke', tokenHash: hash })
         return 'applied'
       }
       case 'currency':

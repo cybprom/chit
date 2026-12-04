@@ -1067,4 +1067,123 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       expect(server.devices()).toContainEqual({ id: b.id, member: 'm2' })
     })
   })
+
+  describe('removing a phone and revoking an invite (I12, I13, ADR-0022)', () => {
+    // m1 on two phones, a and a2; m2 on b.
+    const phones = async () => {
+      const server = await Server.create()
+      const a = await Client.join(server, { member: 'm1' })
+      const a2 = await Client.join(server, { member: 'm1' })
+      const b = await Client.join(server, { member: 'm2' })
+      a2.write()
+      server.flush()
+      return { server, a, a2, b }
+    }
+    const revoke = (d: Device): Record['body'] => ({ type: 'device.revoke', deviceId: d.id })
+    const revokeInvite = (token: string): Record['body'] => ({ type: 'invite.revoke', tokenHash: tokenHashOf(token) })
+
+    it("closes a phone's socket with revoked once another phone of its member removes it, and keeps what it synced", async () => {
+      const { server, a, a2, b } = await phones()
+      const synced = a2.set.records().filter((r) => r.dot.replica === a2.device.id)
+      const record = a.write(revoke(a2.device))
+      server.flush()
+      refused(a2.socket, 'revoked')
+      expect(a2.closes).toEqual(['revoked'])
+      expect(a2.set.get(record.dot)).toBeUndefined()
+      expect(b.set.get(record.dot)).toEqual(record)
+      expect(server.devices().map((d) => d.id)).not.toContain(a2.device.id)
+      for (const r of synced) expect(b.set.get(r.dot)).toEqual(r)
+      expect(a.closes).toEqual([])
+      expect(b.closes).toEqual([])
+    })
+
+    it('refuses the removed key for good: its auth, a fresh invite and its unsynced records', async () => {
+      const { server, a, a2 } = await phones()
+      const unsynced = write(a2.set, a2.device.id, 'm1')
+      a.write(revoke(a2.device))
+      server.flush()
+      const auth = open(server)
+      await authenticate(server, auth, a2.device, 'm1')
+      refused(auth, 'revoked')
+      expect(kinds(auth)).toEqual(['challenge'])
+      const again = open(server)
+      await redeem(server, again, a2.device, invite(server, 'm1'))
+      refused(again, 'revoked')
+      expect(kinds(again)).toEqual(['challenge'])
+      // Carried by a phone of the same member, it still fails I13.
+      const before = server.rows()
+      const r = await raw(server, vectorOf(server), { as: a.device, member: 'm1' })
+      r.say({ t: 'records', records: [unsynced] })
+      refused(r.socket, 'unauthorized')
+      expect(server.rows()).toEqual(before)
+      server.restart()
+      const late = open(server)
+      await authenticate(server, late, a2.device, 'm1')
+      refused(late, 'revoked')
+    })
+
+    it('lets a phone remove itself, and closes it after storing the removal', async () => {
+      const { server, a, a2 } = await phones()
+      const record = a2.write(revoke(a2.device))
+      server.flush()
+      refused(a2.socket, 'revoked')
+      expect(a.set.get(record.dot)).toEqual(record)
+    })
+
+    // Stored, not acted on (I11).
+    it("stores a removal by another member, of a device nobody bound, or of the wrong shape, and acts on none", async () => {
+      const { server, a, a2, b } = await phones()
+      b.write(revoke(a2.device))
+      a.write({ type: 'device.revoke', deviceId: 'f'.repeat(32) })
+      a.write({ type: 'device.revoke', deviceId: a2.device.id, extra: 1 })
+      a.write({ type: 'device.revoke', deviceId: a2.device.id.toUpperCase() })
+      server.flush()
+      expect(a2.closes).toEqual([])
+      expect(server.devices().map((d) => d.id)).toContain(a2.device.id)
+      expect([...server.sql.exec('SELECT json FROM records')].filter((r) => String(r.json).includes('device.revoke'))).toHaveLength(4)
+      const socket = open(server)
+      await authenticate(server, socket, a2.device, 'm1')
+      expect(kinds(socket)).toEqual(['challenge', 'ready'])
+    })
+
+    it('closes a removed phone whose socket outlived the object', async () => {
+      const { server, a2 } = await phones()
+      server.sql.exec('INSERT INTO revoked_devices (id) VALUES (?)', a2.device.id)
+      server.sql.exec('DELETE FROM devices WHERE id = ?', a2.device.id)
+      server.hibernate()
+      a2.write()
+      server.flush()
+      refused(a2.socket, 'revoked')
+    })
+
+    it('answers not-known for a link anyone revoked, across a restart, whichever reached it first', async () => {
+      const { server, b } = await phones()
+      const token = invite(server, 'm3')
+      b.write(revokeInvite(token))
+      const early = newToken()
+      b.write(revokeInvite(early))
+      b.write(inviteFor('m3', early))
+      server.flush()
+      for (const t of [token, early]) {
+        const socket = open(server)
+        await redeem(server, socket, await device(), t)
+        refused(socket, 'not-known')
+      }
+      server.restart()
+      const socket = open(server)
+      await redeem(server, socket, await device(), token)
+      refused(socket, 'not-known')
+    })
+
+    it('stores a malformed invite.revoke and the link still works (I11)', async () => {
+      const { server, b } = await phones()
+      const token = invite(server, 'm3')
+      b.write({ type: 'invite.revoke', tokenHash: tokenHashOf(token), extra: 1 })
+      b.write({ type: 'invite.revoke', tokenHash: tokenHashOf(token).toUpperCase() })
+      server.flush()
+      const socket = open(server)
+      await redeem(server, socket, await device(), token)
+      expect(kinds(socket)).toEqual(['challenge', 'joined', 'ready'])
+    })
+  })
 })

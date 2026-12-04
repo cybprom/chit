@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { seqOf } from '../clock.ts'
+import { deviceIdOf, fromBase64Url } from '../auth.ts'
 import { type Body, forFold, type Record } from '../record.ts'
 import { RecordSet } from '../set.ts'
 import type { Ordered } from './members.ts'
@@ -35,6 +36,9 @@ const OTHER_HASH = 'b'.repeat(64)
 const add = (memberId: string, name: string): Body => ({ type: 'member.add', memberId, name })
 const rename = (memberId: string, name: string): Body => ({ type: 'member.rename', memberId, name })
 const invite = (memberId: string, tokenHash = HASH): Body => ({ type: 'invite.create', memberId, tokenHash })
+const idOf = (key: string): string => deviceIdOf(fromBase64Url(key) ?? new Uint8Array())
+const revokeDevice = (key: string): Body => ({ type: 'device.revoke', deviceId: idOf(key) })
+const revokeInvite = (tokenHash = HASH): Body => ({ type: 'invite.revoke', tokenHash })
 const bind = (memberId: string, key: string, inviteHash?: string): Body => ({
   type: 'device.bind',
   memberId,
@@ -63,9 +67,9 @@ describe('people (ADR-0021)', () => {
   it("lists the creator's phone with no invite, and an invite with who wrote it", () => {
     const { ade, adeBind, inv } = group()
     const [me, theo] = foldPeople(ade.ordered())
-    expect(me?.phones).toEqual([{ event: adeBind, member: 'ade', device: 'key-ade', invite: null, was: null }])
+    expect(me?.phones).toEqual([{ event: adeBind, member: 'ade', device: 'key-ade', invite: null, was: null, removed: null }])
     expect(theo?.phones).toEqual([])
-    expect(theo?.invites).toEqual([{ event: inv, member: 'theo', by: 'ade' }])
+    expect(theo?.invites).toEqual([{ event: inv, member: 'theo', by: 'ade', hash: HASH, revoked: null }])
   })
 
   it('links a joining phone to the invite it came through, and says what the member was called before its rename', () => {
@@ -76,7 +80,7 @@ describe('people (ADR-0021)', () => {
     sync(ade, theo)
     for (const peer of [ade, theo]) {
       const person = foldPeople(peer.ordered()).find((p) => p.member === 'theo')
-      expect(person?.phones).toEqual([{ event: joined, member: 'theo', device: 'key-theo', invite: { event: inv, member: 'theo', by: 'ade' }, was: 'Theo B.' }])
+      expect(person?.phones).toEqual([{ event: joined, member: 'theo', device: 'key-theo', invite: { event: inv, member: 'theo', by: 'ade', hash: HASH, revoked: null }, was: 'Theo B.', removed: null }])
     }
   })
 
@@ -156,5 +160,109 @@ describe('people (ADR-0021)', () => {
     ade.write('ade', invite('theo', OTHER_HASH))
     sync(ade, theo)
     expect(foldPeople(theo.ordered().reverse())).toEqual(foldPeople(theo.ordered()))
+  })
+})
+
+describe('removing a phone and revoking an invite (ADR-0022)', () => {
+  // Theo joins on two phones through one link.
+  const twoPhones = () => {
+    const { ade, inv } = group()
+    const real = new Peer('r-real')
+    const other = new Peer('r-other')
+    sync(ade, real)
+    sync(ade, other)
+    real.write('theo', bind('theo', 'key-real', HASH))
+    other.write('theo', bind('theo', 'key-twin', HASH))
+    sync(real, other)
+    sync(ade, real)
+    return { ade, real, other, inv }
+  }
+  const theoOf = (peer: Peer) => foldPeople(peer.ordered()).find((p) => p.member === 'theo')
+
+  it('marks a phone removed by another phone of its own member, and only that phone', () => {
+    const { ade, real } = twoPhones()
+    const [revoke] = real.write('theo', revokeDevice('key-twin'))
+    sync(ade, real)
+    for (const peer of [ade, real]) {
+      const phones = theoOf(peer)?.phones
+      expect(phones?.map((p) => [p.device, p.removed])).toEqual([
+        ['key-twin', revoke],
+        ['key-real', null],
+      ])
+    }
+  })
+
+  it('lets a phone remove itself', () => {
+    const { real } = twoPhones()
+    const [revoke] = real.write('theo', revokeDevice('key-real'))
+    expect(theoOf(real)?.phones.find((p) => p.device === 'key-real')?.removed).toBe(revoke)
+  })
+
+  // Stored and ignored, never dropped (I11).
+  it('ignores a removal by another member, for a key nobody bound, or of the wrong shape', () => {
+    const { ade, real } = twoPhones()
+    ade.write('ade', revokeDevice('key-twin'))
+    ade.write('theo', revokeDevice('key-nobody'))
+    ade.write('theo', { type: 'device.revoke', deviceId: idOf('key-twin'), extra: 1 })
+    ade.write('theo', { type: 'device.revoke', deviceId: idOf('key-twin').toUpperCase() })
+    ade.write('theo', { type: 'device.revoke', deviceId: 'short' })
+    sync(ade, real)
+    expect(theoOf(ade)?.phones.map((p) => p.removed)).toEqual([null, null])
+  })
+
+  it('keeps the first removal, and a removed phone stays removed after a later bind', () => {
+    const { ade, real, other } = twoPhones()
+    real.write('theo', revokeDevice('key-twin'))
+    // Concurrent at equal lamport: the lower replica's comes first.
+    const [first] = other.write('theo', revokeDevice('key-twin'))
+    other.write('theo', bind('theo', 'key-twin'))
+    sync(real, other)
+    sync(ade, real)
+    const views = [ade, real, other].map((p) => theoOf(p)?.phones.find((x) => x.device === 'key-twin')?.removed)
+    expect(views).toEqual([first, first, first])
+  })
+
+  it('counts two phones removing each other concurrently as both removed', () => {
+    const { real, other } = twoPhones()
+    real.write('theo', revokeDevice('key-twin'))
+    other.write('theo', revokeDevice('key-real'))
+    sync(real, other)
+    expect(theoOf(real)?.phones.every((p) => p.removed !== null)).toBe(true)
+    expect(foldPeople(other.ordered())).toEqual(foldPeople(real.ordered()))
+  })
+
+  it('marks an invite revoked by anyone, with who revoked it first, and the phone it bound keeps its invite', () => {
+    const { ade, real, inv } = twoPhones()
+    const [first] = ade.write('ade', revokeInvite())
+    real.write('theo', revokeInvite())
+    sync(ade, real)
+    for (const peer of [ade, real]) {
+      const theo = theoOf(peer)
+      expect(theo?.invites).toEqual([{ event: inv, member: 'theo', by: 'ade', hash: HASH, revoked: { event: first, by: 'ade' } }])
+      expect(theo?.phones.map((p) => p.invite?.revoked?.event)).toEqual([first, first])
+    }
+  })
+
+  it('counts an invite revoke written before the invite reached it, and ignores a malformed one', () => {
+    const ade = new Peer('r-ade')
+    ade.write('ade', add('ade', 'Ade'), add('theo', 'Theo B.'))
+    const [early] = ade.write('ade', revokeInvite(OTHER_HASH))
+    ade.write('ade', invite('theo', OTHER_HASH))
+    ade.write('ade', invite('theo'), { type: 'invite.revoke', tokenHash: 'short' }, { type: 'invite.revoke', tokenHash: HASH, extra: 1 })
+    const invites = theoOf(ade)?.invites
+    expect(invites?.map((i) => [i.hash, i.revoked?.event ?? null])).toEqual([
+      [OTHER_HASH, early],
+      [HASH, null],
+    ])
+  })
+
+  it('gives the same answer whatever order the records are listed in', () => {
+    const { ade, real, other } = twoPhones()
+    real.write('theo', revokeDevice('key-twin'))
+    other.write('theo', revokeDevice('key-real'), revokeInvite())
+    ade.write('ade', revokeInvite())
+    sync(real, other)
+    sync(ade, real)
+    expect(foldPeople(real.ordered().reverse())).toEqual(foldPeople(real.ordered()))
   })
 })

@@ -31,6 +31,7 @@ export {
   fromBase64Url,
   groupIdOf,
   inviteOf,
+  revokeOf,
   isToken,
   PUBLIC_KEY_BYTES,
   parseAuth,

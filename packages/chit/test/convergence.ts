@@ -2,6 +2,7 @@
 // I4, I17), and on every peer after every operation no expense shows an interim value
 // without a contest and no change is dropped unseen (ADR-0016). Framework-free, so the
 // same code runs under vitest and under Hermes.
+import { deviceIdOf, fromBase64Url } from '../src/auth.ts'
 import { compareText, concurrent, type Dot, inPast } from '../src/clock.ts'
 import { foldBalances } from '../src/fold/balances.ts'
 import { barrierOf } from '../src/fold/payments.ts'
@@ -37,6 +38,10 @@ export const SHAPES = [
   'concurrent renames of one member',
   'a phone joined through an invite, renaming its member',
   'two phones joined through one invite',
+  'a phone removed by its own member',
+  'a removal by another member, ignored',
+  'an invite revoked that a phone joined through',
+  'an invite revoked that no phone joined through',
   'a contested expense at the end of the run',
   'a payment confirmed',
   'a payment retracted, nobody confirming',
@@ -280,9 +285,30 @@ function classifyPairs(world: World, tally: Tally): void {
   }
   const renames = peer.set.records().filter((r) => r.body.type === 'member.rename')
   if (renames.some((a) => renames.some((b) => a !== b && a.body.memberId === b.body.memberId && concurrent(a, b)))) tally.shapes.add('concurrent renames of one member')
-  const phones = fold(peer.set).people.flatMap((person) => person.phones)
+  const people = fold(peer.set).people
+  const phones = people.flatMap((person) => person.phones)
   if (phones.some((phone) => phone.invite !== null && phone.was !== null)) tally.shapes.add('a phone joined through an invite, renaming its member')
   if (phones.some((a) => phones.some((b) => a !== b && a.invite !== null && a.invite.event === b.invite?.event))) tally.shapes.add('two phones joined through one invite')
+  // A removal counts only from the phone's own member (ADR-0022).
+  const records = peer.set.records()
+  const byEvent = (event: string) => records.find((r) => `${r.dot.replica}:${r.dot.seq}` === event)
+  for (const phone of phones) {
+    if (phone.removed === null) continue
+    const revoke = byEvent(phone.removed)
+    must(revoke?.body.type === 'device.revoke' && revoke.author === phone.member, `${phone.event}: removed by ${phone.removed}, not its own member`)
+    tally.shapes.add('a phone removed by its own member')
+  }
+  const revokes = records.filter((r) => r.body.type === 'device.revoke')
+  const owner = new Map(phones.map((x) => [deviceIdOf(fromBase64Url(x.device) ?? new Uint8Array()), x]))
+  if (revokes.some((r) => {
+    const phone = owner.get(String(r.body.deviceId))
+    return phone !== undefined && phone.member !== r.author
+  })) tally.shapes.add('a removal by another member, ignored')
+  const invites = people.flatMap((person) => person.invites)
+  for (const invite of invites.filter((i) => i.revoked !== null)) {
+    must(records.some((r) => r.body.type === 'invite.revoke' && r.body.tokenHash === invite.hash), `${invite.event}: revoked with no revoke`)
+    tally.shapes.add(phones.some((x) => x.invite?.event === invite.event) ? 'an invite revoked that a phone joined through' : 'an invite revoked that no phone joined through')
+  }
 }
 
 // Returns the settled view's JSON.

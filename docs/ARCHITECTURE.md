@@ -184,6 +184,8 @@ and the caller treats it as a protocol error (ADR-0009, second amendment).
 | `member.rename` | memberId, name | last-writer; a name is not money |
 | `device.bind` | memberId, devicePublicKey, invite? | valid only from its member; `invite`, the token hash a joining device redeemed, written once it holds the member (ADR-0021) |
 | `invite.create` | memberId, tokenHash | lets invites be created offline; the hint travels in the link only (ADR-0021) |
+| `device.revoke` | deviceId | valid only from the member the device is bound to; the server stops admitting it (ADR-0022) |
+| `invite.revoke` | tokenHash | anyone; the server forgets the link (ADR-0022) |
 | `expense.rev` | expenseId, money?, words? | a version of an expense; carries only the groups it changes |
 | `expense.remove` | expenseId, note | a version that removes it; changes every group |
 | `payment.claim` | paymentId, from, to, amountMinor, note | "I've sent it" |
@@ -426,7 +428,7 @@ provide `crypto.getRandomValues` without a polyfill.
 - One **Durable Object per group**, addressed by group id. Single-threaded, so ingest
   needs no locking.
 - **SQLite storage** in the object: `records(id, replica, seq, lamport, json)`, `devices`,
-  `invites`. The relay rebuilds its record set from `records` on each wake (ADR-0017).
+  `invites`, `revoked_devices`, `revoked_invites`. The relay rebuilds its record set from `records` on each wake (ADR-0017).
 - **Hibernating WebSockets**, so idle groups cost nothing. Each socket's attachment holds a
   lower bound of what its client holds; the session resumes from it (ADR-0017).
 - **Auth** is an in-band challenge-response on the socket (browsers cannot set WebSocket
@@ -434,7 +436,9 @@ provide `crypto.getRandomValues` without a polyfill.
   `devices` table is the authority on bindings; on an empty group only the key the group
   id commits to binds, by trust on first use (ADR-0018). Any other device binds by
   redeeming an invite whose hash the server learned from an `invite.create` record;
-  tokens expire 7 days after the server learns them, by its own clock (ADR-0019).
+  tokens expire 7 days after the server learns them, by its own clock (ADR-0019). A
+  `device.revoke` from its own member closes that device's sockets and refuses its key
+  for good; an `invite.revoke` makes its link unknown (ADR-0022).
 - **Reconnect storms**: clients use full-jitter exponential backoff; the server sends
   catch-up in bounded chunks and coalesces broadcasts (ADR-0013).
 - **Presence** is in memory only, with heartbeat and TTL reaping.

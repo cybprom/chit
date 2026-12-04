@@ -1,6 +1,6 @@
 # 0018 — A signed nonce before `ready`; only the creator's key binds an empty group
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-04
 **Date:** 2026-11-21
 
 ## Context
@@ -124,3 +124,10 @@ silent, which I12 allows.
 
 - Per-record signatures arrive (ADR-0007 "Revisit if"). The device key and `deviceId`
   stay; the server check becomes one of two.
+
+## Amendment, 2026-12-04
+
+The `devices` table is no longer only ever added to. When the server stores a
+`device.revoke` from the member a device is bound to, it moves that device to
+`revoked_devices`. Its auth then closes with a new final reason, `revoked`, and its
+unsynced records fail the I13 check (ADR-0022).

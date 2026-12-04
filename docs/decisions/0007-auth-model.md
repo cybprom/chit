@@ -1,6 +1,6 @@
 # 0007 — Device keys, members separate from devices, invites in the ledger
 
-**Status:** Accepted, amended 2026-11-21 and 2026-11-26
+**Status:** Accepted, amended 2026-11-21, 2026-11-26 and 2026-12-04
 **Date:** 2026-11-14
 
 ## Context
@@ -130,3 +130,11 @@ when the invite was made, as its hint says:
 display only (ADR-0002): it decides which sentence shows, never whether the join is tried.
 Only `expired`, from the server's clock, ends the wait. The link format, and what the
 joining device writes and when, are in ADR-0021.
+
+## Amendment, 2026-12-04
+
+A member may now remove their own phones, and anyone may revoke an invite link (ADR-0022).
+"Removing a member is out of scope for v1" still stands.
+"An invite link is a bearer credential until it expires" now reads: until it expires, is
+revoked, or the phone it attached is removed, which also revokes the link.
+Recovery by a fresh invite for a member who already has a phone now has a screen.

@@ -1039,6 +1039,7 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     ['expired', { status: 'refused', reason: 'expired' }],
     ['unauthorized', { status: 'refused', reason: 'unauthorized' }],
     ['malformed', { status: 'refused', reason: 'malformed' }],
+    ['revoked', { status: 'refused', reason: 'revoked' }],
     ['protocol', { status: 'refused', reason: 'malformed' }],
     ['mismatch', { status: 'refused', reason: 'malformed' }],
   ])('answers a close with %j as %o, storing no identity or record', async (reason, expected) => {
@@ -1071,7 +1072,7 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     type Waiting = Extract<JoinResult, { status: 'waiting' }>
     expectTypeOf<Waiting['reason']>().toEqualTypeOf<'offline' | 'not-known'>()
     expectTypeOf<keyof Waiting>().toEqualTypeOf<'status' | 'reason' | 'since'>()
-    expectTypeOf<Extract<JoinResult, { status: 'refused' }>['reason']>().toEqualTypeOf<'expired' | 'unauthorized' | 'malformed'>()
+    expectTypeOf<Extract<JoinResult, { status: 'refused' }>['reason']>().toEqualTypeOf<'expired' | 'unauthorized' | 'revoked' | 'malformed'>()
     expectTypeOf<JoinResult['status']>().toEqualTypeOf<'joined' | 'waiting' | 'refused'>()
   })
 
@@ -1133,6 +1134,91 @@ describe('renaming a member (DESIGN §10.6, ADR-0021)', () => {
   })
 })
 
+describe('removing a phone and revoking invites (ADR-0022)', () => {
+  // A phone bound to `member` by `name`'s key, received from the server.
+  const phoneOf = async (r: Replica, member: string, name: string, invite?: string) => {
+    const key = MemorySigner.keyOf(name)
+    const record: Record = {
+      dot: { replica: deviceIdOf(key), seq: 1 },
+      deps: syncPort(r).vector(),
+      author: member,
+      wall: 1,
+      body: { type: 'device.bind', memberId: member, devicePublicKey: toBase64Url(key), ...(invite === undefined ? {} : { invite }) },
+    }
+    expect(await syncPort(r).receive([record])).toBe('ok')
+    return toBase64Url(key)
+  }
+  const mine = async (o: ReplicaOptions, r: Replica) => (await stored(o.storage, r.group)).filter((x) => x.dot.replica === MAYA).map((x) => x.body)
+
+  it("removes another of its member's phones, and revokes the invite it came through", async () => {
+    const { o, r } = await setup()
+    const token = await r.createInvite(r.member)
+    const key = await phoneOf(r, r.member, 'maya-old', tokenHashOf(token))
+    const before = (await mine(o, r)).length
+    await r.removePhone(key)
+    expect((await mine(o, r)).slice(before)).toEqual([
+      { type: 'device.revoke', deviceId: deviceIdOf(MemorySigner.keyOf('maya-old')) },
+      { type: 'invite.revoke', tokenHash: tokenHashOf(token) },
+    ])
+    const phone = r.getSnapshot().people.find((p) => p.member === r.member)?.phones.find((p) => p.device === key)
+    expect(phone?.removed).not.toBeNull()
+    expect(phone?.invite?.revoked).not.toBeNull()
+    // Removed already: nothing more.
+    await r.removePhone(key)
+    expect((await mine(o, r)).length).toBe(before + 2)
+  })
+
+  it('writes no invite revoke for a phone with no invite, or one already revoked', async () => {
+    const { o, r } = await setup()
+    const plain = await phoneOf(r, r.member, 'maya-a')
+    const token = await r.createInvite(r.member)
+    const linked = await phoneOf(r, r.member, 'maya-b', tokenHashOf(token))
+    // The linked phone revoked its own link already.
+    const revoke: Record = { dot: { replica: deviceIdOf(MemorySigner.keyOf('maya-b')), seq: 2 }, deps: syncPort(r).vector(), author: r.member, wall: 2, body: { type: 'invite.revoke', tokenHash: tokenHashOf(token) } }
+    expect(await syncPort(r).receive([revoke])).toBe('ok')
+    const before = (await mine(o, r)).length
+    await r.removePhone(plain)
+    await r.removePhone(linked)
+    expect((await mine(o, r)).slice(before).map((b) => b.type)).toEqual(['device.revoke', 'device.revoke'])
+  })
+
+  it('refuses a phone of someone else, a key nobody bound, and this phone, writing nothing', async () => {
+    const { o, r, sam } = await setup()
+    const sams = await phoneOf(r, sam, 'sam')
+    const before = (await mine(o, r)).length
+    expect(await reasonOf(() => r.removePhone(sams))).toBe('not-yours')
+    expect(await reasonOf(() => r.removePhone(toBase64Url(MemorySigner.keyOf('nobody'))))).toBe('not-yours')
+    expect(await reasonOf(() => r.removePhone(toBase64Url(MemorySigner.keyOf('maya'))))).toBe('this-phone')
+    expect((await mine(o, r)).length).toBe(before)
+  })
+
+  it("revokes every live invite of a member that no phone came through, and nothing twice", async () => {
+    const { o, r, sam } = await setup()
+    const first = await r.createInvite(sam)
+    const used = await r.createInvite(sam)
+    const third = await r.createInvite(sam)
+    await phoneOf(r, sam, 'sam', tokenHashOf(used))
+    const before = (await mine(o, r)).length
+    await r.revokeInvites(sam)
+    expect((await mine(o, r)).slice(before)).toEqual([
+      { type: 'invite.revoke', tokenHash: tokenHashOf(first) },
+      { type: 'invite.revoke', tokenHash: tokenHashOf(third) },
+    ])
+    await r.revokeInvites(sam)
+    expect((await mine(o, r)).length).toBe(before + 2)
+    expect(await reasonOf(() => r.revokeInvites('nobody'))).toBe('unknown-member')
+  })
+
+  it('lets anyone rename a member whose every phone was removed', async () => {
+    const { r, sam } = await setup()
+    const key = await phoneOf(r, sam, 'sam')
+    const revoke: Record = { dot: { replica: deviceIdOf(MemorySigner.keyOf('sam')), seq: 2 }, deps: syncPort(r).vector(), author: sam, wall: 2, body: { type: 'device.revoke', deviceId: deviceIdOf(fromBase64Url(key) ?? new Uint8Array()) } }
+    expect(await syncPort(r).receive([revoke])).toBe('ok')
+    await r.renameMember(sam, 'Samuel')
+    expect(r.getSnapshot().members.find((m) => m.id === sam)?.name).toBe('Samuel')
+  })
+})
+
 describe('a copy of the records (ADR-0014)', () => {
   it('gives every record held, as stored, in an order a fresh set ingests', async () => {
     const { o, r, input } = await setup()
@@ -1179,11 +1265,13 @@ describe('the public surface', () => {
         'recordPayment',
         'records',
         'removeExpense',
+        'removePhone',
         'renameMember',
         'requestReopen',
         'resolveExpense',
         'restoreExpense',
         'retractPayment',
+        'revokeInvites',
         'sharesOf',
         'subscribe',
         'written',

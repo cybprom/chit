@@ -119,6 +119,14 @@ export const inviteOf = (body: Body): { readonly member: MemberId; readonly toke
   return { member: memberId, tokenHash }
 }
 
+// What the server acts on in a `device.revoke` or `invite.revoke` (ADR-0022). Whether a
+// device removal is its member's is the server's to check against its table.
+export const revokeOf = (body: Body): { readonly device: string } | { readonly tokenHash: string } | undefined => {
+  if (body.type === 'device.revoke' && hasExactly(body, ['type', 'deviceId']) && typeof body.deviceId === 'string' && /^[0-9a-f]{32}$/.test(body.deviceId)) return { device: body.deviceId }
+  if (body.type === 'invite.revoke' && hasExactly(body, ['type', 'tokenHash']) && typeof body.tokenHash === 'string' && /^[0-9a-f]{64}$/.test(body.tokenHash)) return { tokenHash: body.tokenHash }
+  return undefined
+}
+
 export const redeemMessage = (nonce: string, token: string): Uint8Array => ascii(`chit-redeem-1\n${nonce}\n${token}`)
 
 export const answerInvite = async (signer: Signer, nonce: string, token: string): Promise<string> => {

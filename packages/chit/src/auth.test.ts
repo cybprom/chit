@@ -8,6 +8,7 @@ import {
   fromBase64Url,
   groupIdOf,
   inviteOf,
+  revokeOf,
   parseAuth,
   parseChallenge,
   parseJoined,
@@ -200,5 +201,24 @@ describe('invites (ADR-0019)', () => {
       { type: 'invite.create', memberId: 'm2' },
     ])
       expect(inviteOf(body)).toBeUndefined()
+  })
+
+  it('reads a device.revoke or invite.revoke the server acts on, and nothing else (ADR-0022)', () => {
+    const tokenHash = tokenHashOf(token)
+    const deviceId = 'a'.repeat(32)
+    expect(revokeOf({ type: 'device.revoke', deviceId })).toEqual({ device: deviceId })
+    expect(revokeOf({ type: 'invite.revoke', tokenHash })).toEqual({ tokenHash })
+    for (const body of [
+      { type: 'device.revoke', deviceId, extra: 1 },
+      { type: 'device.revoke', deviceId: deviceId.toUpperCase() },
+      { type: 'device.revoke', deviceId: deviceId.slice(1) },
+      { type: 'device.revoke', tokenHash },
+      { type: 'invite.revoke', tokenHash, extra: 1 },
+      { type: 'invite.revoke', tokenHash: tokenHash.toUpperCase() },
+      { type: 'invite.revoke', tokenHash: tokenHash.slice(1) },
+      { type: 'invite.revoke', deviceId },
+      { type: 'invite.create', memberId: 'm2', tokenHash },
+    ])
+      expect(revokeOf(body)).toBeUndefined()
   })
 })
