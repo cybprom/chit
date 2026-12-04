@@ -22,6 +22,10 @@ export type PersonSheet = {
   readonly line: string
   readonly body: string | null
   readonly invite: string | null
+  // "Cancel this link", while one of their links is live and unused (ADR-0022).
+  readonly cancel: string | null
+  // My own phones, on my own sheet only: nobody else may remove them (ADR-0022).
+  readonly phones: readonly PhoneLine[]
   readonly remind: string | null
   // "Edit Theo’s name", where this phone may rename them (DESIGN §10.6).
   readonly edit: string | null
@@ -29,17 +33,26 @@ export type PersonSheet = {
   readonly nameNote: string
 }
 
+export type PhoneLine = { readonly device: string; readonly line: string; readonly remove: string | null }
+
 export type PeopleScreen = { readonly group: string; readonly rows: readonly PersonRow[] }
 
 // A record's local day, from its wall clock: display only (ADR-0002, DESIGN §10.29).
 export type DayOf = (event: string) => string | undefined
 
-type Status = { readonly phone: boolean; readonly invited: string | undefined }
+type Status = { readonly phone: boolean; readonly invited: string | undefined; readonly open: boolean }
 
+// Phones not removed, links not revoked (ADR-0022). `open`: a live link nobody has used.
 const statusOf = (view: View, id: MemberId, dayOf: DayOf): Status => {
   const person = view.people.find((p) => p.member === id)
-  const last = person?.invites.at(-1)
-  return { phone: (person?.phones.length ?? 0) > 0, invited: last === undefined ? undefined : (dayOf(last.event) ?? '') }
+  const used = new Set(person?.phones.map((p) => p.invite?.event))
+  const live = person?.invites.filter((i) => i.revoked === null) ?? []
+  const last = live.at(-1)
+  return {
+    phone: person?.phones.some((p) => p.removed === null) ?? false,
+    invited: last === undefined ? undefined : (dayOf(last.event) ?? ''),
+    open: live.some((i) => !used.has(i.event)),
+  }
 }
 
 // "today", "yesterday", "3 days ago": a coarse age for a human fact (DESIGN §10.29).
@@ -69,18 +82,32 @@ export function peopleScreen(view: View, me: MemberId, today: string, dayOf: Day
   return { group: view.group?.name ?? '', rows }
 }
 
-export function personSheet(view: View, me: MemberId, id: MemberId, today: string, dayOf: DayOf): PersonSheet | null {
+export function personSheet(view: View, me: MemberId, id: MemberId, today: string, dayOf: DayOf, thisPhone: (event: string) => boolean = () => false): PersonSheet | null {
   const m = view.members.find((x) => x.id === id)
   if (m === undefined) return null
   const group = view.group?.name ?? ''
+  const { phone, invited, open } = statusOf(view, id, dayOf)
+  const cancel = open ? 'Cancel this link' : null
   if (id === me) {
+    const mine = view.people.find((p) => p.member === me)?.phones.filter((p) => p.removed === null) ?? []
+    const phones = [
+      ...mine.filter((p) => thisPhone(p.event)).map((p): PhoneLine => ({ device: p.device, line: 'This phone', remove: null })),
+      ...mine
+        .filter((p) => !thisPhone(p.event))
+        .map((p): PhoneLine => {
+          const age = ageWords(dayOf(p.event) ?? '', today)
+          return { device: p.device, line: `Another phone · joined ${age}`, remove: `Remove the phone that joined ${age}` }
+        }),
+    ]
     return {
       member: id,
       face: faceOf(view, id, 'You'),
       title: 'You',
       line: `This phone · others see you as ${m.name}`,
       body: null,
-      invite: null,
+      invite: 'Invite another phone',
+      cancel,
+      phones,
       remind: null,
       edit: 'Edit your name',
       nameTitle: 'Your name',
@@ -88,7 +115,6 @@ export function personSheet(view: View, me: MemberId, id: MemberId, today: strin
     }
   }
   const first = firstName(m.name)
-  const { phone, invited } = statusOf(view, id, dayOf)
   const addedBy = view.people.find((p) => p.member === id)?.addedBy
   const by = addedBy === me ? 'you' : firstName(view.members.find((x) => x.id === addedBy)?.name ?? '')
   const status = phone ? 'joined' : invited !== undefined ? `invited ${ageWords(invited, today)}` : 'no phone yet'
@@ -98,7 +124,9 @@ export function personSheet(view: View, me: MemberId, id: MemberId, today: strin
     title: m.name,
     line: by === '' ? status.charAt(0).toUpperCase() + status.slice(1) : `Added by ${by} · ${status}`,
     body: phone ? null : `Everything added for ${first} is kept. When ${first} opens their invite link, their phone picks all of it up.`,
-    invite: phone ? null : `Invite ${first}`,
+    invite: phone ? 'Invite another phone' : `Invite ${first}`,
+    cancel,
+    phones: [],
     remind: owesMe(view, me, id) === null ? null : `Remind ${first}`,
     edit: phone ? null : `Edit ${first}’s name`,
     nameTitle: `${first}’s name`,

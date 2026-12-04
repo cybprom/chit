@@ -28,6 +28,7 @@ describe('footerLine: the sync footer’s states (DESIGN §3 Sync footer)', () =
   it('07: refused for good never says held offline; with nothing held it says it cannot sync', () => {
     expect(footerLine({ state: 'stopped', held: 2 })).toEqual({ mark: 'hollow', parts: [2, ' can’t reach the others'] })
     expect(footerLine({ state: 'stopped', held: 0 })).toEqual({ mark: 'hollow', parts: ['This phone can’t sync with the group'] })
+    expect(footerLine({ state: 'stopped', held: 0, reason: 'revoked' })).toEqual({ mark: 'hollow', parts: ['This phone was removed from the group'] })
     expect(groupsFooterLine([{ status: { state: 'stopped', held: 2 } }, { status: { state: 'offline', held: 5 } }]).parts).toEqual([2, ' can’t reach the others'])
   })
 

@@ -79,7 +79,7 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
     await keys(page, '2.5')
     await expect(amount(page)).toContainText('42.5')
     const line = (await perHead(page).textContent()) ?? ''
-    expect(line).toMatch(/^14\.16 each\. The extra 0\.02 goes on (your and Maya’s|your and Theo’s|Maya’s and Theo’s) shares, one cent each\.$/)
+    expect(line).toMatch(/^14\.16 each\. The extra 0\.02 goes on (Maya’s share and yours|Theo’s share and yours|Maya’s and Theo’s shares), one cent each\.$/)
 
     // Confirm style, never terracotta: adding is not a money move (DESIGN §4).
     const add = button(page, 'Add 42.50')

@@ -30,12 +30,36 @@ function joinLine(view: View, me: MemberId, phone: PhoneView, thisPhone: boolean
   const by = invite.by === me ? 'your' : `${firstName(view.members.find((m) => m.id === invite.by)?.name ?? '')}’s`
   const was = phone.was === null ? [] : [`was ${phone.was}`]
   const mine = phone.member === me
-  if (thisPhone) return { event: phone.event, member: phone.member, face, title: `This phone joined as ${name}`, line: [...was, `from ${by} invite`].join(' · '), not: null }
+  // Only its own member can remove a phone (ADR-0022).
+  const removed = phone.removed === null ? [] : [mine ? 'you removed it' : `${first} removed it`]
+  const not = (words: string) => (phone.removed === null ? words : null)
+  if (thisPhone) return { event: phone.event, member: phone.member, face, title: `This phone joined as ${name}`, line: [...was, `from ${by} invite`, ...removed].join(' · '), not: null }
   // Causal, never a clock: it arrived from another phone (DESIGN §4).
   const from = `joined from ${by} invite while you were away`
   return mine
-    ? { event: phone.event, member: phone.member, face, title: 'A new phone joined as you', line: [...was, from].join(' · '), not: 'Not you?' }
-    : { event: phone.event, member: phone.member, face, title: `A new phone joined as ${name}`, line: [...was, from].join(' · '), not: `Not ${first}?` }
+    ? { event: phone.event, member: phone.member, face, title: 'A new phone joined as you', line: [...was, from, ...removed].join(' · '), not: not('Not you?') }
+    : { event: phone.event, member: phone.member, face, title: `A new phone joined as ${name}`, line: [...was, from, ...removed].join(' · '), not: not(`Not ${first}?`) }
+}
+
+export type NotThemSheet = { readonly title: string; readonly body: string; readonly remove: string | null; readonly invite: string | null }
+
+// "Not Theo?" (DESIGN §10.3): the member themself may remove the phone; anyone else can
+// only invite them again, so the real one can join and remove it (ADR-0022).
+export function notThemSheet(view: View, me: MemberId, event: string): NotThemSheet | null {
+  const phone = view.people.flatMap((p) => p.phones).find((p) => p.event === event)
+  if (phone === undefined) return null
+  const first = firstName(view.members.find((m) => m.id === phone.member)?.name ?? '')
+  const group = view.group?.name ?? ''
+  const mine = phone.member === me
+  const title = mine ? 'Not you?' : `Not ${first}?`
+  if (phone.removed !== null) return { title, body: `That phone was removed from ${group}.`, remove: null, invite: null }
+  if (mine) return { title, body: `If this wasn’t you, remove that phone. It stops syncing with ${group} at once; what it added before stays.`, remove: 'Remove that phone', invite: null }
+  return {
+    title,
+    body: `If this wasn’t ${first}, only ${first} can remove that phone. Invite ${first} again: once the real ${first} joins from the new link, they can remove it.`,
+    remove: null,
+    invite: `Invite ${first} again`,
+  }
 }
 
 export function historyScreen(view: View, me: MemberId, today: string, unsent: (event: string) => boolean, phones: Phones = NO_PHONES): HistoryScreen {

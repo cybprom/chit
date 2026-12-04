@@ -1,7 +1,7 @@
 // The group history (05-history-2), reached by "See all" on the balance. Days are the dates
 // people gave; within a day, rows say who paid and anything not sent yet. Never a dark card
 // (assertion 07), never a clock (assertion 15).
-import type { GroupId, MemberId } from 'chit-ledger'
+import type { GroupId } from 'chit-ledger'
 import { useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useThisDevice, useView } from '../ledger/hooks.ts'
@@ -16,10 +16,12 @@ import { TopBar, trails } from '../ui/TopBar.tsx'
 import { isoDate } from '../when.ts'
 import { firstName } from '../format.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
-import { type JoinLine, historyScreen } from './history-model.ts'
-import { dayOfIn } from './People.tsx'
+import { type JoinLine, historyScreen, notThemSheet } from './history-model.ts'
+import { dayOfIn, Pending, thisPhoneIn } from './People.tsx'
+import { useShortUndo } from '../ui/short-undo.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
+const BUTTON = `focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 
 // 04-join-7's line: a quiet card, never the dark card (assertion 07: never in history).
 function Joined({ line, onNot }: { line: JoinLine; onNot: (event: { currentTarget: HTMLElement }) => void }) {
@@ -39,15 +41,17 @@ function Joined({ line, onNot }: { line: JoinLine; onNot: (event: { currentTarge
   )
 }
 
-// "Not Theo?" (DESIGN §10.3, owner 2026-11-26): says plainly that the phone stays, since a
-// phone cannot be removed yet, and offers a fresh link for the real Theo.
-function NotThem({ ledger, member, onClose, returnTo }: { ledger: Ledger; member: MemberId; onClose: () => void; returnTo: { current: HTMLElement | null } }) {
+// "Not Theo?" (DESIGN §10.3): Theo may remove the phone, with the short undo; anyone else can
+// invite Theo again, so the real Theo can join and remove it (ADR-0022).
+function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; line: JoinLine; onClose: () => void; returnTo: { current: HTMLElement | null } }) {
   const view = useView(ledger)
   const [invite, setInvite] = useState<Invite | null>(null)
-  const me = ledger.replica.member === member
-  const name = view.members.find((m) => m.id === member)?.name ?? ''
-  const first = firstName(name)
-  const group = view.group?.name ?? ''
+  const removing = useShortUndo((device: string) => ledger.replica.removePhone(device))
+  const { member } = line
+  const first = firstName(view.members.find((m) => m.id === member)?.name ?? '')
+  const sheet = notThemSheet(view, ledger.replica.member, line.event)
+  const device = view.people.flatMap((p) => p.phones).find((p) => p.event === line.event)?.device
+  if (sheet === null) return null
   if (invite !== null)
     return (
       <SheetFrame title={`Invite ${first}`} onClose={onClose} returnTo={returnTo} back={() => setInvite(null)} closeLabel="Done">
@@ -55,19 +59,21 @@ function NotThem({ ledger, member, onClose, returnTo }: { ledger: Ledger; member
       </SheetFrame>
     )
   return (
-    <SheetFrame title={me ? 'Not you?' : `Not ${first}?`} onClose={onClose} returnTo={returnTo}>
-      <p className="type-body text-ink">
-        {me
-          ? `If this wasn’t you, that phone stays in ${group} as you. Tally can’t remove a phone yet.`
-          : `If this wasn’t ${first}, that phone stays in ${group} as ${first}. Tally can’t remove a phone yet. Invite ${first} again so the real ${first} can join from a new link.`}
-      </p>
-      {!me && (
-        <button
-          type="button"
-          onClick={async () => setInvite(await createInvite(ledger, member))}
-          className={`focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`}
-        >
-          Invite {first} again
+    <SheetFrame title={sheet.title} onClose={onClose} returnTo={returnTo}>
+      <p className="type-body text-ink">{sheet.body}</p>
+      {removing.pending !== null ? (
+        <Pending words="Removing that phone" onUndo={removing.undo} />
+      ) : (
+        sheet.remove !== null &&
+        device !== undefined && (
+          <button type="button" onClick={() => removing.start(device)} className={BUTTON}>
+            {sheet.remove}
+          </button>
+        )
+      )}
+      {sheet.invite !== null && (
+        <button type="button" onClick={async () => setInvite(await createInvite(ledger, member))} className={BUTTON}>
+          {sheet.invite}
         </button>
       )}
     </SheetFrame>
@@ -80,9 +86,9 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
   const { replica } = ledger
   const [today] = useState(() => isoDate(new Date()))
   const device = useThisDevice()
-  const [not, setNot] = useState<MemberId | null>(null)
+  const [not, setNot] = useState<JoinLine | null>(null)
   const opener = useRef<HTMLElement | null>(null)
-  const phones = { dayOf: dayOfIn(ledger), thisPhone: (event: string) => device !== undefined && event.startsWith(`${device}:`) }
+  const phones = { dayOf: dayOfIn(ledger), thisPhone: thisPhoneIn(device) }
   const screen = historyScreen(view, replica.member, today, (event) => sync.status.state !== 'live' && replica.held(event), phones)
 
   return (
@@ -97,7 +103,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
               line={line}
               onNot={(event) => {
                 opener.current = event.currentTarget
-                setNot(line.member)
+                setNot(line)
               }}
             />
           ))}
@@ -121,7 +127,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
           )}
         </ListSection>
       ))}
-      {not !== null && <NotThem ledger={ledger} member={not} onClose={() => setNot(null)} returnTo={opener} />}
+      {not !== null && <NotThem ledger={ledger} line={not} onClose={() => setNot(null)} returnTo={opener} />}
     </Page>
   )
 }

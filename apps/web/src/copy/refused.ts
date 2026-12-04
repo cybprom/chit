@@ -3,10 +3,10 @@
 // anything held it is the dark card: something can be lost (§4 attend rule). Never red.
 import type { CloseReason } from 'chit-ledger'
 
-export type Refusal = Extract<CloseReason, 'unauthorized' | 'protocol' | 'mismatch'>
+export type Refusal = Extract<CloseReason, 'unauthorized' | 'protocol' | 'mismatch' | 'revoked'>
 export type RefusedCopy = { readonly title: string; readonly body: string; readonly fix: { readonly kind: 'ask' | 'update'; readonly label: string } | null }
 
-export const isRefusal = (reason: CloseReason | undefined): reason is Refusal => reason === 'unauthorized' || reason === 'protocol' || reason === 'mismatch'
+export const isRefusal = (reason: CloseReason | undefined): reason is Refusal => reason === 'unauthorized' || reason === 'protocol' || reason === 'mismatch' || reason === 'revoked'
 
 export const refusedTitle = (held: number): string => `${held} can’t reach the others`
 
@@ -23,6 +23,9 @@ export function refusedCopy(reason: Refusal, held: number, group: string): Refus
       return { title, body: 'This version of Tally is too old for the group’s server. Update Tally and what you added will send.', fix: { kind: 'update', label: 'Update Tally' } }
     case 'mismatch':
       return { title, body: 'This phone and the server disagree about what was saved. What you added stays on this phone.', fix: null }
+    // Removed by its own member: a removed key never syncs again, so no fix (ADR-0022).
+    case 'revoked':
+      return { title, body: `This phone was removed from ${group}. What you added after that stays on this phone and won’t reach the group.`, fix: null }
   }
 }
 

@@ -783,7 +783,7 @@ STATE  DOT              WORDS                                    FRAME
 ```
 
 **State 07, refused for good (owner, 2026-11-26).** The server has closed this phone's
-connection with a final reason (`unauthorized`, `protocol`, `mismatch`); nothing will retry.
+connection with a final reason (`unauthorized`, `protocol`, `mismatch`, `revoked`); nothing will retry.
 "Held offline" would promise that what is held will go, so it is never said. With records
 held it is the storage-risk shape, a dark card (§4 attend rule: they can be lost), never red:
 
@@ -796,7 +796,13 @@ protocol      This version of Tally is too old for the group’s server.     Upd
               Update Tally and what you added will send.                   waiting worker, reload)
 mismatch      This phone and the server disagree about what was saved.     none
               What you added stays on this phone.
+revoked       This phone was removed from Ski house, Jan. What you added    none
+              after that stays on this phone and won’t reach the group.
 ```
+
+`revoked` (owner, 2026-12-04; ADR-0022): another phone of the same member removed this one.
+A removed key never syncs again, so it offers no fix. With nothing held the footer line reads
+"This phone was removed from the group".
 
 Every reason also offers Save a copy (ADR-0014) and Not now, which folds the card to the
 pill for the visit. Joining again through a new invite for the same member sends what the
@@ -1335,6 +1341,12 @@ For each: what is missing, and the principle that should guide the choice.
    field to paste the link into (an app on the home screen does not receive links; they
    open in the browser). "Not Theo?" opens a sheet that says plainly the phone stays in
    the group as Theo, since a phone cannot be removed yet, and offers "Invite Theo again".
+   **Amended (owner, 2026-12-04; ADR-0022):** on Theo's own phone, "Not you?" offers
+   "Remove that phone", with the short undo (§10.36). Anyone else's sheet says only Theo can
+   remove it and keeps "Invite Theo again". Theo's own person sheet lists his phones, and
+   "Remove" stands beside each one except this phone. A person sheet with a link nobody has
+   used offers "Cancel this link", also with the short undo, and someone who has joined
+   gets "Invite another phone".
    "Ask Priya for a new link" opens the OS share sheet with a message to Priya, as invites
    do (§10.5); "Start my own group instead" opens a new group.
 4. **Icons. Decided 2026-11-23 (owner).** Allowed: exactly the icons the frames use, copied
@@ -1507,7 +1519,8 @@ For each: what is missing, and the principle that should guide the choice.
     - putting a never-arrived payment back;
     - accepting a reopen request;
     - deciding a duplicate question (same payment or two);
-    - adding a person to an existing group.
+    - adding a person to an existing group;
+    - removing a phone, and cancelling an invite link (ADR-0022).
     Not to actions a person can reverse alone: the payer's retract, Remove and Put it
     back on an expense, edits. Those happen at once, as built.
 37. **Remind. Decided (owner, 2026-11-25); not yet drawn.** On a person who owes me

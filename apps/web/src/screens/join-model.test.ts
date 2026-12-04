@@ -40,6 +40,7 @@ describe('the join screens (04-join-*)', () => {
     expect(expiredBody(HINT)).toBe('Invite links work for 7 days. Ask Priya for a new one; it takes one tap on their side, and everything added for Theo is still there.')
     expect(askMessage(HINT)).toBe('Hi Priya, my Tally invite to Ski house, Jan has expired. Could you send me a new link?')
     expect(refusedSentence(HINT, 'unauthorized')).toBe('This phone can’t join with this link. Ask Priya for a new one.')
+    expect(refusedSentence(HINT, 'revoked')).toBe('This phone was removed from Ski house, Jan, so it can’t join again.')
   })
 
   it('once joined, say so with what was already there (04-join-4)', () => {

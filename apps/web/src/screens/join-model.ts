@@ -58,8 +58,10 @@ export const askLabel = (hint: InviteHint): string => `Ask ${firstName(hint.by)}
 export const askMessage = (hint: InviteHint): string => `Hi ${firstName(hint.by)}, my Tally invite to ${hint.group} has expired. Could you send me a new link?`
 
 // One sentence where the result would have been (DESIGN §10.11).
-export const refusedSentence = (hint: InviteHint, reason: 'unauthorized' | 'malformed'): string =>
-  reason === 'unauthorized' ? `This phone can’t join with this link. Ask ${firstName(hint.by)} for a new one.` : `This link didn’t work. Ask ${firstName(hint.by)} for a new one.`
+export function refusedSentence(hint: InviteHint, reason: 'unauthorized' | 'revoked' | 'malformed'): string {
+  if (reason === 'revoked') return `This phone was removed from ${hint.group}, so it can’t join again.`
+  return reason === 'unauthorized' ? `This phone can’t join with this link. Ask ${firstName(hint.by)} for a new one.` : `This link didn’t work. Ask ${firstName(hint.by)} for a new one.`
+}
 export const NOT_A_LINK = 'This isn’t a Tally invite link.'
 
 // 04-join-4, on the balance once joined.

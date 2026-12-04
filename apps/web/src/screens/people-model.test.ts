@@ -15,10 +15,16 @@ async function skiHouse() {
   return g
 }
 
-// A phone for `who`, as if their bind had arrived.
-const withPhone = (view: View, who: MemberId): View => ({
+// A phone for `who`, as if their bind had arrived; `removed`: the event that removed it.
+const withPhone = (view: View, who: MemberId, event = 'r:1', removed: string | null = null): View => ({
   ...view,
-  people: view.people.map((p): PersonView => (p.member === who ? { ...p, phones: [{ event: 'r:1', member: who, device: 'k', invite: null, was: null }] } : p)),
+  people: view.people.map((p): PersonView => (p.member === who ? { ...p, phones: [...p.phones, { event, member: who, device: `k-${event}`, invite: null, was: null, removed }] } : p)),
+})
+
+// Every invite of `who` revoked.
+const revoked = (view: View, who: MemberId): View => ({
+  ...view,
+  people: view.people.map((p): PersonView => (p.member === who ? { ...p, invites: p.invites.map((i) => ({ ...i, revoked: { event: 'x:9', by: who } })) } : p)),
 })
 
 describe('peopleScreen (04-invite-2, -6)', () => {
@@ -70,8 +76,42 @@ describe('personSheet (04-invite-3, 04-edit-name-1)', () => {
   it('once someone has a phone, only they may rename them (DESIGN §10.6); Remind if they owe me', async () => {
     const g = await skiHouse()
     const view = withPhone(g.replica.getSnapshot(), g.id('Priya S.'))
-    expect(personSheet(view, g.me, g.id('Priya S.'), TODAY, () => TODAY)).toMatchObject({ line: 'Added by you · joined', body: null, invite: null, edit: null, remind: 'Remind Priya' })
-    expect(personSheet(view, g.me, g.me, TODAY, () => TODAY)).toMatchObject({ title: 'You', edit: 'Edit your name', invite: null })
+    expect(personSheet(view, g.me, g.id('Priya S.'), TODAY, () => TODAY)).toMatchObject({ line: 'Added by you · joined', body: null, edit: null, remind: 'Remind Priya' })
+    expect(personSheet(view, g.me, g.me, TODAY, () => TODAY)).toMatchObject({ title: 'You', edit: 'Edit your name' })
+  })
+})
+
+describe('phones and links (ADR-0022, owner 2026-12-04)', () => {
+  it('counts only phones not removed, and only links not revoked', async () => {
+    const g = await skiHouse()
+    const view = revoked(withPhone(g.replica.getSnapshot(), g.id('Priya S.'), 'r:1', 'r:2'), g.id('Hanna L.'))
+    const rows = peopleScreen(view, g.me, TODAY, () => TODAY).rows
+    expect(rows.find((r) => r.name === 'Priya S.')?.line).toBe('No phone yet')
+    expect(rows.find((r) => r.name === 'Hanna L.')?.line).toBe('No phone yet')
+    expect(personSheet(view, g.me, g.id('Priya S.'), TODAY, () => TODAY)?.edit).toBe('Edit Priya’s name')
+  })
+
+  it('offers another phone for someone who has joined, and cancelling a link nobody used', async () => {
+    const g = await skiHouse()
+    const view = withPhone(g.replica.getSnapshot(), g.id('Priya S.'))
+    expect(personSheet(view, g.me, g.id('Priya S.'), TODAY, () => TODAY)).toMatchObject({ invite: 'Invite another phone', cancel: null })
+    expect(personSheet(view, g.me, g.id('Hanna L.'), TODAY, () => TODAY)).toMatchObject({ invite: 'Invite Hanna', cancel: 'Cancel this link' })
+    expect(personSheet(revoked(view, g.id('Hanna L.')), g.me, g.id('Hanna L.'), TODAY, () => TODAY)).toMatchObject({ line: 'Added by you · no phone yet', cancel: null })
+  })
+
+  it('lists my own phones on my sheet, this one first and never removable, the others each with Remove', async () => {
+    const g = await skiHouse()
+    const created = g.replica.getSnapshot()
+    const here = created.people.find((p) => p.member === g.me)?.phones[0]
+    const view = withPhone(withPhone(created, g.me, 'old:1'), g.me, 'gone:1', 'gone:2')
+    const sheet = personSheet(view, g.me, g.me, TODAY, (e) => (e === 'old:1' ? '2026-11-24' : TODAY), (e) => e === here?.event)
+    expect(sheet?.invite).toBe('Invite another phone')
+    expect(sheet?.phones).toEqual([
+      { device: here?.device, line: 'This phone', remove: null },
+      { device: 'k-old:1', line: 'Another phone · joined 2 days ago', remove: 'Remove the phone that joined 2 days ago' },
+    ])
+    // Nobody lists another member's phones.
+    expect(personSheet(withPhone(view, g.id('Priya S.')), g.me, g.id('Priya S.'), TODAY, () => TODAY)?.phones).toEqual([])
   })
 })
 

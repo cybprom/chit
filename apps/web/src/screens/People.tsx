@@ -1,11 +1,12 @@
 // People (04-invite-2, -6) and the person sheet (04-invite-3, -4, 04-edit-name-*): who is in
 // the group, whose phone has joined, inviting, renaming before they join (DESIGN §10.6),
-// adding someone with a short undo (§10.36) and Remind (§10.37). Nothing here is a money
-// move, so no terracotta (assertion 05).
+// adding someone with a short undo (§10.36) and Remind (§10.37); removing my other phones and
+// cancelling a link, each with the short undo (ADR-0022). Nothing here is a money move, so no
+// terracotta (assertion 05).
 import type { GroupId, MemberId } from 'chit-ledger'
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
-import { useLedger, useView } from '../ledger/hooks.ts'
+import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { groupPath } from '../route.ts'
 import { shareText } from '../share.ts'
 import { Command } from '../ui/Command.tsx'
@@ -101,21 +102,87 @@ function NameStep({ ledger, member, note, onDone }: { ledger: Ledger; member: Me
   )
 }
 
-function PersonStep({ ledger, member, onInvite, onName, share }: { ledger: Ledger; member: MemberId; onInvite: () => void; onName: () => void; share: ReturnType<typeof useShare> }) {
+type Undo<T> = ReturnType<typeof useShortUndo<T>>
+
+// In the control's place for 8 seconds; written when the window ends (DESIGN §10.36).
+export function Pending({ words, onUndo }: { words: string; onUndo: () => void }) {
+  return (
+    <div role="status" className="flex h-button items-center gap-10 rounded-field border border-line bg-surface px-18">
+      <span className="min-w-0 flex-1 truncate type-row-name text-ink">{words} ·</span>
+      <UndoButton onUndo={onUndo} />
+    </div>
+  )
+}
+
+export const thisPhoneIn =
+  (device: string | undefined) =>
+  (event: string): boolean =>
+    device !== undefined && event.startsWith(`${device}:`)
+
+function PersonStep({
+  ledger,
+  member,
+  onInvite,
+  onName,
+  share,
+  removing,
+  cancelling,
+}: {
+  ledger: Ledger
+  member: MemberId
+  onInvite: () => void
+  onName: () => void
+  share: ReturnType<typeof useShare>
+  removing: Undo<string>
+  cancelling: Undo<MemberId>
+}) {
   const view = useView(ledger)
   const me = ledger.replica.member
+  const device = useThisDevice()
   const [today] = useState(() => isoDate(new Date()))
-  const sheet = personSheet(view, me, member, today, dayOfIn(ledger))
+  const sheet = personSheet(view, me, member, today, dayOfIn(ledger), thisPhoneIn(device))
   if (sheet === null) return null
   const reminder = remindMessage(view, me, member)
   return (
     <>
       <p className="-mt-8 type-secondary text-ink-secondary">{sheet.line}</p>
       {sheet.body !== null && <p className="type-body text-ink">{sheet.body}</p>}
+      {sheet.phones.length > 0 && (
+        <div className="flex flex-col gap-4">
+          <span className="type-section-label text-ink-secondary">Phones</span>
+          <ul>
+            {sheet.phones.map((phone) =>
+              removing.pending === phone.device ? (
+                <li key={phone.device}>
+                  <Pending words="Removing that phone" onUndo={removing.undo} />
+                </li>
+              ) : (
+                <li key={phone.device} className="flex min-h-tap items-center gap-12">
+                  <span className="min-w-0 flex-1 truncate type-body text-ink">{phone.line}</span>
+                  {phone.remove !== null && (
+                    <button type="button" aria-label={phone.remove} onClick={() => removing.start(phone.device)} className={CHIP}>
+                      Remove
+                    </button>
+                  )}
+                </li>
+              ),
+            )}
+          </ul>
+        </div>
+      )}
       {sheet.invite !== null && (
         <button type="button" onClick={onInvite} className={CONFIRM}>
           {sheet.invite}
         </button>
+      )}
+      {cancelling.pending === member ? (
+        <Pending words="Cancelling the link" onUndo={cancelling.undo} />
+      ) : (
+        sheet.cancel !== null && (
+          <button type="button" onClick={() => cancelling.start(member)} className={SECONDARY}>
+            {sheet.cancel}
+          </button>
+        )
       )}
       {sheet.remind !== null && reminder !== null && (
         <button type="button" onClick={() => void share.share(member, reminder)} className={SECONDARY}>
@@ -154,6 +221,8 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
   const ids = { title: useId(), add: useId() }
   const share = useShare()
   const adding = useShortUndo((name: string) => replica.addMember(name))
+  const removing = useShortUndo((device: string) => replica.removePhone(device))
+  const cancelling = useShortUndo((member: MemberId) => replica.revokeInvites(member))
 
   // Safari does not focus a tapped button, so the sheet is told where to return focus.
   const from = (event: { currentTarget: HTMLElement }) => {
@@ -199,11 +268,14 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
       )
     }
     return (
-      <SheetFrame title={<SheetTitle face={<Initials face={card.face} size="row" />}>{card.title}</SheetTitle>} onClose={close} returnTo={opener}>
+      // "Done", not "Cancel", beside "Cancel this link" (as the invite sheet).
+      <SheetFrame title={<SheetTitle face={<Initials face={card.face} size="row" />}>{card.title}</SheetTitle>} onClose={close} returnTo={opener} closeLabel="Done">
         <PersonStep
           ledger={ledger}
           member={step.member}
           share={share}
+          removing={removing}
+          cancelling={cancelling}
           onInvite={() => void invite(step.member, step.member)}
           onName={() => setStep({ kind: 'name', member: step.member, back: true })}
         />
@@ -254,11 +326,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
           </FieldBox>
         </form>
       ) : (
-        // In the control's place for 8 seconds; written when the window ends (DESIGN §10.36).
-        <div role="status" className="flex h-button items-center gap-10 rounded-field border border-line bg-surface px-18">
-          <span className="min-w-0 flex-1 truncate type-row-name text-ink">Adding {adding.pending} ·</span>
-          <UndoButton onUndo={adding.undo} />
-        </div>
+        <Pending words={`Adding ${adding.pending}`} onUndo={adding.undo} />
       )}
       {sheet}
     </Page>

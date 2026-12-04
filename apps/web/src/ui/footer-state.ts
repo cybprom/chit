@@ -9,12 +9,13 @@ export type Mark = 'hollow' | 'filled' | { readonly done: number; readonly total
 // Numbers are apart from the words so they can be set as figures (assertion 25).
 export type FooterLine = { readonly mark: Mark; readonly parts: readonly (string | number)[] }
 
-type Status = Pick<SyncStatus, 'state' | 'held' | 'progress'>
+type Status = Pick<SyncStatus, 'state' | 'held' | 'progress' | 'reason'>
 
-export function footerLine({ state, held, progress }: Status): FooterLine {
+export function footerLine({ state, held, progress, reason }: Status): FooterLine {
   // Refused for good: never "held offline", which says it will go (state 07). With records
   // held, the screen shows the dark card instead of this line.
-  if (state === 'stopped') return held > 0 ? { mark: 'hollow', parts: [held, ' can’t reach the others'] } : { mark: 'hollow', parts: ['This phone can’t sync with the group'] }
+  if (state === 'stopped' && held > 0) return { mark: 'hollow', parts: [held, ' can’t reach the others'] }
+  if (state === 'stopped') return { mark: 'hollow', parts: [reason === 'revoked' ? 'This phone was removed from the group' : 'This phone can’t sync with the group'] }
   if (state === 'catching-up' && progress !== undefined && progress.total > 0) {
     return { mark: { done: progress.done, total: progress.total }, parts: ['Catching up, ', progress.done, ' of ', progress.total] }
   }
