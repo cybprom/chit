@@ -1,6 +1,6 @@
 # 0022 — A member removes their own phones; anyone revokes an invite; the server reads both
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-05
 **Date:** 2026-12-04
 
 ## Context
@@ -160,3 +160,19 @@ access.
   agreement, and removing a person arrives with its money rules.
 - A removed phone needs a way back with its unsynced records, for example a reviewed
   import from Save a copy.
+
+## Amendment, 2026-12-05
+
+A revoked link is said plainly (owner). Decision H, "a redeem of a revoked hash gets
+`not-known`", is reversed: it gets a new redeem refusal, `cancelled`, and `Replica.join`
+returns `refused`, reason `cancelled`. The joining screen says "This invite was
+cancelled", "This link was cancelled. Ask Priya for a new one; …", with the same
+"Ask Priya for a new link" as an expired link.
+
+I lost because it misled the people a cancel is mostly for: the real invitee holding an
+old link waited, and after a day was told to ask the inviter to open Tally, which cannot
+help. Telling a stranger that a link is dead gives away nothing worth keeping. The sentence
+names no one as having cancelled it, because whoever cancelled may not be the inviter.
+
+A cancel written offline still takes effect only once it reaches the server; until then
+the link works.

@@ -1040,6 +1040,7 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     ['unauthorized', { status: 'refused', reason: 'unauthorized' }],
     ['malformed', { status: 'refused', reason: 'malformed' }],
     ['revoked', { status: 'refused', reason: 'revoked' }],
+    ['cancelled', { status: 'refused', reason: 'cancelled' }],
     ['protocol', { status: 'refused', reason: 'malformed' }],
     ['mismatch', { status: 'refused', reason: 'malformed' }],
   ])('answers a close with %j as %o, storing no identity or record', async (reason, expected) => {
@@ -1072,7 +1073,7 @@ describe('joining (ADR-0007, ADR-0019)', () => {
     type Waiting = Extract<JoinResult, { status: 'waiting' }>
     expectTypeOf<Waiting['reason']>().toEqualTypeOf<'offline' | 'not-known'>()
     expectTypeOf<keyof Waiting>().toEqualTypeOf<'status' | 'reason' | 'since'>()
-    expectTypeOf<Extract<JoinResult, { status: 'refused' }>['reason']>().toEqualTypeOf<'expired' | 'unauthorized' | 'revoked' | 'malformed'>()
+    expectTypeOf<Extract<JoinResult, { status: 'refused' }>['reason']>().toEqualTypeOf<'expired' | 'cancelled' | 'unauthorized' | 'revoked' | 'malformed'>()
     expectTypeOf<JoinResult['status']>().toEqualTypeOf<'joined' | 'waiting' | 'refused'>()
   })
 

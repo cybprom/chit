@@ -75,7 +75,7 @@ export type JoinOptions = ReplicaOptions & { readonly transport: TransportAdapte
 // yet (ADR-0007); 'offline', no answer or a close the driver would retry. `since`: when
 // this device first tried the token. When to give up is the UI's call. Refused: final.
 export type JoinWaiting = { readonly status: 'waiting'; readonly reason: 'offline' | 'not-known'; readonly since: number }
-export type JoinRefused = { readonly status: 'refused'; readonly reason: 'expired' | 'unauthorized' | 'revoked' | 'malformed' }
+export type JoinRefused = { readonly status: 'refused'; readonly reason: 'expired' | 'cancelled' | 'unauthorized' | 'revoked' | 'malformed' }
 export type JoinResult = { readonly status: 'joined'; readonly replica: Replica } | JoinWaiting | JoinRefused
 type JoinReason = JoinWaiting['reason'] | JoinRefused['reason']
 type Redeemed = { readonly member: MemberId } | { readonly reason: JoinReason }
@@ -194,7 +194,7 @@ const ports = new WeakMap<Replica, SyncPort>()
 // A close the driver would retry is 'offline'; any other final close is the server
 // breaking the protocol (ADR-0019).
 const closeResult = (reason: string): JoinReason => {
-  if (reason === 'not-known' || reason === 'expired' || reason === 'unauthorized' || reason === 'revoked' || reason === 'malformed') return reason
+  if (reason === 'not-known' || reason === 'expired' || reason === 'cancelled' || reason === 'unauthorized' || reason === 'revoked' || reason === 'malformed') return reason
   return FINAL.some((final) => final === reason) ? 'malformed' : 'offline'
 }
 

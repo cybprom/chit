@@ -439,7 +439,7 @@ test('Theo removes a phone that joined as him with the short undo; it is refused
   const late = await browser.newContext()
   const l = await late.newPage()
   await ready(l)
-  expect(await l.evaluate((url) => window.tally?.join(url), url)).toBe('waiting')
+  expect(await l.evaluate((url) => window.tally?.join(url), url)).toBe('cancelled')
 
   // Theo's own sheet lists only this phone now.
   await t.goto(`/g/${id}/people`)
@@ -450,7 +450,7 @@ test('Theo removes a phone that joined as him with the short undo; it is refused
   await Promise.all([aleks.close(), theo.close(), stranger.close(), late.close()])
 })
 
-test('a link nobody used can be cancelled with the short undo; opening it then waits as an unknown link does (ADR-0022)', async ({ browser }) => {
+test('a link nobody used can be cancelled with the short undo; opening it then says so and asks for a new one (ADR-0022)', async ({ browser }) => {
   test.setTimeout(150_000)
   const aleks = await browser.newContext()
   const a = await aleks.newPage()
@@ -473,8 +473,16 @@ test('a link nobody used can be cancelled with the short undo; opening it then w
   await expect(a.locator(footer)).toHaveText('Up to date', { timeout: 30_000 })
 
   const maya = await browser.newContext()
+  await stubShare(maya, true)
   const m = await maya.newPage()
-  await ready(m)
-  expect(await m.evaluate((url) => window.tally?.join(url), url)).toBe('waiting')
+  await m.goto(url)
+  await m.getByRole('button', { name: /^Join as / }).click()
+  await expect(m.locator('h1')).toHaveText('This invite was cancelled', { timeout: 30_000 })
+  await expect(m.getByText('This link was cancelled. Ask Aleks for a new one; it takes one tap on their side, and everything added for Maya is still there.')).toBeVisible()
+  await expect(m.getByText('Waiting for signal to join')).toHaveCount(0)
+  expect(await movePixels(m)).toBe(0)
+  await expectScreenAssertions(m)
+  await m.getByRole('button', { name: 'Ask Aleks for a new link' }).click()
+  expect((await sent(m)).at(-1)).toBe('Hi Aleks, my Tally invite to Lisbon, March was cancelled. Could you send me a new link?')
   await Promise.all([aleks.close(), maya.close()])
 })

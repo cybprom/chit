@@ -1346,7 +1346,9 @@ For each: what is missing, and the principle that should guide the choice.
    remove it and keeps "Invite Theo again". Theo's own person sheet lists his phones, and
    "Remove" stands beside each one except this phone. A person sheet with a link nobody has
    used offers "Cancel this link", also with the short undo, and someone who has joined
-   gets "Invite another phone".
+   gets "Invite another phone". Opening a cancelled link says so (owner, 2026-12-05):
+   `04-join-6`'s layout without the calendar icon, "This invite was cancelled", "This link
+   was cancelled. Ask Priya for a new one; …" and "Ask Priya for a new link".
    "Ask Priya for a new link" opens the OS share sheet with a message to Priya, as invites
    do (§10.5); "Start my own group instead" opens a new group.
 4. **Icons. Decided 2026-11-23 (owner).** Allowed: exactly the icons the frames use, copied

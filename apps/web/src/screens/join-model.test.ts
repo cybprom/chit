@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InviteHint } from '../invite-link.ts'
-import { askMessage, expiredBody, joinedNote, joiningTitle, previewBody, refusedSentence, stackOf, waitingWords } from './join-model.ts'
+import { askMessage, cancelledBody, cancelledMessage, expiredBody, joinedNote, joiningTitle, previewBody, refusedSentence, stackOf, waitingWords } from './join-model.ts'
 
 const DAY = 86_400_000
 const AT = 1_764_000_000_000
@@ -40,6 +40,8 @@ describe('the join screens (04-join-*)', () => {
     expect(expiredBody(HINT)).toBe('Invite links work for 7 days. Ask Priya for a new one; it takes one tap on their side, and everything added for Theo is still there.')
     expect(askMessage(HINT)).toBe('Hi Priya, my Tally invite to Ski house, Jan has expired. Could you send me a new link?')
     expect(refusedSentence(HINT, 'unauthorized')).toBe('This phone can’t join with this link. Ask Priya for a new one.')
+    expect(cancelledBody(HINT)).toBe('This link was cancelled. Ask Priya for a new one; it takes one tap on their side, and everything added for Theo is still there.')
+    expect(cancelledMessage(HINT)).toBe('Hi Priya, my Tally invite to Ski house, Jan was cancelled. Could you send me a new link?')
     expect(refusedSentence(HINT, 'revoked')).toBe('This phone was removed from Ski house, Jan, so it can’t join again.')
   })
 

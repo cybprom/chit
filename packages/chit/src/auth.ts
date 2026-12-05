@@ -17,8 +17,9 @@ export type Auth = {
 // Answers the challenge in place of `auth`, from a device no group has bound yet (ADR-0019).
 export type Redeem = { readonly t: 'redeem'; readonly publicKey: string; readonly token: string; readonly signature: string }
 export type Joined = { readonly t: 'joined'; readonly member: MemberId }
-// Close reasons of a redeem only. 'not-known' means wait, not fail (ADR-0007).
-export type RedeemRefusal = 'not-known' | 'expired'
+// Close reasons of a redeem only. 'not-known' means wait, not fail (ADR-0007); 'cancelled',
+// a revoked link (ADR-0022 amendment).
+export type RedeemRefusal = 'not-known' | 'expired' | 'cancelled'
 
 // Uncompressed P-256 point; ECDSA signature as r ‖ s (IEEE P1363).
 export const PUBLIC_KEY_BYTES = 65

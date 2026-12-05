@@ -57,6 +57,13 @@ export const expiredBody = (hint: InviteHint): string =>
 export const askLabel = (hint: InviteHint): string => `Ask ${firstName(hint.by)} for a new link`
 export const askMessage = (hint: InviteHint): string => `Hi ${firstName(hint.by)}, my Tally invite to ${hint.group} has expired. Could you send me a new link?`
 
+// A revoked link (ADR-0022 amendment, owner 2026-12-05). Said without a name: whoever
+// cancelled it may not be the inviter.
+export const cancelledTitle = 'This invite was cancelled'
+export const cancelledBody = (hint: InviteHint): string =>
+  `This link was cancelled. Ask ${firstName(hint.by)} for a new one; it takes one tap on their side, and everything added for ${firstName(hint.as)} is still there.`
+export const cancelledMessage = (hint: InviteHint): string => `Hi ${firstName(hint.by)}, my Tally invite to ${hint.group} was cancelled. Could you send me a new link?`
+
 // One sentence where the result would have been (DESIGN §10.11).
 export function refusedSentence(hint: InviteHint, reason: 'unauthorized' | 'revoked' | 'malformed'): string {
   if (reason === 'revoked') return `This phone was removed from ${hint.group}, so it can’t join again.`

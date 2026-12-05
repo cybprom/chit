@@ -21,6 +21,9 @@ import { SyncFooter } from '../ui/SyncFooter.tsx'
 import {
   askLabel,
   askMessage,
+  cancelledBody,
+  cancelledMessage,
+  cancelledTitle,
   expiredBody,
   expiredTitle,
   invitedBy,
@@ -151,9 +154,12 @@ function Waiting({ pending }: { pending: PendingJoin }) {
 }
 
 // 04-join-6.
-function Expired({ link }: { link: InviteLink }) {
+// Expired (04-join-6), or cancelled, which reuses it without the calendar: no icon was
+// drawn for it (DESIGN §10.4).
+function Ended({ link, why }: { link: InviteLink; why: 'expired' | 'cancelled' }) {
   const [copied, setCopied] = useState(false)
-  const ask = async () => setCopied((await shareText(askMessage(link.hint))) === 'copied')
+  const expired = why === 'expired'
+  const ask = async () => setCopied((await shareText(expired ? askMessage(link.hint) : cancelledMessage(link.hint))) === 'copied')
   return (
     <Page
       bare
@@ -169,11 +175,13 @@ function Expired({ link }: { link: InviteLink }) {
       }
     >
       <div className="flex flex-1 flex-col justify-center gap-14">
-        <span aria-hidden="true" className="flex size-button items-center justify-center rounded-pill bg-surface text-ink-secondary">
-          <CalendarX size={24} />
-        </span>
-        <h1 className="type-title text-ink">{expiredTitle}</h1>
-        <p className="type-body text-ink-secondary">{expiredBody(link.hint)}</p>
+        {expired && (
+          <span aria-hidden="true" className="flex size-button items-center justify-center rounded-pill bg-surface text-ink-secondary">
+            <CalendarX size={24} />
+          </span>
+        )}
+        <h1 className="type-title text-ink">{expired ? expiredTitle : cancelledTitle}</h1>
+        <p className="type-body text-ink-secondary">{expired ? expiredBody(link.hint) : cancelledBody(link.hint)}</p>
       </div>
     </Page>
   )
@@ -212,7 +220,7 @@ function JoinOf({ device, link }: { device: DeviceSnapshot; link: InviteLink }) 
   }
 
   if (member || deciding) return null
-  if (refused === 'expired') return <Expired link={link} />
+  if (refused === 'expired' || refused === 'cancelled') return <Ended link={link} why={refused} />
   if (refused !== undefined) return <Sentence text={refusedSentence(link.hint, refused)} />
   if (pending !== undefined) return <Waiting pending={pending} />
   if (stage === 'naming')

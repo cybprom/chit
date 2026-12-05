@@ -1156,7 +1156,8 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       refused(a2.socket, 'revoked')
     })
 
-    it('answers not-known for a link anyone revoked, across a restart, whichever reached it first', async () => {
+    // Said plainly, not as unknown (ADR-0022 amendment, owner 2026-12-05).
+    it('answers cancelled for a link anyone revoked, across a restart, whichever reached it first, even once expired', async () => {
       const { server, b } = await phones()
       const token = invite(server, 'm3')
       b.write(revokeInvite(token))
@@ -1167,12 +1168,18 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       for (const t of [token, early]) {
         const socket = open(server)
         await redeem(server, socket, await device(), t)
-        refused(socket, 'not-known')
+        refused(socket, 'cancelled')
+        expect(kinds(socket)).toEqual(['challenge'])
       }
       server.restart()
+      server.clock += INVITE_TTL_MS
       const socket = open(server)
       await redeem(server, socket, await device(), token)
-      refused(socket, 'not-known')
+      refused(socket, 'cancelled')
+      // A link nobody revoked is still only unknown.
+      const unknown = open(server)
+      await redeem(server, unknown, await device(), newToken())
+      refused(unknown, 'not-known')
     })
 
     it('stores a malformed invite.revoke and the link still works (I11)', async () => {
