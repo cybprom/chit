@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { addCommand } from '../commands.ts'
 import { amount, currencies, currencyOf } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
-import { useLedger, useSync, useView } from '../ledger/hooks.ts'
+import { useLedger, useView } from '../ledger/hooks.ts'
 import { faceOf, stack } from '../people.ts'
 import { expensePath, groupPath, navigate } from '../route.ts'
 import { Command } from '../ui/Command.tsx'
@@ -87,7 +87,6 @@ const byMember = (payers: readonly Payer[]): Payer[] => [...payers].sort((a, b) 
 
 function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | undefined }) {
   const view = useView(ledger)
-  const sync = useSync(ledger)
   const me = ledger.replica.member
   const { group } = ledger.replica
   const back = () => navigate(editing ? expensePath(group, editing.id) : groupPath(group), { replace: true })

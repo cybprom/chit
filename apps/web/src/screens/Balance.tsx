@@ -4,7 +4,7 @@
 import type { GroupId } from 'chit-ledger'
 import { useEffect, useState } from 'react'
 import { forgetJoined, justJoined, type Ledger } from '../ledger/device.ts'
-import { useLedger, useSync, useView } from '../ledger/hooks.ts'
+import { useLedger, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
 import { addPath, expensePath, historyPath, navigate, peoplePath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
@@ -97,7 +97,6 @@ function Owed({ owed }: { owed: OwedSection }) {
 
 function BalanceOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
-  const sync = useSync(ledger)
   const me = ledger.replica.member
   const screen = balanceScreen(view, me, balanceObligation(view, me))
   const add = () => navigate(addPath(ledger.replica.group))

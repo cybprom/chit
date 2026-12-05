@@ -109,7 +109,11 @@ export const devHook = {
     const bound = () => ledger.replica.getSnapshot().people.some((p) => p.phones.some((phone) => phone.event.startsWith(`${device}:`)))
     await new Promise<void>((resolve) => {
       if (bound()) return resolve()
-      const off = ledger.replica.subscribe(() => bound() && (off(), resolve()))
+      const off = ledger.replica.subscribe(() => {
+        if (!bound()) return
+        off()
+        resolve()
+      })
     })
     go(link.group)
     return result
