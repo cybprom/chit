@@ -75,11 +75,11 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
   test('type and save is two taps; the per-head line names who gets the extra cent, and the balance agrees (assertion 22)', async ({ page }) => {
     await addScreen(page)
     await keys(page, '4')
-    await expect(perHead(page)).toHaveText(/^1\.33 each\. The extra 0\.01 goes on (your|Maya’s|Theo’s) share\.$/)
+    await expect(perHead(page)).toHaveText(/^1\.33 each\. The extra 0\.01 will be added to (your|Maya’s|Theo’s) share\.$/)
     await keys(page, '2.5')
     await expect(amount(page)).toContainText('42.5')
     const line = (await perHead(page).textContent()) ?? ''
-    expect(line).toMatch(/^14\.16 each\. The extra 0\.02 goes on (Maya’s share and yours|Theo’s share and yours|Maya’s and Theo’s shares), one cent each\.$/)
+    expect(line).toMatch(/^14\.16 each\. The extra 0\.02 will be added to (Maya’s and your|Theo’s and your|Maya’s and Theo’s) shares, one cent each\.$/)
 
     // Confirm style, never terracotta: adding is not a money move (DESIGN §4).
     const add = button(page, 'Add 42.50')
@@ -137,7 +137,7 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
   test('the per-head line stays on screen with the keypad up, four people in (DESIGN §10.26)', async ({ page }) => {
     await addScreen(page, ['Maya O.', 'Inés R.', 'Theo B.'])
     await keys(page, '42.5')
-    await expect(perHead(page)).toHaveText(/^10\.62 each\. The extra 0\.02 goes on /)
+    await expect(perHead(page)).toHaveText(/^10\.62 each\. The extra 0\.02 will be added to /)
     await expect(perHead(page)).toBeInViewport({ ratio: 1 })
     await expect(button(page, 'Add 42.50')).toBeInViewport({ ratio: 1 })
   })

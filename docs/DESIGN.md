@@ -1044,7 +1044,7 @@ own digit widths: in Linux Chromium its tabular digits set up to a pixel apart a
 | `EUR`, `CHF` in the currency chip and rows | Roboto Flex | a currency code, as the frames set it |
 | `1` `2` … `0` `.` on the keypad | Roboto Flex `type-keypad` | digits being typed |
 | `20` `%` in a percentage field | Roboto Flex | a percentage |
-| `4.72` and `0.02` in "4.72 each. The extra 0.02 goes on…" | Roboto Flex inline | money inside a sentence |
+| `4.72` and `0.02` in "4.72 each. The extra 0.02 will be added to…" | Roboto Flex inline | money inside a sentence |
 | `4` and `11` in "4 payments settle the whole house, instead of 11" | Roboto Flex inline | counts that are the value being compared |
 | `+5` on an overflow circle | Roboto Flex | a count shown as the value |
 | `5` and `4` in `5 people`, `Settle 5 debts`, `4 groups need you` | Roboto Flex `type-figure-plain` | a count in a label or row changes in place (assertion 25); the words stay Bricolage |
@@ -1538,6 +1538,12 @@ For each: what is missing, and the principle that should guide the choice.
     drawn.** A plain row: the group's name from the link, then "Waiting for signal to
     join". Tapping it reopens the waiting screen. No signal colour (assertion 19 allows the
     words on join screens, and this row is the way back to one).
+40. **The leftover-cents line. Decided (owner, 2026-12-05); replaces the frames' "goes on".**
+    "The extra 0.04 will be added to Tayo’s, Kunle’s, Ayomide’s and your shares, one cent
+    each." Everyone who gets a cent is named (assertion 22): others in the people's order,
+    and your share always last. With one cent there is one share and no "one cent each":
+    "The extra 0.01 will be added to Tayo’s share." / "…to your share." With two: "Tayo’s
+    and your shares". A currency with no minor unit drops "one cent each".
 
 ### Old item numbers
 

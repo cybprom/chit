@@ -84,12 +84,11 @@ export function perHead(shares: readonly Share[], people: readonly Person[], me:
   const { base, up } = extras(shares, people)
   const each = { figure: amount(base, digits) }
   if (up.length === 0) return [each, ' each.']
-  // "your, Theo’s and Priya’s shares" reads wrong; mine goes last as "and yours" (owner, 2026-12-04).
-  const others = up.filter((id) => id !== me)
-  const sharesOf = (ids: readonly MemberId[]) => `${list(ids.map((id) => possessive(short(id))))} ${ids.length === 1 ? 'share' : 'shares'}`
-  const whose = others.length < up.length && others.length > 0 ? `${sharesOf(others)} and yours` : sharesOf(up)
+  // Others in the people's order, my share always last (owner, 2026-12-05; DESIGN §10.40).
+  const ordered = [...up.filter((id) => id !== me), ...up.filter((id) => id === me)]
+  const whose = `${list(ordered.map((id) => possessive(short(id))))} ${up.length === 1 ? 'share' : 'shares'}`
   const tail = up.length > 1 && digits === 2 ? ', one cent each.' : '.'
-  return [each, ' each. The extra ', { figure: amount(up.length, digits) }, ` goes on ${whose}${tail}`]
+  return [each, ' each. The extra ', { figure: amount(up.length, digits) }, ` will be added to ${whose}${tail}`]
 }
 
 // The split sheet's total (06-add-expense-split-equally): "5.31 each; Maya and Sam 5.32".

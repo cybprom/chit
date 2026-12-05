@@ -90,6 +90,8 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
   const opener = useRef<HTMLElement | null>(null)
   const phones = { dayOf: dayOfIn(ledger), thisPhone: thisPhoneIn(device) }
   const screen = historyScreen(view, replica.member, today, (event) => sync.status.state !== 'live' && replica.held(event), phones)
+  // Until this phone knows its own id, its own join would read "A new phone joined as you".
+  if (device === undefined) return null
 
   return (
     <Page trail={trails.history(replica.group, screen.group)} detail bottom={<GroupFooter ledger={ledger} />}>

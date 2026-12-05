@@ -104,7 +104,7 @@ const ids = NINE.map((p) => p.id)
 describe('perHead: names everyone who gets a leftover cent (assertion 22)', () => {
   it('says the frame’s sentence for 42.50 nine ways, wherever the rotation puts the cents', () => {
     const shares = splitEqually(4250, ids, 4).shares
-    expect(text(perHead(shares, NINE, YOU.id, 2))).toBe('4.72 each. The extra 0.02 goes on Maya’s and Jonas’s shares, one cent each.')
+    expect(text(perHead(shares, NINE, YOU.id, 2))).toBe('4.72 each. The extra 0.02 will be added to Maya’s and Jonas’s shares, one cent each.')
   })
 
   it('names exactly the members the core rounded up, for every rotation and amount', () => {
@@ -122,17 +122,20 @@ describe('perHead: names everyone who gets a leftover cent (assertion 22)', () =
     }
   })
 
-  it('says one share in the singular, and me as "your"', () => {
-    const shares = splitEqually(1000, [YOU.id, THEO.id, PRIYA.id], 0).shares
-    expect(text(perHead(shares, [YOU, THEO, PRIYA], YOU.id, 2))).toBe('3.33 each. The extra 0.01 goes on your share.')
-  })
+  // Hand-made shares: 2.50 each, one cent more for `up`.
+  const sharesWith = (people: readonly { id: string }[], up: readonly { id: string }[]) => people.map((p) => ({ member: p.id, amountMinor: up.some((u) => u.id === p.id) ? 251 : 250 }))
+  const six = [YOU, THEO, PRIYA, INES, MAYA, JONAS]
+  const line = (up: readonly { id: string }[]) => text(perHead(sharesWith(six, up), six, YOU.id, 2))
 
-  it('puts my share last as "yours" when others get a cent too', () => {
-    const four = [YOU, THEO, PRIYA, MAYA]
-    const shares = splitEqually(1003, four.map((p) => p.id), 0).shares
-    expect(text(perHead(shares, four, YOU.id, 2))).toBe('2.50 each. The extra 0.03 goes on Theo’s and Priya’s shares and yours, one cent each.')
-    const two = splitEqually(1002, four.map((p) => p.id), 0).shares
-    expect(text(perHead(two, four, YOU.id, 2))).toBe('2.50 each. The extra 0.02 goes on Theo’s share and yours, one cent each.')
+  it.each([
+    [[THEO], '2.50 each. The extra 0.01 will be added to Theo’s share.'],
+    [[YOU], '2.50 each. The extra 0.01 will be added to your share.'],
+    [[THEO, PRIYA], '2.50 each. The extra 0.02 will be added to Theo’s and Priya’s shares, one cent each.'],
+    [[YOU, THEO], '2.50 each. The extra 0.02 will be added to Theo’s and your shares, one cent each.'],
+    [[THEO, PRIYA, INES, MAYA], '2.50 each. The extra 0.04 will be added to Theo’s, Priya’s, Inés’s and Maya’s shares, one cent each.'],
+    [[YOU, THEO, PRIYA, INES], '2.50 each. The extra 0.04 will be added to Theo’s, Priya’s, Inés’s and your shares, one cent each.'],
+  ])('names who gets a cent, my share always last (owner, 2026-12-05): %#', (up, expected) => {
+    expect(line(up)).toBe(expected)
   })
 
   it('says each share alone when nothing is left over', () => {
@@ -141,7 +144,7 @@ describe('perHead: names everyone who gets a leftover cent (assertion 22)', () =
 
   it('a currency with no cents drops "one cent each"', () => {
     const shares = splitEqually(11, [YOU.id, THEO.id, PRIYA.id], 1).shares
-    expect(text(perHead(shares, [YOU, THEO, PRIYA], YOU.id, 0))).toMatch(/^3 each\. The extra 2 goes on \S+ and \S+ shares\.$/)
+    expect(text(perHead(shares, [YOU, THEO, PRIYA], YOU.id, 0))).toMatch(/^3 each\. The extra 2 will be added to \S+ and \S+ shares\.$/)
   })
 
   it('names the one person who has it all', () => {

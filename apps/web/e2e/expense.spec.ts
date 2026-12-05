@@ -60,7 +60,7 @@ test.describe('expense detail (07-expense-*)', () => {
     await expect(button(page, 'Save 42.50')).toBeVisible()
     await typeAmount(page, '46')
     await expect(page.locator('[data-was]')).toHaveText('Was 42.50')
-    await expect(page.locator('[data-per-head]')).toHaveText(/^5\.11 each\. The extra 0\.01 goes on \S+ share\.$/)
+    await expect(page.locator('[data-per-head]')).toHaveText(/^5\.11 each\. The extra 0\.01 will be added to \S+ share\.$/)
     expect(await moveElements(page)).toEqual([])
     await expectScreenAssertions(page)
     await tap(page, button(page, 'Save 46.00'))
