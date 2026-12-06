@@ -521,6 +521,8 @@ test('with no expenses, the balance shows the join lines under History, with See
 
   // The first expense: Recent takes over, and the join lines are in History only.
   await a.goto(`/g/${id}`)
+  // The dev server installs the test hook later; without it `spend` silently does nothing.
+  await a.waitForFunction(() => window.tally !== undefined)
   await a.evaluate(() => window.tally?.spend({ amountMinor: 900, paidBy: 'Aleks R.', description: 'Ferry' }))
   await expect(a.getByRole('heading', { name: 'Recent' })).toBeVisible()
   await expect(a.locator('[data-joined]')).toHaveCount(0)
