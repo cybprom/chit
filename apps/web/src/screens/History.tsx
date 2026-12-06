@@ -1,4 +1,4 @@
-// The group history (05-history-2), reached by "See all" on the balance. Days are the dates
+// The group history (05-history-2), reached by "See all" on the balance (DESIGN §10.41). Days are the dates
 // people gave; within a day, rows say who paid and anything not sent yet. Never a dark card
 // (assertion 07), never a clock (assertion 15).
 import type { GroupId } from 'chit-ledger'
@@ -24,7 +24,7 @@ const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 const BUTTON = `focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 
 // 04-join-7's line: a quiet card, never the dark card (assertion 07: never in history).
-function Joined({ line, onNot }: { line: JoinLine; onNot: (event: { currentTarget: HTMLElement }) => void }) {
+export function Joined({ line, onNot }: { line: JoinLine; onNot: (event: { currentTarget: HTMLElement }) => void }) {
   return (
     <div data-joined className="flex items-center gap-12 rounded-row border border-line bg-surface p-16">
       <Initials face={line.face} size="dense" />
@@ -43,7 +43,7 @@ function Joined({ line, onNot }: { line: JoinLine; onNot: (event: { currentTarge
 
 // "Not Theo?" (DESIGN §10.3): Theo may remove the phone, with the short undo; anyone else can
 // invite Theo again, so the real Theo can join and remove it (ADR-0022).
-function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; line: JoinLine; onClose: () => void; returnTo: { current: HTMLElement | null } }) {
+export function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; line: JoinLine; onClose: () => void; returnTo: { current: HTMLElement | null } }) {
   const view = useView(ledger)
   const [invite, setInvite] = useState<Invite | null>(null)
   const removing = useShortUndo((device: string) => ledger.replica.removePhone(device))

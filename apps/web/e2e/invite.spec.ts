@@ -486,3 +486,43 @@ test('a link nobody used can be cancelled with the short undo; opening it then s
   expect((await sent(m)).at(-1)).toBe('Hi Aleks, my Tally invite to Lisbon, March was cancelled. Could you send me a new link?')
   await Promise.all([aleks.close(), maya.close()])
 })
+
+test('with no expenses, the balance shows the join lines under History, with See all, until the first expense (DESIGN §10.41)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const aleks = await browser.newContext()
+  const a = await aleks.newPage()
+  const id = await seed(a, { ...GROUP, spends: [] })
+  await expect(a.getByText('No expenses yet')).toBeVisible()
+  await expect(a.getByRole('heading', { name: 'History' })).toHaveCount(0)
+  const url = await inviteFor(a, 'Theo B.')
+  await expect(a.locator(footer)).toHaveText('Up to date')
+
+  const theo = await browser.newContext()
+  const t = await theo.newPage()
+  await ready(t)
+  expect(await t.evaluate((url) => window.tally?.join(url), url)).toBe('joined')
+
+  await a.goto(`/g/${id}`)
+  const joined = a.locator('[data-joined]')
+  await expect(joined).toHaveText(['TA new phone joined as Theo B.joined from your invite while you were awayNot Theo?'], { timeout: 30_000 })
+  await expect(a.getByRole('heading', { name: 'History' })).toBeVisible()
+  await expect(a.getByText('No expenses yet')).toBeVisible()
+  await expectScreenAssertions(a)
+  expect(await movePixels(a)).toBe(0)
+  await joined.getByRole('button', { name: 'Not Theo?' }).click()
+  await expect(a.getByRole('dialog', { name: 'Not Theo?' })).toContainText('only Theo can remove that phone')
+  await a.keyboard.press('Escape')
+  await a.getByRole('link', { name: 'See all' }).click()
+  await expect(a).toHaveURL(/\/history$/)
+
+  // Theo's phone, past the one-time joined note, says it as this phone.
+  await t.goto(`/g/${id}`)
+  await expect(t.locator('[data-joined]')).toHaveText(['YThis phone joined as Theo B.from Aleks’s invite'], { timeout: 30_000 })
+
+  // The first expense: Recent takes over, and the join lines are in History only.
+  await a.goto(`/g/${id}`)
+  await a.evaluate(() => window.tally?.spend({ amountMinor: 900, paidBy: 'Aleks R.', description: 'Ferry' }))
+  await expect(a.getByRole('heading', { name: 'Recent' })).toBeVisible()
+  await expect(a.locator('[data-joined]')).toHaveCount(0)
+  await Promise.all([aleks.close(), theo.close()])
+})

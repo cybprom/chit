@@ -1546,6 +1546,12 @@ For each: what is missing, and the principle that should guide the choice.
     and your share always last. With one cent there is one share and no "one cent each":
     "The extra 0.01 will be added to Tayo’s share." / "…to your share." With two: "Tayo’s
     and your shares". A currency with no minor unit drops "one cent each".
+41. **Reaching History with no expenses. Decided (owner, 2026-12-07); not drawn.** History
+    is otherwise reached only by "See all" on Recent, which an empty group does not have.
+    There, below the empty state, a "History" section with "See all" shows the join lines
+    themselves (`04-join-7`'s card, "Not Theo?" included), newest first. It is absent when
+    there are none, and while the one-time "You joined as …" note shows. From the first
+    expense, Recent takes its place and the join lines are in History only.
 
 ### Old item numbers
 

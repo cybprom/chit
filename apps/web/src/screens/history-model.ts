@@ -103,3 +103,9 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
   sections.sort((a, b) => compareText(b.date, a.date))
   return { group: view.group?.name ?? '', sections }
 }
+
+// The join lines alone, newest day first: the balance shows them while it has no Recent list
+// (DESIGN §10.41).
+export function joinLines(view: View, me: MemberId, today: string, phones: Phones): readonly JoinLine[] {
+  return historyScreen(view, me, today, () => false, phones).sections.flatMap((s) => s.joins)
+}

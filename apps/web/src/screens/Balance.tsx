@@ -2,9 +2,9 @@
 // pieces. The obligation is derived once, here; everything signal-coloured receives it as
 // data (ADR-0015, DESIGN §10.1).
 import type { GroupId } from 'chit-ledger'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { forgetJoined, justJoined, type Ledger } from '../ledger/device.ts'
-import { useLedger, useView } from '../ledger/hooks.ts'
+import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
 import { addPath, expensePath, historyPath, navigate, peoplePath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
@@ -21,6 +21,10 @@ import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
 import { joinedNote } from './join-model.ts'
+import { Joined, NotThem } from './History.tsx'
+import { type JoinLine, joinLines } from './history-model.ts'
+import { dayOfIn, thisPhoneIn } from './People.tsx'
+import { isoDate } from '../when.ts'
 
 const EMPTY_TITLE = 'No expenses yet'
 const EMPTY_BODY = 'Add the first one. Everyone sees it on their own phone once they’re online.'
@@ -95,6 +99,34 @@ function Owed({ owed }: { owed: OwedSection }) {
   )
 }
 
+// With no Recent list, "See all" would be the only way to History: its join lines show here
+// instead, so a phone that joined as someone is not hidden (DESIGN §10.41).
+function Joins({ ledger }: { ledger: Ledger }) {
+  const view = useView(ledger)
+  const device = useThisDevice()
+  const [today] = useState(() => isoDate(new Date()))
+  const [not, setNot] = useState<JoinLine | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  if (device === undefined) return null
+  const lines = joinLines(view, ledger.replica.member, today, { dayOf: dayOfIn(ledger), thisPhone: thisPhoneIn(device) })
+  if (lines.length === 0) return null
+  return (
+    <ListSection label="History" action={<SectionLink href={historyPath(ledger.replica.group)}>See all</SectionLink>}>
+      {lines.map((line) => (
+        <Joined
+          key={line.event}
+          line={line}
+          onNot={(event) => {
+            opener.current = event.currentTarget
+            setNot(line)
+          }}
+        />
+      ))}
+      {not !== null && <NotThem ledger={ledger} line={not} onClose={() => setNot(null)} returnTo={opener} />}
+    </ListSection>
+  )
+}
+
 function BalanceOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const me = ledger.replica.member
@@ -144,6 +176,8 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
           </ListSheet>
         </ListSection>
       )}
+      {/* The joined note already says this phone joined, once. */}
+      {screen.recent.length === 0 && joinedAs === undefined && <Joins ledger={ledger} />}
     </Page>
   )
 }

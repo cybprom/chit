@@ -1,7 +1,7 @@
 import type { MemberId, PhoneView, View } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
 import { testGroup } from '../testing/group.ts'
-import { historyScreen, notThemSheet } from './history-model.ts'
+import { historyScreen, joinLines, notThemSheet } from './history-model.ts'
 
 const TODAY = '2026-11-26'
 const never = () => false
@@ -81,5 +81,15 @@ describe('removing the phone that joined (ADR-0022, DESIGN §10.3)', () => {
     const g = await group()
     const view = withPhone(g.replica.getSnapshot(), g.me, g.id('Priya S.'), null, 'r-x:1', 'r-me:4')
     expect(notThemSheet(view, g.me, 'r-x:1')).toEqual({ title: 'Not you?', body: 'That phone was removed from Ski house, Jan.', remove: null, invite: null })
+  })
+})
+
+describe('the join lines on the balance, when it has no Recent list (DESIGN §10.41)', () => {
+  it('lists every join line, newest day first, and nothing for a group with none', async () => {
+    const g = await group()
+    expect(joinLines(g.replica.getSnapshot(), g.me, TODAY, { dayOf: () => TODAY, thisPhone: never })).toEqual([])
+    const two = withPhone(withPhone(g.replica.getSnapshot(), g.id('Theo Brandt'), g.me, null, 'r-theo:1'), g.id('Priya S.'), g.me, null, 'r-priya:1')
+    const days: Record<string, string> = { 'r-theo:1': '2026-11-20', 'r-priya:1': '2026-11-25' }
+    expect(joinLines(two, g.me, TODAY, { dayOf: (e) => days[e], thisPhone: never }).map((l) => l.title)).toEqual(['A new phone joined as Priya S.', 'A new phone joined as Theo Brandt'])
   })
 })
