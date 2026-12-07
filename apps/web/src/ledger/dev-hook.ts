@@ -74,6 +74,18 @@ export const devHook = {
       date: e.words.date,
     })
   },
+  // What it was for, everything else as it is. Beside a concurrent amount change, a merge.
+  async retitle(description: string, to: string): Promise<void> {
+    const ledger = await current()
+    const e = liveExpense(ledger, description)
+    await ledger.replica.editExpense(e.id, {
+      amountMinor: e.money.amountMinor,
+      payers: e.money.payers,
+      split: { kind: 'equal', members: e.money.split.shares.map((share) => share.member) },
+      description: to,
+      date: e.words.date,
+    })
+  },
   async remove(description: string): Promise<void> {
     const ledger = await current()
     await ledger.replica.removeExpense(liveExpense(ledger, description).id)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editPath, expensePath, historyPath, PASTE_LINK_PATH, peoplePath, routeOf } from './route.ts'
+import { choosePath, editPath, expensePath, mergedPath, historyPath, PASTE_LINK_PATH, peoplePath, routeOf } from './route.ts'
 
 describe('routeOf: a path to a screen', () => {
   it('names the four routes', () => {
@@ -14,12 +14,16 @@ describe('routeOf: a path to a screen', () => {
     expect(routeOf('/join')).toEqual({ screen: 'paste-link' })
     expect(routeOf('/g/0a1b2c/e/9f8e')).toEqual({ screen: 'expense', group: '0a1b2c', expense: '9f8e' })
     expect(routeOf('/g/0a1b2c/e/9f8e/edit')).toEqual({ screen: 'edit-expense', group: '0a1b2c', expense: '9f8e' })
+    expect(routeOf('/g/0a1b2c/e/9f8e/choose')).toEqual({ screen: 'choose', group: '0a1b2c', expense: '9f8e' })
+    expect(routeOf('/g/0a1b2c/e/9f8e/merged')).toEqual({ screen: 'merged', group: '0a1b2c', expense: '9f8e' })
   })
 
   it('builds the paths it reads', () => {
     expect(routeOf(historyPath('0a1b2c'))).toEqual({ screen: 'history', group: '0a1b2c' })
     expect(routeOf(expensePath('0a1b2c', '9f8e'))).toEqual({ screen: 'expense', group: '0a1b2c', expense: '9f8e' })
     expect(routeOf(editPath('0a1b2c', '9f8e'))).toEqual({ screen: 'edit-expense', group: '0a1b2c', expense: '9f8e' })
+    expect(routeOf(choosePath('0a1b2c', '9f8e'))).toEqual({ screen: 'choose', group: '0a1b2c', expense: '9f8e' })
+    expect(routeOf(mergedPath('0a1b2c', '9f8e'))).toEqual({ screen: 'merged', group: '0a1b2c', expense: '9f8e' })
     expect(routeOf(peoplePath('0a1b2c'))).toEqual({ screen: 'people', group: '0a1b2c' })
     expect(routeOf(PASTE_LINK_PATH)).toEqual({ screen: 'paste-link' })
   })
@@ -31,7 +35,7 @@ describe('routeOf: a path to a screen', () => {
   })
 
   it('anything else is no screen, which renders --field (DESIGN §10.8)', () => {
-    for (const path of ['/g/', '/g/a/b', '/groups', '/G/abc', '//', '/new/x', '/g/a/add/x', '/g//add', '/g/a/e', '/g/a/e/', '/g/a/e/b/c', '/g/a/history/x', '/g/a/e/b/edit/x']) {
+    for (const path of ['/g/', '/g/a/b', '/groups', '/G/abc', '//', '/new/x', '/g/a/add/x', '/g//add', '/g/a/e', '/g/a/e/', '/g/a/e/b/c', '/g/a/history/x', '/g/a/e/b/edit/x', '/g/a/e/b/choose/x', '/g/a/e/b/chose']) {
       expect(routeOf(path)).toEqual({ screen: 'none' })
     }
   })

@@ -9,6 +9,8 @@ export type Route =
   | { readonly screen: 'history'; readonly group: GroupId }
   | { readonly screen: 'expense'; readonly group: GroupId; readonly expense: ExpenseId }
   | { readonly screen: 'edit-expense'; readonly group: GroupId; readonly expense: ExpenseId }
+  | { readonly screen: 'choose'; readonly group: GroupId; readonly expense: ExpenseId }
+  | { readonly screen: 'merged'; readonly group: GroupId; readonly expense: ExpenseId }
   | { readonly screen: 'people'; readonly group: GroupId }
   | { readonly screen: 'join' }
   | { readonly screen: 'paste-link' }
@@ -30,9 +32,10 @@ export function routeOf(pathname: string): Route {
   if (rest === '/add') return { screen: 'add-expense', group }
   if (rest === '/history') return { screen: 'history', group }
   if (rest === '/people') return { screen: 'people', group }
-  const [, expense, edit] = /^\/e\/([^/]+)(\/edit)?$/.exec(rest) ?? []
+  const [, expense, then] = /^\/e\/([^/]+)(?:\/(edit|choose|merged))?$/.exec(rest) ?? []
   if (expense === undefined) return { screen: 'none' }
-  return edit === undefined ? { screen: 'expense', group, expense } : { screen: 'edit-expense', group, expense }
+  if (then === undefined) return { screen: 'expense', group, expense }
+  return { screen: then === 'edit' ? 'edit-expense' : then === 'choose' ? 'choose' : 'merged', group, expense }
 }
 
 export const groupPath = (group: GroupId): string => `/g/${group}`
@@ -42,6 +45,8 @@ export const peoplePath = (group: GroupId): string => `/g/${group}/people`
 export const PASTE_LINK_PATH = '/join'
 export const expensePath = (group: GroupId, expense: ExpenseId): string => `/g/${group}/e/${expense}`
 export const editPath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/edit`
+export const choosePath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/choose`
+export const mergedPath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/merged`
 
 export const onNavigate = (listener: () => void): (() => void) => {
   addEventListener('popstate', listener)

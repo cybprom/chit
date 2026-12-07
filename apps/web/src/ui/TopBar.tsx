@@ -31,6 +31,13 @@ export const trails = {
   people: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'People' }],
   pasteLink: [TALLY, GROUPS, { label: 'Invite link' }],
   expense: (group: string, name: string, title: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: title }],
+  choose: (group: string, name: string, expense: string, title: string): Crumb[] => [
+    TALLY,
+    GROUPS,
+    { label: name, href: groupPath(group) },
+    { label: title, href: expensePath(group, expense) },
+    { label: 'Choose a version' },
+  ],
   editExpense: (group: string, name: string, expense: string, title: string): Crumb[] => [
     TALLY,
     GROUPS,

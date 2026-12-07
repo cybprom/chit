@@ -23,3 +23,24 @@ export function extraOf(shares: readonly Share[]): readonly MemberId[] {
   const base = Math.min(...shares.map((s) => s.amountMinor))
   return shares.filter((s) => s.amountMinor > base).map((s) => s.member)
 }
+
+export type Merge = { readonly key: string; readonly events: readonly [ExpenseEvent, ExpenseEvent] }
+
+// The latest pair of edits whose authors had not seen each other and that changed different
+// groups, so both were kept with nothing to choose (08-merged-no-clash; ADR-0016). None while
+// contested or removed, and none that a resolution decided between.
+export function mergeOf(e: ExpenseView): Merge | null {
+  if (e.status !== 'live' || e.contested.length > 0) return null
+  const decided = new Set(e.history.flatMap((event) => event.between))
+  const edits = e.history.filter((event) => event.kind === 'changed' && !decided.has(event.id))
+  for (let j = edits.length - 1; j > 0; j--) {
+    const b = edits[j]
+    for (let i = j - 1; i >= 0; i--) {
+      const a = edits[i]
+      if (a === undefined || b === undefined || !a.unseen.includes(b.id)) continue
+      if (a.groups.some((g) => b.groups.includes(g))) continue
+      return { key: `${e.id}:${a.id}:${b.id}`, events: [a, b] }
+    }
+  }
+  return null
+}

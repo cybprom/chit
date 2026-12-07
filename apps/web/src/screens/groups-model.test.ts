@@ -103,6 +103,8 @@ describe('groupsScreen: 02-groups-list-default', () => {
     expect(card?.title).toMatch(/^Lisbon, March: Boat ticket has /)
     expect(card?.action).toBe('Choose a version')
     expect(card?.body.join('')).toMatch(/It needs someone to choose\.$/)
+    // One contested expense: its button opens that expense's decision screen.
+    expect(card?.expense).toBe(card?.id)
     const named = [...(s.needs?.rows ?? []), ...s.ticking, ...(s.settled?.rows ?? [])].map((r) => r.name)
     expect(named).not.toContain('Lisbon, March')
   })
@@ -171,6 +173,8 @@ describe('groupsScreen: lines and counts', () => {
     const both = { ...g, view: { ...g.view, expenses: g.view.expenses.map((e) => ({ ...e, contested: ['money' as const] })) } }
     const s = screenOf([both])
     expect(s.contested.map((c) => [c.title, c.body.join('')])).toEqual([['Lisbon: two expenses have more than one version', 'They need someone to choose.']])
+    // Several: the group, where each has its own card (owner, 2026-12-07).
+    expect(s.contested[0]?.expense).toBeNull()
   })
 })
 

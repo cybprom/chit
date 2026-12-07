@@ -2,6 +2,7 @@
 import { BACKOFF, backoffDelay, deviceIdOf, type GroupId, type JoinRefused, type JoinWaiting, Replica, type ReplicaOptions, type Runtime, SyncDriver } from 'chit-ledger'
 import { IdbSigner, IdbStorage } from 'chit-ledger-idb'
 import { WebSocketTransport } from 'chit-ledger-ws'
+import { mergeOf } from '../expense.ts'
 import type { InviteLink } from '../invite-link.ts'
 import { SyncStore } from './sync-store.ts'
 
@@ -67,7 +68,42 @@ const publish = (next: DeviceSnapshot) => {
 // Every group this device holds an identity in, once its replica is open.
 const known = new Set<Ledger>()
 
+// Merges this phone has not been told about yet, by expense: shown once on the balance (owner,
+// 2026-12-07). Only a merge on an expense this phone already held counts, so a phone that
+// joins, or opens with merges already stored, is not told about the past. Kept in memory,
+// like the joined note.
+const untold = new Map<GroupId, Set<string>>()
+
+function watchMerges(replica: Replica): void {
+  const told = new Set<string>()
+  const held = new Set<string>()
+  const pending = new Set<string>()
+  untold.set(replica.group, pending)
+  const look = () => {
+    for (const e of replica.getSnapshot().expenses) {
+      const merge = mergeOf(e)
+      if (merge !== null && !told.has(merge.key)) {
+        told.add(merge.key)
+        if (held.has(e.id)) pending.add(e.id)
+      }
+      held.add(e.id)
+    }
+  }
+  look()
+  replica.subscribe(look)
+}
+
+// Takes the merges not yet told for a group, so each is told once.
+export function takeMerges(group: GroupId): readonly string[] {
+  const pending = untold.get(group)
+  if (pending === undefined || pending.size === 0) return []
+  const taken = [...pending]
+  pending.clear()
+  return taken
+}
+
 const started = (replica: Replica): Ledger => {
+  watchMerges(replica)
   const driver = new SyncDriver(replica, { transport: transport(), runtime, url: urlOf(replica.group) })
   const ledger = { replica, sync: new SyncStore(replica, driver, runtime), driver }
   driver.start()

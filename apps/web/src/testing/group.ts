@@ -1,8 +1,9 @@
 // A real Replica over memory adapters, for tests that need a View the fold produced.
-import { ManualRuntime, type MemberId, MemorySigner, MemoryStorage, Replica, type View } from 'chit-ledger'
+import { ManualRuntime, type MemberId, MemorySigner, MemoryStorage, Replica, type ReplicaOptions, type View } from 'chit-ledger'
 
 export type TestGroup = {
   readonly replica: Replica
+  readonly options: ReplicaOptions
   readonly me: MemberId
   readonly id: (name: string) => MemberId
   member(name: string): Promise<MemberId>
@@ -10,10 +11,8 @@ export type TestGroup = {
 }
 
 export async function testGroup(you = 'Aleks R.', currency = 'EUR', name = 'Lisbon, March', seed = 7): Promise<TestGroup> {
-  const replica = await Replica.createGroup(
-    { storage: new MemoryStorage(), runtime: new ManualRuntime(seed), signer: new MemorySigner('me') },
-    { name, currency, member: you },
-  )
+  const options: ReplicaOptions = { storage: new MemoryStorage(), runtime: new ManualRuntime(seed), signer: new MemorySigner('me') }
+  const replica = await Replica.createGroup(options, { name, currency, member: you })
   const ids = new Map<string, MemberId>([[you, replica.member]])
   const id = (name: string): MemberId => {
     const found = ids.get(name)
@@ -22,6 +21,7 @@ export async function testGroup(you = 'Aleks R.', currency = 'EUR', name = 'Lisb
   }
   return {
     replica,
+    options,
     me: replica.member,
     id,
     member: async (name) => {
@@ -39,6 +39,32 @@ export async function testGroup(you = 'Aleks R.', currency = 'EUR', name = 'Lisb
       })
     },
   }
+}
+
+// Phones that write without seeing each other, then meet, as sync would leave them. A phone
+// is reopened from its storage to read what it was given.
+export type Phone = { readonly replica: Replica; readonly options: ReplicaOptions }
+
+export const phoneOf = (g: TestGroup): Phone => ({ replica: g.replica, options: g.options })
+
+// Another member's phone holding the same records. The key is the core's identity key.
+export async function otherPhone(from: Phone, member: MemberId, seed: number): Promise<Phone> {
+  const storage = new MemoryStorage()
+  await storage.setMeta(`member:${from.replica.group}`, member)
+  await storage.append(from.replica.group, [...from.replica.records()])
+  const options = { storage, runtime: new ManualRuntime(seed), signer: new MemorySigner(`phone-${seed}`) }
+  return { replica: await Replica.open(options, from.replica.group), options }
+}
+
+export async function meet(a: Phone, b: Phone): Promise<[Phone, Phone]> {
+  const { group } = a.replica
+  const missing = (to: Phone, from: Phone) => from.replica.records().filter((r) => to.replica.records().every((x) => x.dot.replica !== r.dot.replica || x.dot.seq !== r.dot.seq))
+  await a.options.storage.append(group, missing(a, b))
+  await b.options.storage.append(group, missing(b, a))
+  return [
+    { replica: await Replica.open(a.options, group), options: a.options },
+    { replica: await Replica.open(b.options, group), options: b.options },
+  ]
 }
 
 // The fold needs two replicas editing at once to contest an expense; screens only read the

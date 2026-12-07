@@ -76,6 +76,33 @@ describe('expense detail (07-expense-2)', () => {
     expect(screenOf(g, id).contested).toBeNull()
   })
 
+  // 08-not-counted-unknown-person, without the name: the record carries only an id, and adding
+  // that member is not in v1 (owner, 2026-12-07). Only another client writes one; Edit stays.
+  it('names someone not in the group: says it counts for nothing and how Edit fixes it', async () => {
+    const { g, id } = await skiHouse()
+    const view = g.replica.getSnapshot()
+    // Someone else's share goes to the stranger; mine stays, and still counts for nothing.
+    const stranger = (shares: readonly { member: string; amountMinor: number }[]) => {
+      const other = shares.findIndex((s) => s.member !== g.me)
+      return shares.map((s, i) => (i === other ? { ...s, member: 'f00d' } : s))
+    }
+    const shared: View = {
+      ...view,
+      expenses: view.expenses.map((e) => (e.id !== id || e.money === null ? e : { ...e, uncounted: 'unknown-member', money: { ...e.money, split: { ...e.money.split, shares: stranger(e.money.split.shares) } } })),
+    }
+    const s = screenOf(g, id, shared)
+    expect(s.uncounted).toBe('This counts for nothing yet: it is split with someone who isn’t in this group. Edit it to leave them out.')
+    expect(s.actions).toEqual({ kind: 'live', edit: true })
+    expect(s.share).toBe('0.00')
+
+    const paid: View = {
+      ...view,
+      expenses: view.expenses.map((e) => (e.id !== id || e.money === null ? e : { ...e, uncounted: 'unknown-member', money: { ...e.money, payers: [{ member: 'f00d', amountMinor: e.money.amountMinor }] } })),
+    }
+    expect(screenOf(g, id, paid).uncounted).toBe('This counts for nothing yet: it was paid by someone who isn’t in this group. Edit it to change who paid.')
+    expect(screenOf(g, id).uncounted).toBeNull()
+  })
+
   it('names the payers with what each paid when several paid', async () => {
     const { g, input } = await skiHouse()
     const theo = g.id('Theo B.')

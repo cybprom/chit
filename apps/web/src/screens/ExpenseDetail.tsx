@@ -6,10 +6,10 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { currencyOf } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useView } from '../ledger/hooks.ts'
-import { editPath, groupPath, navigate } from '../route.ts'
+import { choosePath, editPath, groupPath, navigate } from '../route.ts'
 import { shownValues } from '../expense.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
-import { Archive } from '../ui/icons.tsx'
+import { Archive, CircleSlash } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { ListSection, listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -131,7 +131,18 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
           <span className="min-w-0">{screen.removedNote}</span>
         </p>
       )}
-      {screen.contested !== null && <AttendCard title={screen.contested.title} body={screen.contested.body} action={screen.contested.action} />}
+      {screen.contested !== null && (
+        <AttendCard title={screen.contested.title} body={screen.contested.body} action={screen.contested.action} onAction={() => navigate(choosePath(replica.group, expense))} />
+      )}
+      {/* Counts for nothing, and only an edit can fix it: a quiet card, never the dark one (08-not-counted; DESIGN §10.11). */}
+      {screen.uncounted !== null && (
+        <p className="flex items-start gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink">
+          <span className="text-ink-secondary">
+            <CircleSlash size={18} />
+          </span>
+          <span className="min-w-0">{screen.uncounted}</span>
+        </p>
+      )}
       <ul className="rounded-card bg-surface px-4">
         <Detail label="When">
           <span className="truncate">

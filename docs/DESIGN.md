@@ -1370,7 +1370,12 @@ For each: what is missing, and the principle that should guide the choice.
    yet; once a member has a phone, only that member.
 7. **An unknown name on an expense. Decided 2026-11-23 (owner).** "Pick who Rui is" (mapping
    a typed name to an existing member) is not in v1. `08-not-counted-unknown-person` offers
-   only "Add Rui to the group".
+   only "Add Rui to the group". **Amended (owner, 2026-12-07):** not that either. The record
+   names the person by id alone, with no name to add them under, and only another client can
+   write one (the app refuses it, and causal closure, invariant I17, rules out the frame's
+   "reached the group before Rui was added"). The detail explains, in a quiet card, that it
+   counts for nothing because it is split with, or paid by, someone who isn't in this group,
+   and Edit stays, so they can be taken out.
 
 8. **WHEN's value. Answered by the frames (2026-11-23).** The row always shows what the date
    sheet offers: Today, Yesterday, or a date. "Last night" is gone.
@@ -1425,7 +1430,9 @@ For each: what is missing, and the principle that should guide the choice.
 19. **Contested and owing, on the group list.** In `02-groups-list-default` Lisbon is
     contested and appears only as the dark card, though I owe Theo there. Principle,
     carried: one signal per group; the dark card wins; the owed amount appears on the
-    group's own screen.
+    group's own screen. **Decided (owner, 2026-12-07):** the card's "Choose a version" opens
+    that expense's decision screen when the group has one contested expense, and the group
+    (one dark card per expense) when it has several.
 20. **The expanded summary row. Answered by the frames (2026-11-23).** Only the summary row
     keeps the wash; the group rows beneath it are plain (`02-groups-four-need-you-2-expanded`).
 
@@ -1552,6 +1559,13 @@ For each: what is missing, and the principle that should guide the choice.
     themselves (`04-join-7`'s card, "Not Theo?" included), newest first. It is absent when
     there are none, and while the one-time "You joined as …" note shows. From the first
     expense, Recent takes its place and the join lines are in History only.
+42. **Where the merge receipt shows. Decided (owner, 2026-12-07); not drawn.**
+    `08-merged-no-clash` is standalone. It is told once, on the balance, after this phone
+    receives a merge it had not seen: a quiet card with the receipt's head (the merge icon,
+    "Two edits to …, both kept", why nothing needed choosing) that opens the receipt. Only a
+    merge on an expense this phone already held is told, so joining a group tells nothing of
+    its past. The expense detail keeps its usual layout; its history already says each edit
+    was made "without seeing" the other.
 
 ### Old item numbers
 

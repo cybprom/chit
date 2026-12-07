@@ -5,7 +5,7 @@ import { inviteUrl } from '../invite-link.ts'
 import type { DeviceSnapshot, PendingJoin } from '../ledger/device.ts'
 import { useGroups } from '../ledger/hooks.ts'
 import { groupsObligation } from '../obligation.ts'
-import { groupPath, navigate, PASTE_LINK_PATH } from '../route.ts'
+import { choosePath, groupPath, navigate, PASTE_LINK_PATH } from '../route.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { Command } from '../ui/Command.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
@@ -143,8 +143,8 @@ export default function Groups({ device }: { device: DeviceSnapshot }) {
       </header>
       {screen.needs && <Needs needs={screen.needs} />}
       {screen.contested.map((card) => (
-        // Choosing happens on the group's own screen (owner, 2026-11-23).
-        <AttendCard key={card.group} title={card.title} body={card.body} action={card.action} onAction={() => navigate(groupPath(card.group))} />
+        // One contested expense opens its decision screen; several open the group (owner, 2026-12-07).
+        <AttendCard key={card.group} title={card.title} body={card.body} action={card.action} onAction={() => navigate(card.expense === null ? groupPath(card.group) : choosePath(card.group, card.expense))} />
       ))}
       {device.joins.length > 0 && <Waiting joins={device.joins} />}
       {screen.ticking.length > 0 && (

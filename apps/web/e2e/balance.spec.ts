@@ -348,9 +348,27 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   expect(await moveElements(t)).toEqual([])
   await expect(t.locator('main li')).toHaveCount(0)
   await expectScreenAssertions(t)
-  // Choosing happens on the group's own screen.
+  // One contested expense: the list's button opens its decision screen (owner, 2026-12-07).
   await t.getByRole('button', { name: 'Choose a version' }).click()
-  await expect(t.locator('h1')).toHaveText('Lisbon, March')
+  await expect(t.locator('h1')).toHaveText('Two versions of Boat ticket need your decision')
+
+  // 08-conflict-2-decision: the dark card heads it (07); the versions side by side at equal
+  // size, from the same parts; confirm buttons of equal weight naming what each keeps; no
+  // terracotta anywhere, as choosing is not a money move (01, 02, DESIGN §4).
+  expect(await darkCards(t)).toEqual(['attend'])
+  expect(await moveElements(t)).toEqual([])
+  expect(await movePixels(t)).toBe(0)
+  await expect(t.getByRole('region', { name: 'Before' })).toHaveText('Before Boat ticket · 120.00 · paid by AleksSplit between Aleks and you')
+  const versions = t.locator('[data-version]')
+  await expect(versions).toHaveCount(2)
+  const boxes = await versions.evaluateAll((els) => els.map((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height, el.className]))
+  expect(boxes[0]).toEqual(boxes[1])
+  expect((await versions.allTextContents()).sort()).toEqual(['AAlekschanged it120.00 → 150.00Your share75.00', 'YYouremoved it120.00 → removedYour share0.00'])
+  const keep = [button(t, 'Keep Aleks’s 150.00'), button(t, 'Keep my removal')]
+  const looks = await Promise.all(keep.map((b) => b.evaluate((el) => [el.className, el.getBoundingClientRect().width, el.getBoundingClientRect().height])))
+  expect(looks[0]).toEqual(looks[1])
+  await expect(t.getByText('Everyone in the group will see the version you keep.')).toBeVisible()
+  await expectScreenAssertions(t)
 
   // Its detail (07-expense-2): the dark card, no Edit or Remove (ADR-0016), and what happened
   // told by what each had seen, with no clock (assertions 07, 15).
@@ -366,6 +384,81 @@ test('two profiles: an expense changed on one and removed on the other, offline,
     'You changed the amount from 120.00 to 150.00, without seeing Theo’s change.',
   ])
   await expectScreenAssertions(a)
+
+  // Theo keeps Aleks's version: his phone lands on the expense, decided, with no dark card
+  // (08-conflict-3-resolved). Aleks's phone, on the same expense, loses its dark card too.
+  await keep[0]?.click()
+  await expect(t.locator('h1')).toHaveText('Boat ticket')
+  await expect(t.locator('main')).toContainText('150.00')
+  expect(await darkCards(t)).toEqual([])
+  await expect(t.locator('[data-history] li p').last()).toHaveText('You chose Aleks’s version.')
+  await expect(a.locator('[data-history] li p').last()).toHaveText('Theo chose your version.', { timeout: 45_000 })
+  expect(await darkCards(a)).toEqual([])
+  await expect(button(a, 'Edit')).toBeVisible()
+  await expectScreenAssertions(a)
+
+  // Gone everywhere: both balances and both group lists. Theo now owes Aleks 75.00.
+  for (const phone of [a, t]) {
+    await phone.getByRole('link', { name: 'Lisbon, March' }).click()
+    await expect(phone.locator('h1')).toHaveText('Lisbon, March')
+    expect(await darkCards(phone)).toEqual([])
+    await phone.getByRole('link', { name: 'Groups' }).click()
+    // Aleks's phone was seeded at the console, so the list asks first run's question first.
+    if (phone === a) {
+      await phone.getByRole('textbox').fill('Aleks')
+      await button(phone, 'Continue as Aleks').click()
+    }
+    await expect(phone.locator('h1')).toHaveText('Groups')
+    await expect(phone.locator('[data-attend]')).toHaveCount(0)
+  }
+  await expect(t.locator('main')).toContainText('75.00')
+  await close()
+})
+
+test('two profiles: an amount and a description changed offline merge, and each balance says so once (08-merged-no-clash)', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const { a, t, aNet, tNet, close } = await twoPhones(browser)
+  await a.evaluate(() => window.tally?.spend({ amountMinor: 12000, paidBy: 'Aleks R.', description: 'Boat ticket' }))
+  await expect(button(t, 'Pay Aleks 60.00')).toBeVisible({ timeout: 45_000 })
+
+  await aNet.cut()
+  await tNet.cut()
+  await a.evaluate(() => window.tally?.change('Boat ticket', 15000))
+  await t.evaluate(() => window.tally?.retitle('Boat ticket', 'Ferry to Belém'))
+  aNet.restore()
+  tNet.restore()
+
+  const told = (phone: Page) => phone.locator('main a[href$="/merged"]')
+  for (const phone of [a, t]) {
+    await expect(told(phone)).toBeVisible({ timeout: 45_000 })
+    await expect(told(phone)).toContainText('Two edits to Ferry to Belém, both kept')
+    await expect(told(phone)).toContainText('both edited it while offline, but they changed different things, so nothing needed choosing.')
+    // Not contested: no dark card (07). The card carries no signal colour.
+    expect(await darkCards(phone)).toEqual([])
+    expect(await told(phone).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
+    await expectScreenAssertions(phone)
+  }
+  await expect(button(t, 'Pay Aleks 75.00')).toBeVisible()
+
+  // The receipt: the decision screen's geometry, no dark card, no terracotta, no buttons.
+  await told(t).click()
+  await expect(t.locator('h1')).toHaveText('Two edits to Ferry to Belém, both kept')
+  expect(await darkCards(t)).toEqual([])
+  expect(await moveElements(t)).toEqual([])
+  expect(await movePixels(t)).toBe(0)
+  await expect(t.locator('main button')).toHaveCount(0)
+  await expect(t.getByRole('region', { name: 'Before' })).toHaveText('Before Boat ticket · 120.00 · paid by AleksSplit between Aleks and you')
+  const versions = t.locator('[data-version]')
+  await expect(versions).toHaveCount(2)
+  const boxes = await versions.evaluateAll((els) => els.map((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height]))
+  expect(boxes[0]).toEqual(boxes[1])
+  await expect(t.getByRole('region', { name: 'Now' })).toHaveText('NowFerry to Belém150.00Your share is 75.00')
+  await expectScreenAssertions(t)
+
+  // Told once: back on the balance, the card is gone.
+  await t.getByRole('link', { name: 'Lisbon, March' }).click()
+  await expect(t.locator('h1')).toHaveText('Lisbon, March')
+  await expect(told(t)).toHaveCount(0)
   await close()
 })
 

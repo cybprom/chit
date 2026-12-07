@@ -4,6 +4,8 @@ import { useDevice } from './ledger/hooks.ts'
 import { onNavigate, routeOf } from './route.ts'
 import AddExpense, { EditExpense } from './screens/AddExpense.tsx'
 import Balance from './screens/Balance.tsx'
+import CaughtUp from './screens/CaughtUp.tsx'
+import Conflict from './screens/Conflict.tsx'
 import CreateGroup from './screens/CreateGroup.tsx'
 import ExpenseDetail from './screens/ExpenseDetail.tsx'
 import FirstRun from './screens/FirstRun.tsx'
@@ -48,6 +50,10 @@ export function App() {
       return <ExpenseDetail key={`${route.group}/${route.expense}`} group={route.group} expense={route.expense} />
     case 'edit-expense':
       return <EditExpense key={`${route.group}/${route.expense}`} group={route.group} expense={route.expense} />
+    case 'choose':
+      return <Conflict key={`${route.group}/${route.expense}`} group={route.group} expense={route.expense} />
+    case 'merged':
+      return <CaughtUp key={`${route.group}/${route.expense}`} group={route.group} expense={route.expense} />
     case 'specimen':
       return (
         <Suspense fallback={null}>

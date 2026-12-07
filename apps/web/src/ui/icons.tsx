@@ -151,3 +151,18 @@ export const CalendarX = ({ size }: IconProps) => (
     <path d="m10 14 4 4" />
   </Icon>
 )
+
+export const GitMerge = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <circle cx="18" cy="18" r="3" />
+    <circle cx="6" cy="6" r="3" />
+    <path d="M6 21V9a9 9 0 0 0 9 9" />
+  </Icon>
+)
+
+export const CircleSlash = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="9" x2="15" y1="15" y2="9" />
+  </Icon>
+)

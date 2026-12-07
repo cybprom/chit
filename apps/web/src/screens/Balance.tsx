@@ -3,16 +3,17 @@
 // data (ADR-0015, DESIGN §10.1).
 import type { GroupId } from 'chit-ledger'
 import { useEffect, useRef, useState } from 'react'
-import { forgetJoined, justJoined, type Ledger } from '../ledger/device.ts'
+import { forgetJoined, justJoined, type Ledger, takeMerges } from '../ledger/device.ts'
 import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
-import { addPath, expensePath, historyPath, navigate, peoplePath } from '../route.ts'
+import { addPath, choosePath, expensePath, historyPath, mergedPath, navigate, peoplePath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { GroupHeader } from '../ui/GroupHeader.tsx'
 import { Hero } from '../ui/Hero.tsx'
-import { Check, Receipt } from '../ui/icons.tsx'
+import { Check, GitMerge, Receipt } from '../ui/icons.tsx'
+import { Link } from '../ui/Link.tsx'
 import { ListSection, ListSheet, SectionLink } from '../ui/ListSection.tsx'
 import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -20,6 +21,7 @@ import { SettledLine } from '../ui/SettledLine.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
+import { mergeScreen } from './conflict-model.ts'
 import { joinedNote } from './join-model.ts'
 import { Joined, NotThem } from './History.tsx'
 import { type JoinLine, joinLines } from './history-model.ts'
@@ -127,6 +129,44 @@ function Joins({ ledger }: { ledger: Ledger }) {
   )
 }
 
+// Edits that merged with nothing to choose, told once, on the balance this phone is on when it
+// learns of them (owner, 2026-12-07). A quiet card that opens the receipt; no signal colour.
+function Merged({ ledger }: { ledger: Ledger }) {
+  const view = useView(ledger)
+  const { group } = ledger.replica
+  const [today] = useState(() => isoDate(new Date()))
+  const [told, setTold] = useState<readonly string[]>([])
+  // The device's own listener runs first, so what arrives is waiting here to be taken.
+  useEffect(() => {
+    const take = () => {
+      const taken = takeMerges(group)
+      if (taken.length > 0) setTold((before) => [...before, ...taken.filter((id) => !before.includes(id))])
+    }
+    take()
+    return ledger.replica.subscribe(take)
+  }, [ledger, group])
+  return told.flatMap((id) => {
+    const e = view.expenses.find((x) => x.id === id)
+    const screen = e === undefined ? null : mergeScreen(view, ledger.replica.member, e, today)
+    if (screen === null) return []
+    return [
+      <Link
+        key={id}
+        href={mergedPath(group, id)}
+        className="focus-ring flex flex-col gap-10 rounded-row bg-surface p-16 transition-colors duration-(--duration-release) ease-release hover:bg-field active:bg-selected"
+      >
+        <span className="flex items-start gap-10 type-card-title text-ink">
+          <span className="text-ink-secondary">
+            <GitMerge size={18} />
+          </span>
+          <span className="min-w-0">{screen.title}</span>
+        </span>
+        <span className="type-secondary text-ink-secondary">{screen.body}</span>
+      </Link>,
+    ]
+  })
+}
+
 function BalanceOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const me = ledger.replica.member
@@ -142,7 +182,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       trail={trails.group(screen.title)}
       bottom={
         <>
-          {/* Paying and choosing a version are not built: those buttons do nothing yet. */}
+          {/* Paying is not built: that button does nothing yet. */}
           <Actions add={screen.add} onAdd={add} move={screen.move} />
           <GroupFooter ledger={ledger} />
         </>
@@ -158,8 +198,9 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
         </p>
       )}
       {screen.contested.map((card) => (
-        <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} />
+        <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} onAction={() => navigate(choosePath(ledger.replica.group, card.id))} />
       ))}
+      <Merged ledger={ledger} />
       {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}
       {screen.hero && <Hero hero={screen.hero} />}
       {screen.owe && <Owe owe={screen.owe} />}

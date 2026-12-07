@@ -21,6 +21,8 @@ export type ExpenseScreen = {
   readonly glyph: string
   readonly amount: string
   readonly removedNote: string | null
+  // Why it counts for nothing, when it names someone the group does not know (08-not-counted).
+  readonly uncounted: string | null
   readonly when: string
   readonly paidBy: PaidBy
   readonly split: string
@@ -52,7 +54,16 @@ export function titleOf(values: Values, name: (id: MemberId) => string): string 
   return `${listOf(values.money.payers.map((p, i) => (i > 0 && name(p.member) === 'You' ? 'you' : name(p.member))))} paid`
 }
 
-export function expenseScreen(view: View, me: MemberId, e: ExpenseView, today: string, unsent: (event: string) => boolean): ExpenseScreen | null {
+// Adding that person is not in v1: the record names an id with no name (owner, 2026-12-07).
+// Edit takes them out, since the form offers only members.
+function uncountedNote(e: ExpenseView & { readonly uncounted?: unknown }, members: readonly MemberId[]): string | null {
+  if (e.uncounted !== 'unknown-member' || e.money === null) return null
+  const unknown = (x: { member: MemberId }) => !members.includes(x.member)
+  if (e.money.payers.some(unknown)) return 'This counts for nothing yet: it was paid by someone who isn’t in this group. Edit it to change who paid.'
+  return 'This counts for nothing yet: it is split with someone who isn’t in this group. Edit it to leave them out.'
+}
+
+export function expenseScreen(view: View, me: MemberId, e: ExpenseView & { readonly uncounted?: unknown }, today: string, unsent: (event: string) => boolean): ExpenseScreen | null {
   const values = shownValues(e)
   if (values === null) return null
   const { money, words } = values
@@ -72,7 +83,8 @@ export function expenseScreen(view: View, me: MemberId, e: ExpenseView, today: s
   const shares = money.split.shares
   const splitInput =
     money.split.kind === 'equal' ? { kind: 'equal' as const, members: shares.map((s) => s.member) } : money.split.kind === 'exact' ? { kind: 'exact' as const, shares } : { kind: 'percent' as const, parts: [] }
-  const mine = removed ? 0 : (shares.find((s) => s.member === me)?.amountMinor ?? 0)
+  const uncounted = uncountedNote(e, view.members.map((m) => m.id))
+  const mine = removed || uncounted !== null ? 0 : (shares.find((s) => s.member === me)?.amountMinor ?? 0)
 
   // Equal splits only: the others were entered share by share, so no cent is extra.
   const up = money.split.kind === 'equal' && !removed ? people.map((p) => p.id).filter((id) => extraOf(shares).includes(id)) : []
@@ -100,6 +112,7 @@ export function expenseScreen(view: View, me: MemberId, e: ExpenseView, today: s
     removed,
     glyph,
     amount: fig(money.amountMinor),
+    uncounted,
     removedNote: removed && remover !== undefined ? `Removed by ${remover === me ? 'you' : short(remover)}. It no longer counts for anyone.` : null,
     when: dateWords(words.date, today),
     paidBy,

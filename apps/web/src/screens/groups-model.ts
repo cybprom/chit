@@ -28,7 +28,8 @@ export type GroupsSummary = {
 
 export type GroupsScreen = {
   readonly needs: { readonly aside: string | null; readonly rows: readonly GroupRow[]; readonly summary: GroupsSummary | null } | null
-  readonly contested: readonly (ContestedCard & { readonly group: GroupId })[]
+  // `expense`: the one to choose for, or null when several are, and the group is opened instead.
+  readonly contested: readonly (ContestedCard & { readonly group: GroupId; readonly expense: string | null })[]
   readonly ticking: readonly GroupRow[]
   readonly settled: { readonly words: string; readonly rows: readonly GroupRow[] } | null
 }
@@ -60,13 +61,15 @@ function owedLine(e: GroupEntry): string {
   return debts.length === 1 && only !== undefined ? `${firstOf(e.view, only.from)} owes you` : `Owed to you, ${debts.length} people`
 }
 
-// One card per group, however many of its expenses are contested (DESIGN §10.19).
-function contestedOf(e: GroupEntry): ContestedCard & { readonly group: GroupId } {
+// One card per group, however many of its expenses are contested (DESIGN §10.19). With one,
+// its button opens the decision screen; with several, the group (owner, 2026-12-07).
+function contestedOf(e: GroupEntry): ContestedCard & { readonly group: GroupId; readonly expense: string | null } {
   const cards = contestedCards(e.view, e.me, () => ['It needs someone to choose.'])
   const [only] = cards
-  if (cards.length === 1 && only !== undefined) return { ...only, group: e.group, title: `${nameOf(e)}: ${only.title}` }
+  if (cards.length === 1 && only !== undefined) return { ...only, group: e.group, expense: only.id, title: `${nameOf(e)}: ${only.title}` }
   return {
     group: e.group,
+    expense: null,
     id: e.group,
     title: `${nameOf(e)}: ${inWords(cards.length)} expenses have more than one version`,
     body: ['They need someone to choose.'],
