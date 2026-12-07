@@ -1,8 +1,8 @@
 // What the group list shows, as data (02-groups-*). Signal colour comes only from the
 // obligation passed in (DESIGN §10.1).
-import type { GroupId, View } from 'chit-ledger'
+import { compareText, type GroupId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
-import { type ActionSignal, byAmount, byGroupName, type GroupEntry, type GroupsObligation, groupNeed, paysAsOwed, planPays, planPaysMe } from '../obligation.ts'
+import { type ActionSignal, byAmount, byGroupName, confirmObligation, type GroupEntry, type GroupsObligation, groupNeed, paysAsOwed, planPays, planPaysMe, sentBy } from '../obligation.ts'
 import { type Face, faceOf, stack } from '../people.ts'
 import { type ContestedCard, contestedCards, inWords, listOf } from './balance-model.ts'
 
@@ -60,6 +60,13 @@ function oweLine(e: GroupEntry): string {
   return names.length > 2 ? `You owe ${names.length} people` : `You owe ${listOf(names)}`
 }
 
+// The claim waiting for my answer, and its amount (DESIGN §4: the payee's move).
+function asked(e: GroupEntry): { line: string; minor: number } | null {
+  const id = confirmObligation(e.view, e.me)?.payment
+  const p = e.view.payments.find((x) => x.id === id)
+  return p === undefined ? null : { line: `${firstOf(e.view, p.from)} says they sent it`, minor: p.amountMinor }
+}
+
 function owedLine(e: GroupEntry): string {
   const debts = directlyOwedTo(e)
   const net = sum(owedTo(e))
@@ -91,7 +98,11 @@ export function groupsScreen(entries: readonly GroupEntry[], obligation: GroupsO
   const washed = obligation.region === 'summary' ? [] : obligation.region
 
   const oweEntries = entriesOf(obligation.owe)
-  const rows = oweEntries.map((e) => rowOf(e, oweLine(e), sum(owes(e)), washed.includes(e.group) ? obligation.action : undefined))
+  const rows = oweEntries.map((e) => {
+    const signal = washed.includes(e.group) ? obligation.action : undefined
+    const answer = asked(e)
+    return answer === null ? rowOf(e, oweLine(e), sum(owes(e)), signal) : rowOf(e, answer.line, answer.minor, signal)
+  })
   const currencies = new Set(oweEntries.map(currencyCode))
   const [first] = oweEntries
   const summary: GroupsSummary | null =
@@ -101,14 +112,17 @@ export function groupsScreen(entries: readonly GroupEntry[], obligation: GroupsO
           title: `${oweEntries.length} groups need you`,
           line: listOf(oweEntries.map(nameOf)),
           lineOpen: 'Tap a group to open it',
-          // Minor units of two currencies do not add.
-          amount: currencies.size === 1 && first !== undefined ? money(first, oweEntries.reduce((total, e) => total + sum(owes(e)), 0)) : null,
+          // Minor units of two currencies do not add, and a claim to answer is not a sum to pay.
+          amount: currencies.size === 1 && first !== undefined && oweEntries.every((e) => asked(e) === null) ? money(first, oweEntries.reduce((total, e) => total + sum(owes(e)), 0)) : null,
           signal: obligation.action,
           showAll: `Show all ${oweEntries.length}`,
         }
 
   const need = (kind: ReturnType<typeof groupNeed>) => entries.filter((e) => groupNeed(e.view, e.me) === kind)
   const square = need('square').sort(byGroupName)
+  const sent = need('sent')
+    .sort(byGroupName)
+    .map((e) => rowOf(e, `On its way to ${listOf([...new Set(sentBy(e.view, e.me).map((p) => p.to))].sort(compareText).map((id) => firstOf(e.view, id)))}`, sum(sentBy(e.view, e.me)), undefined))
   const owed = need('owed')
     .sort((a, b) => sum(owedTo(b)) - sum(owedTo(a)) || byGroupName(a, b))
     .map((e) => rowOf(e, owedLine(e), sum(owedTo(e)), undefined))
@@ -122,7 +136,7 @@ export function groupsScreen(entries: readonly GroupEntry[], obligation: GroupsO
   return {
     needs: rows.length === 0 ? null : { aside: summary === null ? plural(rows.length, 'group', 'groups') : null, rows, summary },
     contested: entriesOf(obligation.contested).map(contestedOf),
-    ticking: [...owed, ...squareHere, ...empty],
+    ticking: [...sent, ...owed, ...squareHere, ...empty],
     settled: settled.length === 0 ? null : { words: plural(settled.length, 'settled group', 'settled groups'), rows: settled },
   }
 }

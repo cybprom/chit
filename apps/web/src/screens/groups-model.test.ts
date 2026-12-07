@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type GroupEntry, groupsObligation } from '../obligation.ts'
-import { skiHouse, testGroup, withContested } from '../testing/group.ts'
+import { otherPhone, phoneOf, skiHouse, testGroup, withContested } from '../testing/group.ts'
 import { groupsScreen } from './groups-model.ts'
 
 const ME = 'Aleks R.'
@@ -228,5 +228,22 @@ describe('groupsScreen: what the plan asks of me (DESIGN §10.34)', () => {
     const s = screenOf([e])
     expect(s.needs).toBeNull()
     expect(rowsOf(s.ticking)).toEqual([['Porto', 'You’re owed overall', '85.90', undefined]])
+  })
+})
+
+describe('groupsScreen: claims (ADR-0004, DESIGN §4)', () => {
+  it('a claim waiting for my answer needs me, washed; what I sent ticks along as on its way', async () => {
+    seed += 1
+    const g = await testGroup(ME, 'EUR', 'Ski house, Jan', seed)
+    await crowd(g, ['Theo B.'])
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    const theo = await otherPhone(phoneOf(g), g.id('Theo B.'), seed + 500)
+    await theo.replica.claimPayment({ to: g.me, amountMinor: 1800 })
+    const view = theo.replica.getSnapshot()
+    const mine = screenOf([{ group: g.replica.group, view, me: g.me }])
+    expect(rowsOf(mine.needs?.rows ?? [])).toEqual([['Ski house, Jan', 'Theo says they sent it', '18.00', 'action']])
+    const his = screenOf([{ group: g.replica.group, view, me: g.id('Theo B.') }])
+    expect(his.needs).toBeNull()
+    expect(rowsOf(his.ticking)).toEqual([['Ski house, Jan', 'On its way to Aleks', '18.00', undefined]])
   })
 })

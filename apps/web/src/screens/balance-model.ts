@@ -4,6 +4,7 @@ import { compareText, type CountedExpenseView, type Debt, type MemberId, type Vi
 import { amount, currencyOf, firstName } from '../format.ts'
 import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup, paysAsOwed } from '../obligation.ts'
 import { type Face, faceOf as faceIn, stack } from '../people.ts'
+import { heroNote } from './claim-model.ts'
 import type { Segment } from '../ui/Words.tsx'
 
 export type Members = { readonly faces: readonly Face[]; readonly more: number; readonly words: string }
@@ -156,7 +157,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
       ? null
       : state === 'square'
         ? { label: 'Everyone is square', glyph, amount: money(0), note: 'Nothing owed either way.' }
-        : { label: net < 0 ? 'Overall, you owe' : 'Overall, you’re owed', glyph, amount: money(net), note: null }
+        : { label: net < 0 ? 'Overall, you owe' : 'Overall, you’re owed', glyph, amount: money(net), note: heroNote(view, me) }
 
   const recent: RecentRow[] = counted(view)
     .sort((a, b) => b.added - a.added || compareText(b.id, a.id))

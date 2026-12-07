@@ -61,6 +61,13 @@ export const ArrowRight = ({ size }: IconProps) => (
   </Icon>
 )
 
+export const Undo2 = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+  </Icon>
+)
+
 export const ArrowRightLeft = ({ size }: IconProps) => (
   <Icon size={size}>
     <path d="m16 3 4 4-4 4" />

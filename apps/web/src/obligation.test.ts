@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { balanceObligation, type GroupEntry, groupNeed, groupsObligation } from './obligation.ts'
-import { otherPhone, phoneOf, skiHouse, testGroup, withContested } from './testing/group.ts'
+import { balanceObligation, confirmObligation, type GroupEntry, groupNeed, groupsObligation, screenObligation } from './obligation.ts'
+import { meet, otherPhone, phoneOf, skiHouse, testGroup, withContested } from './testing/group.ts'
 
 const ME = 'Aleks R.'
 // Each group its own seed, so each gets its own id.
@@ -130,6 +130,76 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
 })
 
 
+describe('claims in flight: what I have said I sent is not still my move (ADR-0004)', () => {
+  it('a claim in flight for the plan’s payment leaves nothing to pay', async () => {
+    const g = await skiHouse(ME)
+    await g.replica.claimPayment({ to: g.id('Nkem A.'), amountMinor: 2220 })
+    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toBeNull()
+  })
+
+  it('a smaller claim leaves the rest of the plan’s payment', async () => {
+    const g = await testGroup(ME)
+    await g.member('Theo B.')
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    await g.replica.claimPayment({ to: g.id('Theo B.'), amountMinor: 1000 })
+    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toMatchObject({ amount: '8.00', pays: [{ to: g.id('Theo B.'), amountMinor: 800 }] })
+  })
+
+  it('a claim put back counts for nothing: the payment is my move again', async () => {
+    const g = await skiHouse(ME)
+    const id = await g.replica.claimPayment({ to: g.id('Nkem A.'), amountMinor: 2220 })
+    await g.replica.retractPayment(id)
+    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toMatchObject({ words: 'Settle 5 balances', amount: '22.20' })
+  })
+})
+
+describe('confirmObligation: the payee’s answer is a money move (DESIGN §4)', () => {
+  it('a claim to me in flight asks me whether it arrived', async () => {
+    const g = await testGroup(ME)
+    await g.member('Theo B.')
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    const phone = await otherPhone(phoneOf(g), g.id('Theo B.'), 901)
+    const id = await phone.replica.claimPayment({ to: g.me, amountMinor: 1800 })
+    expect(confirmObligation(phone.replica.getSnapshot(), g.me)).toMatchObject({ payment: id })
+    expect(confirmObligation(phone.replica.getSnapshot(), g.id('Theo B.'))).toBeNull()
+  })
+
+  it('not once I said it has not arrived yet, and not for a claim held as a possible duplicate', async () => {
+    const g = await testGroup(ME)
+    await g.member('Theo B.')
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    const theo = await otherPhone(phoneOf(g), g.id('Theo B.'), 902)
+    const id = await theo.replica.claimPayment({ to: g.me, amountMinor: 1800 })
+    const [mine] = await meet(phoneOf(g), theo)
+    await mine.replica.notYetPayment(id)
+    expect(confirmObligation(mine.replica.getSnapshot(), g.me)).toBeNull()
+
+    const h = await testGroup(ME, 'EUR', 'Porto', 903)
+    await h.member('Theo B.')
+    await h.spend(ME, 3600, [ME, 'Theo B.'])
+    const theo2 = await otherPhone(phoneOf(h), h.id('Theo B.'), 904)
+    await theo2.replica.claimPayment({ to: h.me, amountMinor: 1800 })
+    await h.replica.recordPayment({ from: h.id('Theo B.'), amountMinor: 1800 })
+    const [mine2] = await meet(phoneOf(h), theo2)
+    expect(confirmObligation(mine2.replica.getSnapshot(), h.me)).toBeNull()
+  })
+
+  it('the oldest claim first, and it takes the screen’s one move over my own payment (assertion 01)', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Priya S.']) await g.member(name)
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    await g.spend('Priya S.', 10000, [ME, 'Priya S.'])
+    const theo = await otherPhone(phoneOf(g), g.id('Theo B.'), 905)
+    const first = await theo.replica.claimPayment({ to: g.me, amountMinor: 1000 })
+    await theo.replica.claimPayment({ to: g.me, amountMinor: 800 })
+    const view = theo.replica.getSnapshot()
+    expect(balanceObligation(view, g.me)).not.toBeNull()
+    const o = screenObligation(view, g.me)
+    expect(o.confirm?.payment).toBe(first)
+    expect(o.pay).toBeNull()
+  })
+})
+
 const entryOf = async (name: string, build: (g: Awaited<ReturnType<typeof testGroup>>) => Promise<void>): Promise<GroupEntry> => {
   seed += 1
   const g = await testGroup(ME, 'EUR', name, seed)
@@ -144,6 +214,16 @@ const owing = (name: string, minor: number) =>
   })
 
 describe('groupNeed: what a group asks of me (DESIGN §10.32)', () => {
+  it('confirm when a claim to me waits for my answer; sent when what I owe is on its way', async () => {
+    const g = await testGroup(ME, 'EUR', 'Lisbon', 906)
+    await g.member('Theo B.')
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    const phone = await otherPhone(phoneOf(g), g.id('Theo B.'), 907)
+    await phone.replica.claimPayment({ to: g.me, amountMinor: 1800 })
+    expect(groupNeed(phone.replica.getSnapshot(), g.me)).toBe('confirm')
+    expect(groupNeed(phone.replica.getSnapshot(), g.id('Theo B.'))).toBe('sent')
+  })
+
   it('owe when I owe anyone; owed when only owed; square when neither; empty with nothing added', async () => {
     const owe = await owing('Ski house, Jan', 1000)
     expect(groupNeed(owe.view, owe.me)).toBe('owe')

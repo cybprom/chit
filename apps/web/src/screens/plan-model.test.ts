@@ -90,6 +90,38 @@ describe('planScreen: the action view (09-settle-1-action-view)', () => {
   })
 })
 
+describe('planScreen: claiming (09-settle-1 → -2)', () => {
+  it('the button carries the payment it claims', async () => {
+    const g = await skiHouse(ME)
+    expect(planOf(g).claim).toEqual({ to: g.id('Nkem A.'), amountMinor: 2220 })
+  })
+
+  it('with several payments from me, one at a time, largest first: the button claims that one', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Priya S.', 'Inés R.']) await g.member(name)
+    await g.spend('Inés R.', 6000, [ME, 'Inés R.'])
+    await g.spend('Theo B.', 4000, ['Inés R.', 'Theo B.'])
+    await g.spend('Priya S.', 2000, ['Inés R.', 'Priya S.'])
+    const s = planOf(g)
+    expect(s.move?.payments.map((p) => [p.words, p.amount])).toEqual([
+      ['Pay Theo B.', '20.00'],
+      ['Pay Priya S.', '10.00'],
+    ])
+    expect(s.command).toMatchObject({ words: 'I’ve sent Theo', amount: '20.00' })
+    expect(s.claim).toEqual({ to: g.id('Theo B.'), amountMinor: 2000 })
+    await g.replica.claimPayment({ to: g.id('Theo B.'), amountMinor: 2000 })
+    expect(planOf(g).command).toMatchObject({ words: 'I’ve sent Priya', amount: '10.00' })
+  })
+
+  it('what I already said I sent is not asked again', async () => {
+    const g = await skiHouse(ME)
+    await g.replica.claimPayment({ to: g.id('Nkem A.'), amountMinor: 2220 })
+    const s = planOf(g)
+    expect(s.move).toBeNull()
+    expect(s.command).toBeNull()
+  })
+})
+
 describe('planScreen: nothing to simplify (09-settle-nothing-to-simplify)', () => {
   it('the count block says so in the same slot, and the audit link is absent', async () => {
     const g = await flat()

@@ -208,6 +208,16 @@ describe('balanceScreen: the hero', () => {
     expect(screenOf(g).hero).toMatchObject({ label: 'Overall, you owe', amount: '18.00' })
   })
 
+  it('says under the figure what is on its way, and what has not been seen to arrive (09-settle-2, 09-never-arrived-3)', async () => {
+    const g = await theo()
+    const id = await g.replica.claimPayment({ to: g.id('Theo B.'), amountMinor: 1800 })
+    expect(screenOf(g).hero).toMatchObject({ label: 'Overall, you owe', amount: '18.00', note: 'All of it is on its way to Theo' })
+    expect(screenOf(g).move).toBeNull()
+    await g.replica.retractPayment(id)
+    await g.replica.claimPayment({ to: g.id('Theo B.'), amountMinor: 1000 })
+    expect(screenOf(g).hero?.note).toBe('Some of it is on its way to Theo')
+  })
+
   it('groups thousands (DESIGN §3 Long content)', async () => {
     const g = await testGroup(ME)
     await g.member('Theo B.')

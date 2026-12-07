@@ -1,0 +1,89 @@
+// A claim on both phones (09-settle-1 … -3, 09-never-arrived-*), against DESIGN §5.
+import { expect, type Page, test } from '@playwright/test'
+import { expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
+import { twoPhones } from './seed.ts'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const card = (page: Page, name: string | RegExp) => page.getByRole('region', { name })
+const hero = (page: Page) => page.locator('main section').first()
+
+// Theo owes Aleks 18.00, and Theo says he sent it from the plan.
+async function claimed(browser: import('@playwright/test').Browser) {
+  const phones = await twoPhones(browser)
+  const { a, t } = phones
+  await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
+  await button(t, 'Pay Aleks 18.00').click({ timeout: 45_000 })
+  await expect(t.locator('h1')).toHaveText('Settle up')
+  await button(t, 'I’ve sent Aleks 18.00').click()
+  await expect(t.locator('h1')).toHaveText('Lisbon, March')
+  return phones
+}
+
+test('one record: a quiet card on the payer’s phone, the washed question on the payee’s; confirming settles both (01–05, §10.36)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { a, t, close } = await claimed(browser)
+
+  await expect(card(t, '18.00 on its way to Aleks')).toContainText('You said you sent it. It counts as paid once Aleks says it arrived. Nothing else to do.')
+  await expect(hero(t)).toContainText('All of it is on its way to Aleks')
+  // Nothing left for Theo to do: no terracotta anywhere.
+  expect(await movePixels(t)).toBe(0)
+  await expectScreenAssertions(t)
+
+  const asked = card(a, 'Theo says they sent you 18.00')
+  await expect(asked).toContainText('Did it arrive?', { timeout: 45_000 })
+  expect((await moveElements(a)).map((p) => [p.tag, p.fill, p.text])).toEqual([
+    ['SECTION', 'wash', 'TTheo says they sent you 18.00Did it arrive?Yes, it arrivedNot yet'],
+    ['BUTTON', 'terracotta', 'Yes, it arrived'],
+  ])
+  await expectScreenAssertions(a)
+
+  // The short undo: in the control's place, and Undo writes nothing.
+  await button(a, 'Yes, it arrived').click()
+  await expect(asked.getByRole('status')).toContainText(/^Confirmed ·Undo · \ds$/)
+  await asked.getByRole('button', { name: /^Undo/ }).click()
+  await expect(button(a, 'Yes, it arrived')).toBeVisible()
+  await expect(hero(a)).toContainText('18.00')
+
+  await button(a, 'Yes, it arrived').click()
+  await expect(asked).toHaveCount(0, { timeout: 15_000 })
+  await expect(hero(a)).toHaveText('Everyone is square€0.00Nothing owed either way.')
+  await expect(card(t, '18.00 on its way to Aleks')).toHaveCount(0, { timeout: 45_000 })
+  await expect(hero(t)).toHaveText('Everyone is square€0.00Nothing owed either way.')
+  await close()
+})
+
+test('not yet: both phones say so, Put it back is immediate and restates neither claim (09-never-arrived-*)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { a, t, close } = await claimed(browser)
+
+  await button(a, 'Not yet').click({ timeout: 45_000 })
+  const waiting = card(a, 'You said Theo’s 18.00 hasn’t arrived yet')
+  await expect(waiting).toContainText('Theo can see that. Nothing changes until it arrives.')
+  await expect(button(a, 'It’s arrived now')).toBeVisible()
+  expect(await movePixels(a)).toBe(0)
+
+  const missing = card(t, 'Aleks hasn’t received the 18.00 yet')
+  await expect(missing).toContainText('It may still be on its way. If it didn’t go through, put it back and pay again when you can.', { timeout: 45_000 })
+  await expect(hero(t)).toContainText('Sent, but Aleks hasn’t seen it arrive')
+  await expectScreenAssertions(t)
+
+  await button(t, 'Put it back').click()
+  const back = card(t, 'You put the 18.00 back')
+  await expect(back).toHaveText('You put the 18.00 backIt counts as unpaid again, exactly as before. Nothing was lost.')
+  // The move is Theo's again, at once.
+  await expect(button(t, 'Pay Aleks 18.00')).toBeVisible()
+  await expect(waiting).toHaveCount(0, { timeout: 45_000 })
+  await close()
+})
+
+test('keep waiting writes nothing and drops the question from the card', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { a, t, close } = await claimed(browser)
+  await button(a, 'Not yet').click({ timeout: 45_000 })
+  const missing = card(t, 'Aleks hasn’t received the 18.00 yet')
+  await expect(missing).toBeVisible({ timeout: 45_000 })
+  await button(t, 'Keep waiting').click()
+  await expect(missing.getByRole('button')).toHaveCount(0)
+  await expect(missing).toBeVisible()
+  await close()
+})

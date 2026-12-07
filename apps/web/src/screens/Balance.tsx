@@ -5,7 +5,7 @@ import type { GroupId } from 'chit-ledger'
 import { useEffect, useRef, useState } from 'react'
 import { forgetJoined, justJoined, type Ledger, takeMerges } from '../ledger/device.ts'
 import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
-import { balanceObligation } from '../obligation.ts'
+import { screenObligation } from '../obligation.ts'
 import { addPath, choosePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
@@ -21,6 +21,8 @@ import { SettledLine } from '../ui/SettledLine.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
+import { ClaimCards } from './Claim.tsx'
+import { claimCards } from './claim-model.ts'
 import { mergeScreen } from './conflict-model.ts'
 import { joinedNote } from './join-model.ts'
 import { Joined, NotThem } from './History.tsx'
@@ -168,7 +170,10 @@ function Merged({ ledger }: { ledger: Ledger }) {
 function BalanceOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const me = ledger.replica.member
-  const screen = balanceScreen(view, me, balanceObligation(view, me))
+  const obligation = screenObligation(view, me)
+  const screen = balanceScreen(view, me, obligation.pay)
+  const [putBack, setPutBack] = useState<readonly string[]>([])
+  const claims = claimCards(view, me, obligation.confirm, putBack)
   const add = () => navigate(addPath(ledger.replica.group))
   // Said once, on the balance this phone lands on after joining (04-join-4).
   const [joinedAs] = useState(() => justJoined(ledger.replica.group))
@@ -200,6 +205,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       <Merged ledger={ledger} />
       {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}
       {screen.hero && <Hero hero={screen.hero} />}
+      <ClaimCards cards={claims} replica={ledger.replica} onPutBack={(id) => setPutBack((ids) => [...ids, id])} />
       {screen.owe && <Owe owe={screen.owe} plan={planPath(ledger.replica.group)} />}
       {screen.owed && <Owed owed={screen.owed} />}
       {screen.settled && <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />}

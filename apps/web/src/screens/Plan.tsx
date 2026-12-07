@@ -3,10 +3,11 @@
 // terracotta, as drawn, and it repeats my payment (assertions 02, 04). The footer shows, as on
 // every screen with group money (DESIGN §10.12; the frame's missing footer is listed in §9).
 import type { GroupId } from 'chit-ledger'
+import { useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
-import { auditPath, groupPath } from '../route.ts'
+import { auditPath, groupPath, navigate } from '../route.ts'
 import { MoveButton } from '../ui/Actions.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { ArrowRight } from '../ui/icons.tsx'
@@ -16,6 +17,8 @@ import { ListSection, ListSheet, listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { Sentence } from '../ui/Words.tsx'
+import { ClaimCards } from './Claim.tsx'
+import { claimCards } from './claim-model.ts'
 import { type MyMove, type Payment, planScreen } from './plan-model.ts'
 
 // "See every position": the section label's role in --ink, as "See all" is; a 44px target.
@@ -93,6 +96,24 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const { group, member } = ledger.replica
   const screen = planScreen(view, member, balanceObligation(view, member))
+  const [putBack, setPutBack] = useState<readonly string[]>([])
+  // My own claims only: answering a claim to me is the balance's move.
+  const sent = claimCards(view, member, null, putBack).filter((c) => c.kind === 'sent' || c.kind === 'not-arrived' || c.kind === 'put-back')
+  const writing = useRef(false)
+  const claim = async () => {
+    if (screen.claim === null || writing.current) return
+    writing.current = true
+    try {
+      await ledger.replica.claimPayment(screen.claim)
+      // Said as sent on the balance (09-settle-1 → 09-settle-2). A claim moves nothing, so it is
+      // written at once (DESIGN §10.36 applies only to actions a person cannot reverse alone).
+      navigate(groupPath(group))
+    } catch {
+      // Refused: the plan changed under the tap; nothing was written and the screen shows it.
+    } finally {
+      writing.current = false
+    }
+  }
   return (
     <Page
       trail={trails.plan(group, screen.title)}
@@ -100,8 +121,7 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
         <>
           {screen.command !== null && (
             <div className="flex flex-col gap-12">
-              {/* Claiming a payment is not built: this button does nothing yet. */}
-              <MoveButton move={screen.command} />
+              <MoveButton move={screen.command} onMove={claim} />
               {screen.note !== null && <p className="text-center type-secondary text-ink-secondary">{screen.note}</p>}
             </div>
           )}
@@ -117,6 +137,7 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
         </p>
         {screen.move === null && screen.audit && <AuditLink group={group} />}
       </section>
+      <ClaimCards cards={sent} replica={ledger.replica} onPutBack={(id) => setPutBack((ids) => [...ids, id])} />
       {screen.move !== null && <Move move={screen.move} glyph={screen.glyph} audit={screen.audit} group={group} />}
       {screen.others !== null && (
         <ListSection label={screen.others.label} aside={screen.others.aside}>

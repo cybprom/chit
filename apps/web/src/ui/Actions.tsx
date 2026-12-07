@@ -9,6 +9,8 @@ const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 const BUTTON = `focus-ring flex h-button items-center justify-center rounded-pill type-button ${RELEASE}`
 
 export type MoveCommand = { readonly words: string; readonly amount: string; readonly signal: ActionSignal }
+// The payee's answer names no amount: its card does (DESIGN §4, "Yes, it arrived").
+export type MoveWords = { readonly words: string; readonly amount?: string; readonly signal: ActionSignal }
 
 // Terracotta only when handed the screen's signal, and then its words and amount repeat the
 // region's (assertions 02, 04). When the words and amount do not fit beside Add, Add becomes
@@ -70,13 +72,28 @@ export function Actions({ add, onAdd, move, onMove }: { add: string; onAdd: () =
 
 // The money move alone, full width (09-settle-1-action-view): terracotta only because it is
 // handed the screen's signal (assertions 02, 04). A long name truncates; the amount stays.
-export function MoveButton({ move, onMove }: { move: MoveCommand; onMove?: (() => void) | undefined }) {
+export function MoveButton({ move, onMove }: { move: MoveWords; onMove?: (() => void) | undefined }) {
   return (
     <button type="button" onClick={onMove} className={`${BUTTON} w-full gap-8 px-24 ${signalFill(move.signal)}`}>
       <span className="min-w-0 truncate">
         <Words text={move.words} />
-      </span>{' '}
-      <span className="shrink-0 type-figure-button">{move.amount}</span>
+      </span>
+      {move.amount !== undefined && (
+        <>
+          {' '}
+          <span className="shrink-0 type-figure-button">{move.amount}</span>
+        </>
+      )}
+    </button>
+  )
+}
+
+// The other answers on a card: confirm style, outlined (DESIGN §3 States), or the quieter
+// secondary pill the frames draw beside a money move ("Not yet", "Keep waiting").
+export function CardButton({ words, onClick, outlined = false }: { words: string; onClick: () => void; outlined?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className={`${BUTTON} w-full px-24 bg-surface text-ink hover:bg-field active:bg-selected ${outlined ? 'border-ink' : ''}`}>
+      <span className="min-w-0 truncate">{words}</span>
     </button>
   )
 }

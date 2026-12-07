@@ -21,6 +21,8 @@ export type PlanScreen = {
   readonly move: MyMove | null
   readonly others: { readonly label: string; readonly aside: string; readonly rows: readonly Payment[] } | null
   readonly command: Move | null
+  // What the command writes: the claim of my largest payment (one at a time).
+  readonly claim: { readonly to: MemberId; readonly amountMinor: number } | null
   readonly note: string | null
 }
 
@@ -67,9 +69,9 @@ export function planScreen(view: View, me: MemberId, obligation: BalanceObligati
           rows: rest.map((d) => ({ from: face(d.from), to: face(d.to), words: `${capital(first(d.from))} pays ${first(d.to)}`, amount: money(d.amountMinor) })),
         }
 
-  // Claiming is one payment at a time; with several, the claim screens decide (Known broken).
+  // One payment at a time, largest first: the button pairs with exactly one (assertion 04).
   const [only] = pays
-  const one = pays.length === 1 && only !== undefined && obligation !== null
+  const one = only !== undefined && obligation !== null
   return {
     title: view.group?.name ?? '',
     glyph,
@@ -78,6 +80,7 @@ export function planScreen(view: View, me: MemberId, obligation: BalanceObligati
     move,
     others,
     command: one ? { words: `I’ve sent ${first(only.to)}`, amount: money(only.amountMinor), signal: obligation.signal } : null,
+    claim: one ? { to: only.to, amountMinor: only.amountMinor } : null,
     note: one ? `Tally doesn’t move money. ${capital(first(only.to))} confirms when it arrives.` : null,
   }
 }

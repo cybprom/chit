@@ -1,5 +1,5 @@
 // Seeds groups through the dev console hook (window.tally), as a person at the console would.
-import { type BrowserContext, expect, type Page, type WebSocketRoute } from '@playwright/test'
+import { type Browser, type BrowserContext, expect, type Page, type WebSocketRoute } from '@playwright/test'
 import { SYNC_SOCKETS } from './ports.ts'
 
 type Spend = { amountMinor: number; paidBy: string; among?: string[]; description?: string; date?: string }
@@ -143,4 +143,24 @@ export async function link(context: BrowserContext) {
       up = true
     },
   }
+}
+
+// Aleks creates Lisbon, March and invites Theo; Theo joins on a second profile. Both online.
+export async function twoPhones(browser: Browser) {
+  const aleks = await browser.newContext()
+  const theo = await browser.newContext()
+  const a = await aleks.newPage()
+  const t = await theo.newPage()
+  const aNet = await link(aleks)
+  const tNet = await link(theo)
+  await seed(a, { name: 'Lisbon, March', you: 'Aleks R.', others: ['Theo B.'], spends: [] })
+  await expect(a.locator('[data-sync-footer]')).toHaveText('Up to date')
+  const invite = await a.evaluate(() => window.tally?.invite('Theo B.'))
+  if (invite === undefined) throw new Error('no invite')
+  // The server learns the invite from the record before anyone can redeem it (ADR-0019).
+  await expect(a.locator('[data-sync-footer]')).toHaveText('Up to date')
+  await ready(t)
+  expect(await t.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
+  await expect(t.locator('h1')).toHaveText('Lisbon, March')
+  return { a, t, aNet, tNet, close: async () => Promise.all([aleks.close(), theo.close()]) }
 }

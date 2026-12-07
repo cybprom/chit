@@ -1,7 +1,7 @@
 // Each screen's single obligation, derived once from the View (ADR-0015, DESIGN §10.1).
 // A Signal can only be made here, so no component can decide to be terracotta by itself
 // (DESIGN failure mode 1).
-import { compareText, type Debt, type GroupId, type MemberId, type View } from 'chit-ledger'
+import { compareText, type Debt, type GroupId, type MemberId, type PaymentId, type PaymentView, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from './format.ts'
 
 declare const signalBrand: unique symbol
@@ -34,8 +34,19 @@ export const byAmount = (a: Debt, b: Debt): number => b.amountMinor - a.amountMi
 
 export const isEmptyGroup = (view: View): boolean => !view.expenses.some((e) => e.status === 'live')
 
-// What the settlement plan asks me to pay, and what it has others pay me.
-export const planPays = (view: View, me: MemberId): Debt[] => view.plan.transfers.filter((d) => d.from === me).sort(byAmount)
+// Claims counting in flight: what someone has said they sent, not yet confirmed (ADR-0004).
+const inFlight = (p: PaymentView): boolean => p.kind === 'claim' && p.status === 'in-flight' && !p.held && p.uncounted === undefined
+export const sentBy = (view: View, me: MemberId): PaymentView[] => view.payments.filter((p) => inFlight(p) && p.from === me)
+
+// What the settlement plan asks me to pay, less what I have said I sent each person.
+export const planPays = (view: View, me: MemberId): Debt[] => {
+  const sent = sentBy(view, me)
+  return view.plan.transfers
+    .filter((d) => d.from === me)
+    .map((d) => ({ ...d, amountMinor: d.amountMinor - sent.filter((p) => p.to === d.to).reduce((sum, p) => sum + p.amountMinor, 0) }))
+    .filter((d) => d.amountMinor > 0)
+    .sort(byAmount)
+}
 export const planPaysMe = (view: View, me: MemberId): Debt[] => view.plan.transfers.filter((d) => d.to === me).sort(byAmount)
 
 // Whether the plan's payments are my direct debts as they stand, so the rows are the move.
@@ -74,15 +85,33 @@ export function balanceObligation(view: View, me: MemberId): BalanceObligation |
   return { signal: ACTION, words, amount: total, region: 'summary', pays, balances }
 }
 
+export type ConfirmObligation = { readonly signal: ActionSignal; readonly payment: PaymentId }
+
+// The payee's answer is a money move (DESIGN §4): the oldest claim to me still waiting for it.
+// Not once I said it has not arrived, nor while it may duplicate a record (ADR-0004).
+export function confirmObligation(view: View, me: MemberId): ConfirmObligation | null {
+  const waiting = view.payments.find((p) => inFlight(p) && p.to === me && !p.notArrived)
+  return waiting === undefined ? null : { signal: ACTION, payment: waiting.id }
+}
+
+// One next money move per screen (assertion 01). Answering a claim comes first: someone is
+// waiting on it, and my own payment stays mine to make (a local choice, DESIGN §10).
+export function screenObligation(view: View, me: MemberId): { readonly confirm: ConfirmObligation | null; readonly pay: BalanceObligation | null } {
+  const confirm = confirmObligation(view, me)
+  return { confirm, pay: confirm === null ? balanceObligation(view, me) : null }
+}
+
 export type GroupEntry = { readonly group: GroupId; readonly view: View; readonly me: MemberId }
 
-export type GroupNeed = 'contested' | 'owe' | 'empty' | 'owed' | 'square'
+export type GroupNeed = 'contested' | 'confirm' | 'owe' | 'sent' | 'empty' | 'owed' | 'square'
 
 // What a group asks of me, at group level (DESIGN §10.32), as the plan says (§10.34). The dark
 // card wins over terracotta.
 export function groupNeed(view: View, me: MemberId): GroupNeed {
   if (view.expenses.some((e) => e.contested.length > 0)) return 'contested'
+  if (confirmObligation(view, me) !== null) return 'confirm'
   if (planPays(view, me).length > 0) return 'owe'
+  if (sentBy(view, me).length > 0) return 'sent'
   if (isEmptyGroup(view)) return 'empty'
   return planPaysMe(view, me).length > 0 ? 'owed' : 'square'
 }
@@ -94,7 +123,7 @@ const groupName = (entry: GroupEntry): string => entry.view.group?.name ?? ''
 export const byGroupName = (a: GroupEntry, b: GroupEntry): number => compareText(groupName(a), groupName(b)) || compareText(a.group, b.group)
 
 export type GroupsObligation = {
-  // Groups where I owe, largest first, then clay groups; the drawn order of NEEDS YOU.
+  // Groups waiting for my answer, then groups where I owe, largest first: NEEDS YOU.
   readonly owe: readonly GroupId[]
   readonly contested: readonly GroupId[]
   // The washed rows, or the summary row above them at four or more (assertion 03).
@@ -104,10 +133,16 @@ export type GroupsObligation = {
 }
 
 export function groupsObligation(entries: readonly GroupEntry[]): GroupsObligation {
-  const owe = entries
+  // A claim waiting for my answer first: someone is waiting on it.
+  const confirm = entries
+    .filter((e) => groupNeed(e.view, e.me) === 'confirm')
+    .sort(byGroupName)
+    .map((e) => e.group)
+  const pay = entries
     .filter((e) => groupNeed(e.view, e.me) === 'owe')
     .sort((a, b) => owedBy(b.view, b.me) - owedBy(a.view, a.me) || byGroupName(a, b))
     .map((e) => e.group)
+  const owe = [...confirm, ...pay]
   const contested = entries
     .filter((e) => groupNeed(e.view, e.me) === 'contested')
     .sort(byGroupName)
