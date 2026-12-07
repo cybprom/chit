@@ -25,6 +25,7 @@ import {
   draftRecord,
   draftRequestReopen,
   draftRetract,
+  draftNotYet,
   foldPayments,
   PaymentError,
   type PaymentView,
@@ -66,6 +67,10 @@ export type Op =
   | { t: 'claim'; p: number; to: number; amount: number }
   | { t: 'confirm'; p: number; pay: number }
   | { t: 'retract'; p: number; pay: number }
+  // The payee says a claim has not arrived yet.
+  | { t: 'not-yet'; p: number; pay: number }
+  // p claims to q's member; q says not yet; then q confirms it arrived, or p puts it back.
+  | { t: 'not-yet-round'; p: number; q: number; amount: number; arrived: boolean }
   | { t: 'reopen'; p: number; pay: number }
   | { t: 'answer'; p: number; req: number; accept: boolean }
   // p claims to q's member and q receives it; then q confirms and p retracts, unseen by each other.
@@ -129,6 +134,8 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     claim: 3,
     confirm: 3,
     retract: 1,
+    'not-yet': 1,
+    'not-yet-round': 1,
     reopen: 1,
     answer: 2,
     race: 1,
@@ -164,6 +171,8 @@ const WEIGHTS: { readonly [p in Profile]: Weights } = {
     claim: 2,
     confirm: 2,
     retract: 0,
+    'not-yet': 0,
+    'not-yet-round': 0,
     reopen: 0,
     answer: 0,
     race: 0,
@@ -212,6 +221,8 @@ export function opArb(profile: Profile): fc.Arbitrary<Op> {
     claim: fc.record({ t: fc.constant('claim'), p: peer, to: index, amount: index }),
     confirm: fc.record({ t: fc.constant('confirm'), p: peer, pay: index }),
     retract: fc.record({ t: fc.constant('retract'), p: peer, pay: index }),
+    'not-yet': fc.record({ t: fc.constant('not-yet'), p: peer, pay: index }),
+    'not-yet-round': fc.record({ t: fc.constant('not-yet-round'), p: peer, q: peer, amount: index, arrived: fc.boolean() }),
     reopen: fc.record({ t: fc.constant('reopen'), p: peer, pay: index }),
     answer: fc.record({ t: fc.constant('answer'), p: peer, req: index, accept: fc.boolean() }),
     race: fc.record({ t: fc.constant('race'), p: peer, q: peer, amount: index }),
@@ -345,7 +356,7 @@ export class Peer {
   }
 }
 
-const PAYMENT_TYPES = ['payment.claim', 'payment.record', 'payment.duplicate', 'payment.confirm', 'payment.retract', 'reopen.request', 'reopen.answer']
+const PAYMENT_TYPES = ['payment.claim', 'payment.record', 'payment.duplicate', 'payment.confirm', 'payment.retract', 'payment.notyet', 'reopen.request', 'reopen.answer']
 
 const insertSorted = (xs: string[], x: string): void => {
   const i = xs.findIndex((y) => compareText(x, y) < 0)
@@ -712,6 +723,23 @@ export class World {
         this.#write(p, draftRetract(p.paymentRecords(), p.member, pay.id))
         return 'applied'
       }
+      case 'not-yet': {
+        const pay = this.#payment(p, op.pay, (x) => x.to === p.member && x.kind === 'claim' && x.status === 'in-flight' && !x.held && !x.notArrived)
+        this.#write(p, draftNotYet(p.paymentRecords(), p.member, pay.id))
+        return 'applied'
+      }
+      case 'not-yet-round': {
+        const q = this.#peer(op.q)
+        if (q === p || p.member === q.member || !this.connected(p, q)) return 'blocked'
+        const id = `pay-${p.replica}:${p.nextSeq}`
+        this.#write(p, draftClaim(id, p.member, q.member, this.#payAmount(op.amount), ''))
+        this.#link(p, q, op.amount)
+        this.#write(q, draftNotYet(q.paymentRecords(), q.member, id))
+        this.#link(p, q, op.amount + 1)
+        if (op.arrived) this.#write(q, draftConfirm(q.paymentRecords(), q.member, id))
+        else this.#write(p, draftRetract(p.paymentRecords(), p.member, id))
+        return 'applied'
+      }
       case 'reopen': {
         const pay = this.#payment(p, op.pay, (x) => (x.from === p.member || x.to === p.member) && x.status === 'confirmed' && !x.held)
         this.#write(p, draftRequestReopen(p.paymentRecords(), p.member, pay.id, `req-${p.replica}:${p.nextSeq}`, ''))
@@ -808,6 +836,8 @@ export class World {
           p.member !== pay.to ? { type: 'payment.confirm', paymentId: pay.id } : undefined,
           // A retract by anyone but the payer, or by the payer after seeing a confirm.
           p.member !== pay.from || pay.status === 'confirmed' ? { type: 'payment.retract', paymentId: pay.id } : undefined,
+          // A not-yet by anyone but the payee.
+          p.member !== pay.to ? { type: 'payment.notyet', paymentId: pay.id } : undefined,
           // A reopen request by a stranger, or by a party before the payment was confirmed.
           !party || pay.status === 'in-flight' ? { type: 'reopen.request', paymentId: pay.id, requestId: `forged-${p.replica}:${p.nextSeq}`, note: '' } : undefined,
           // An answer by the asker, or by a stranger.

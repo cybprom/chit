@@ -46,6 +46,9 @@ export const SHAPES = [
   'a payment confirmed',
   'a payment retracted, nobody confirming',
   'a retract and a confirm concurrent',
+  'a claim the payee says has not arrived, still in flight',
+  'a claim confirmed after the payee said not yet',
+  'a claim put back after the payee said not yet',
   'a reopen request still unanswered',
   'a reopen accepted',
   'a reopen declined',
@@ -177,6 +180,7 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
       must(e === first || inPast(claim.dot, record(e.id)), `${p.id}: ${e.kind} before the claim`)
       if (e.kind === 'confirmed') must(e.author === p.to, `${p.id}: confirmed by someone not the payee`)
       if (e.kind === 'retracted') must(e.author === p.from, `${p.id}: retracted by someone not the payer`)
+      if (e.kind === 'not-yet') must(e.author === p.to && p.kind === 'claim', `${p.id}: not-yet by someone not the payee, or on a record`)
       if (e.kind === 'reopen-requested') must(e.author === p.from || e.author === p.to, `${p.id}: reopen asked by a stranger`)
       if (e.kind === 'reopen-accepted' || e.kind === 'reopen-declined') {
         const asked = p.reopen.find((q) => q.id === record(e.id).body.requestId)
@@ -193,6 +197,11 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
     const reopened = p.reopen.some((q) => q.answer === 'accepted')
     const status = retracts.length > 0 || reopened ? 'void' : agreed.length > 0 ? 'confirmed' : 'in-flight'
     must(p.status === status, `${p.id}: status ${p.status}, the events say ${status}`)
+    const notYets = p.history.filter((e) => e.kind === 'not-yet')
+    must(p.notArrived === (status === 'in-flight' && notYets.length > 0), `${p.id}: notArrived ${p.notArrived} against its events`)
+    if (p.notArrived) tally.shapes.add('a claim the payee says has not arrived, still in flight')
+    if (notYets.length > 0 && p.status === 'confirmed') tally.shapes.add('a claim confirmed after the payee said not yet')
+    if (notYets.length > 0 && retracts.length > 0) tally.shapes.add('a claim put back after the payee said not yet')
     const inside = barrierOf(peer.set.records(), view.expenses, p.id) ?? []
     must(sameContent(inside, versions.filter((id) => inPast(dotOf(id), claim))), `${p.id}: inside is the claim's causal past`)
 

@@ -1,6 +1,6 @@
 # 0004 — Payments are fixed amounts; the barrier is a causal classification
 
-**Status:** Accepted, amended 2026-11-25 (twice)
+**Status:** Accepted, amended 2026-11-25 (twice) and 2026-12-08
 **Date:** 2026-11-14
 
 ## Context
@@ -210,3 +210,34 @@ arriving. Two records, one payment.
   confirmed would drop a counted payment, in the payee's favour, by a third person.
 - **Count both until someone decides.** Lost: the payer would be credited twice for one
   transfer, against the payee, who never agreed to it.
+
+## Amendment — 2026-12-08: the payee says it has not arrived yet
+
+Owner decision, building the claim screens. The payee's answer to a claim was "Yes, it
+arrived" or silence. The design adds "Not yet" (`09-never-arrived-1` … `-3`), and the
+payer's phone shows it ("Nkem hasn't received the 22.20 yet"), so it must be a record.
+
+### The record
+
+`payment.notyet { paymentId }`, valid only from the claim's `to`, having seen the claim.
+On a record it is stored and ignored: the payee wrote that the money arrived.
+
+- It **moves nothing**. A claim in flight counts for nothing already; saying it has not
+  arrived changes no balance and no status.
+- The view gives each payment `notArrived`: in flight, and a valid not-yet stands.
+  Confirmed or void, it reads false. "It's arrived now" is an ordinary confirm, so a
+  not-yet and a concurrent confirm from the payee's other phone read as confirmed.
+- The payer's answer is the retract as built ("Put it back"), immediate: it undoes
+  something that moved nothing. Waiting longer writes nothing.
+- History kind `not-yet`. The draft refuses a second one while the first stands
+  (`answered`), and anything but an unheld claim in flight.
+
+### Alternatives that lost
+
+- **Kept on the payee's phone only.** No record, but the payer could not see the answer
+  the design shows them, and the payee's other phones would ask again. Lost.
+- **A not-yet that voids the claim**, so the payer must claim again. Lost: the money may
+  still arrive, and voiding moves the payment's fate to the payee alone, when it is the
+  payer's claim to take back.
+- **A not-yet that blocks a later confirm.** Lost: "It's arrived now" must work, and a
+  confirm moves the balance against its author, which the reversal rule always allows.

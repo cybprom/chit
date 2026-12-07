@@ -676,6 +676,22 @@ describe('payments (ADR-0004)', () => {
     expect(await reasonOf(async () => r.barrier('nope'))).toBe('unknown-payment')
   })
 
+  it('the payee says it has not arrived yet: nothing moves, the payer sees it, the payer can still put it back', async () => {
+    const { o, r, maya, sam, input } = await setup()
+    await r.addExpense(input(9000))
+    const phone = await samsPhone(o, r, sam)
+    const id = await phone.claimPayment({ to: maya, amountMinor: 3000 })
+    await exchange(phone, r)
+    expect(await reasonOf(() => phone.notYetPayment(id))).toBe('not-yours')
+    await r.notYetPayment(id)
+    expect(netOf(r.getSnapshot(), sam)).toBe(-3000)
+    expect(await reasonOf(() => r.notYetPayment(id))).toBe('answered')
+    await exchange(phone, r)
+    expect(payment(phone, id)).toMatchObject({ status: 'in-flight', notArrived: true })
+    await phone.retractPayment(id)
+    expect(payment(phone, id)).toMatchObject({ status: 'void', notArrived: false })
+  })
+
   it('the payer retracts alone while the claim is unconfirmed', async () => {
     const { r, sam } = await setup()
     const id = await r.claimPayment({ to: sam, amountMinor: 500 })
@@ -1271,6 +1287,7 @@ describe('the public surface', () => {
         'requestReopen',
         'resolveExpense',
         'restoreExpense',
+        'notYetPayment',
         'retractPayment',
         'revokeInvites',
         'sharesOf',

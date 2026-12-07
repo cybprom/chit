@@ -11,6 +11,7 @@ import {
   draftClaim,
   draftConfirm,
   draftDecideDuplicate,
+  draftNotYet,
   draftRecord,
   draftRequestReopen,
   draftRetract,
@@ -92,6 +93,7 @@ function lisbon(): { maya: Peer; sam: Peer; theo: Peer; dinner: Dot } {
 const claim = (paymentId: string, from: string, to: string, amountMinor: number, note = ''): Body => ({ type: 'payment.claim', paymentId, from, to, amountMinor, note })
 const confirm = (paymentId: string): Body => ({ type: 'payment.confirm', paymentId })
 const retract = (paymentId: string): Body => ({ type: 'payment.retract', paymentId })
+const notYet = (paymentId: string): Body => ({ type: 'payment.notyet', paymentId })
 const request = (paymentId: string, requestId: string, note = ''): Body => ({ type: 'reopen.request', paymentId, requestId, note })
 const answer = (requestId: string, accept: boolean): Body => ({ type: 'reopen.answer', requestId, accept })
 const received = (paymentId: string, from: string, to: string, amountMinor: number, note = ''): Body => ({ type: 'payment.record', paymentId, from, to, amountMinor, note })
@@ -851,5 +853,87 @@ describe('drafts for records and duplicates refuse what the fold would ignore (A
     choose(sam, 'c1', 'r1', true)
     maya.from(sam)
     refused('stale-view', () => draftDecideDuplicate(maya.set.records(), handle))
+  })
+})
+
+describe('the payee says it has not arrived yet (ADR-0004, 2026-12-08 amendment)', () => {
+  it('moves nothing; the claim stays in flight and both phones read “not arrived”', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    expect(maya.payment('p1').notArrived).toBe(false)
+    maya.write(notYet('p1'))
+    expect(maya.payment('p1')).toMatchObject({ status: 'in-flight', notArrived: true })
+    expect(nets(maya.view())).toEqual([6000, -3000, -3000])
+    sam.from(maya)
+    expect(sam.payment('p1').notArrived).toBe(true)
+    expect(sam.payment('p1').history.map((e) => e.kind)).toEqual(['claimed', 'not-yet'])
+  })
+
+  it('from anyone but the payee, or without having seen the claim, it is stored and ignored', () => {
+    const { maya, sam, theo } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    sam.write(notYet('p1'))
+    theo.from(sam)
+    theo.write(notYet('p1'))
+    maya.write(notYet('p1'))
+    sync(maya, sam, theo)
+    expect(maya.payment('p1').notArrived).toBe(false)
+    expect(maya.payment('p1').history.map((e) => e.kind)).toEqual(['claimed'])
+  })
+
+  it('on a record it means nothing: the payee wrote that the money arrived', () => {
+    const { maya } = lisbon()
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    maya.write(notYet('r1'))
+    expect(maya.payment('r1')).toMatchObject({ status: 'confirmed', notArrived: false })
+    expect(maya.payment('r1').history.map((e) => e.kind)).toEqual(['recorded'])
+  })
+
+  it('“It’s arrived now” is a confirm: it counts, and “not arrived” no longer reads', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    maya.write(notYet('p1'))
+    maya.write(confirm('p1'))
+    expect(maya.payment('p1')).toMatchObject({ status: 'confirmed', notArrived: false })
+    expect(nets(maya.view())).toEqual([3000, 0, -3000])
+  })
+
+  it('put back after it: void, and not arrived no longer reads', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    maya.write(notYet('p1'))
+    sam.from(maya)
+    sam.write(retract('p1'))
+    expect(sam.payment('p1')).toMatchObject({ status: 'void', notArrived: false })
+  })
+
+  it('a not-yet concurrent with the payee’s own confirm from another phone: confirmed wins', () => {
+    const { maya, sam } = lisbon()
+    const phone = new Peer('r-maya-2', 'maya')
+    sync(maya, phone)
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    sync(maya, sam, phone)
+    maya.write(notYet('p1'))
+    phone.write(confirm('p1'))
+    sync(maya, sam, phone)
+    expect(sam.payment('p1')).toMatchObject({ status: 'confirmed', notArrived: false })
+  })
+
+  it('drafts: only the payee, only on a claim in flight, once', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    refused('not-yours', () => draftNotYet(sam.set.records(), 'sam', 'p1'))
+    refused('unknown-payment', () => draftNotYet(maya.set.records(), 'maya', 'nope'))
+    expect(draftNotYet(maya.set.records(), 'maya', 'p1')).toEqual(notYet('p1'))
+    maya.draft((r) => draftNotYet(r, 'maya', 'p1'))
+    refused('answered', () => draftNotYet(maya.set.records(), 'maya', 'p1'))
+    maya.write(confirm('p1'))
+    refused('confirmed', () => draftNotYet(maya.set.records(), 'maya', 'p1'))
+    maya.write(received('r1', 'sam', 'maya', 500))
+    refused('confirmed', () => draftNotYet(maya.set.records(), 'maya', 'r1'))
   })
 })

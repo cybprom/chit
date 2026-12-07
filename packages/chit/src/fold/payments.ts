@@ -13,12 +13,14 @@ export type PaymentRecord = Omit<PaymentClaim, 'type'> & { readonly type: 'payme
 export type DuplicateDecision = { readonly type: 'payment.duplicate'; readonly claim: PaymentId; readonly record: PaymentId; readonly same: boolean }
 export type PaymentConfirm = { readonly type: 'payment.confirm'; readonly paymentId: PaymentId }
 export type PaymentRetract = { readonly type: 'payment.retract'; readonly paymentId: PaymentId }
+// The payee: it has not arrived yet. Moves nothing (ADR-0004, 2026-12-08 amendment).
+export type PaymentNotYet = { readonly type: 'payment.notyet'; readonly paymentId: PaymentId }
 export type ReopenRequest = { readonly type: 'reopen.request'; readonly paymentId: PaymentId; readonly requestId: RequestId; readonly note: string }
 export type ReopenAnswer = { readonly type: 'reopen.answer'; readonly requestId: RequestId; readonly accept: boolean }
 
 export type PaymentStatus = 'in-flight' | 'confirmed' | 'void'
 export type PaymentKind = 'claim' | 'record'
-export type PaymentEventKind = 'claimed' | 'recorded' | 'confirmed' | 'retracted' | 'reopen-requested' | 'reopen-accepted' | 'reopen-declined' | 'same-payment' | 'two-payments'
+export type PaymentEventKind = 'claimed' | 'recorded' | 'not-yet' | 'confirmed' | 'retracted' | 'reopen-requested' | 'reopen-accepted' | 'reopen-declined' | 'same-payment' | 'two-payments'
 
 // One per counted record, each after everything its author had seen. `unseen`: events of
 // this payment its author had not seen and whose authors had not seen it.
@@ -50,6 +52,8 @@ export type PaymentView = {
   readonly amountMinor: number
   readonly note: string
   readonly status: PaymentStatus
+  // In flight, and the payee said it has not arrived yet.
+  readonly notArrived: boolean
   readonly held: boolean
   readonly duplicates: readonly DuplicateView[]
   readonly uncounted: 'unknown-member' | undefined
@@ -99,7 +103,7 @@ const readDecision = (r: FoldRecord): Read<DuplicateDecision> | undefined => {
   return { ...r, body: { type: 'payment.duplicate', claim, record, same } }
 }
 
-const readById = <T extends 'payment.confirm' | 'payment.retract'>(r: FoldRecord, type: T): Read<{ readonly type: T; readonly paymentId: PaymentId }> | undefined => {
+const readById = <T extends 'payment.confirm' | 'payment.retract' | 'payment.notyet'>(r: FoldRecord, type: T): Read<{ readonly type: T; readonly paymentId: PaymentId }> | undefined => {
   const { body } = r
   if (body.type !== type || !hasExactly(body, ['type', 'paymentId']) || !isName(body.paymentId)) return undefined
   return { ...r, body: { type, paymentId: body.paymentId } }
@@ -153,6 +157,7 @@ type Folded = {
   readonly opening: Read<Opening>
   readonly confirms: readonly Read<PaymentConfirm>[]
   readonly retracts: readonly Read<PaymentRetract>[]
+  readonly notYets: readonly Read<PaymentNotYet>[]
   readonly requests: readonly { readonly request: Read<ReopenRequest>; readonly answers: readonly Read<ReopenAnswer>[] }[]
 }
 
@@ -163,6 +168,7 @@ function foldEach(records: readonly FoldRecord[]): Folded[] {
   const openings = firstById<Read<Opening>>([...claims, ...recorded], (c) => c.body.paymentId)
   const confirms = groupBy(records.map((r) => readById(r, 'payment.confirm')).filter(defined), (c) => c.body.paymentId)
   const retracts = groupBy(records.map((r) => readById(r, 'payment.retract')).filter(defined), (r) => r.body.paymentId)
+  const notYets = groupBy(records.map((r) => readById(r, 'payment.notyet')).filter(defined), (n) => n.body.paymentId)
   const requests = groupBy(records.map(readRequest).filter(defined), (q) => q.body.paymentId)
   const answers = groupBy(records.map(readAnswer).filter(defined), (a) => a.body.requestId)
 
@@ -177,16 +183,19 @@ function foldEach(records: readonly FoldRecord[]): Folded[] {
     // Reopen: either party, having seen a confirm, or the record, which stands in for one.
     const agreed: readonly Envelope[] = isClaim ? confirmed : [opening]
     const asked = (requests.get(paymentId) ?? []).filter((q) => (q.author === from || q.author === to) && agreed.some((c) => inPast(c.dot, q)))
-    return { opening, confirms: confirmed, retracts: retracted, asked }
+    // Not yet: the payee, having seen the claim. A record says the money arrived.
+    const waiting = isClaim ? (notYets.get(paymentId) ?? []).filter((n) => n.author === to && seenClaim(n)) : []
+    return { opening, confirms: confirmed, retracts: retracted, notYets: waiting, asked }
   })
   // Among valid requests only, so nobody can take a request's id by writing first.
   const firstRequests = new Set(firstById(each.flatMap((f) => f.asked), (q) => q.body.requestId).values())
-  return each.map(({ opening, confirms: confirmed, retracts: retracted, asked }) => {
+  return each.map(({ opening, confirms: confirmed, retracts: retracted, notYets: waiting, asked }) => {
     const { from, to } = opening.body
     return {
       opening,
       confirms: confirmed,
       retracts: retracted,
+      notYets: waiting,
       // Answered by the other party, having seen the request.
       requests: asked
         .filter((q) => firstRequests.has(q))
@@ -259,6 +268,7 @@ const historyOf = (f: Folded, decisions: readonly Read<DuplicateDecision>[]): Pa
   const events: (Envelope & { readonly kind: PaymentEventKind })[] = [
     { ...f.opening, kind: f.opening.body.type === 'payment.claim' ? 'claimed' : 'recorded' },
     ...decisions.map((d) => ({ ...d, kind: d.body.same ? ('same-payment' as const) : ('two-payments' as const) })),
+    ...f.notYets.map((n) => ({ ...n, kind: 'not-yet' as const })),
     ...f.confirms.map((c) => ({ ...c, kind: 'confirmed' as const })),
     ...f.retracts.map((r) => ({ ...r, kind: 'retracted' as const })),
     ...f.requests.flatMap(({ request, answers }) => [
@@ -280,6 +290,7 @@ export function foldPayments(records: readonly FoldRecord[], members?: ReadonlyS
     const mine = questions.filter((q) => q.claim === f || q.record === f)
     const duplicates = mine.map(viewOfQuestion).sort((a, b) => compareText(a.claim, b.claim) || compareText(a.record, b.record))
     const kind = f.opening.body.type === 'payment.claim' ? 'claim' : 'record'
+    const status = statusOf(f)
     return {
       id: paymentId,
       kind,
@@ -287,7 +298,8 @@ export function foldPayments(records: readonly FoldRecord[], members?: ReadonlyS
       to,
       amountMinor,
       note,
-      status: statusOf(f),
+      status,
+      notArrived: status === 'in-flight' && f.notYets.length > 0,
       held: kind === 'claim' && duplicates.some((d) => d.decision !== 'two'),
       duplicates,
       uncounted: members === undefined || (members.has(from) && members.has(to)) ? undefined : 'unknown-member',
@@ -344,6 +356,14 @@ export function draftRetract(records: readonly FoldRecord[], member: MemberId, p
   if (member !== p.from) throw new PaymentError('not-yours')
   inFlight(p)
   return { type: 'payment.retract', paymentId }
+}
+
+export function draftNotYet(records: readonly FoldRecord[], member: MemberId, paymentId: PaymentId): PaymentNotYet {
+  const p = found(records, paymentId)
+  if (member !== p.to) throw new PaymentError('not-yours')
+  inFlight(p)
+  if (p.notArrived) throw new PaymentError('answered')
+  return { type: 'payment.notyet', paymentId }
 }
 
 export function draftRequestReopen(records: readonly FoldRecord[], member: MemberId, paymentId: PaymentId, requestId: RequestId, note: string): ReopenRequest {

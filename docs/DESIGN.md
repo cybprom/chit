@@ -1533,13 +1533,14 @@ For each: what is missing, and the principle that should guide the choice.
     Under reduced motion the fill is not drawn and only the number changes. Applies to:
     - confirming a payment arrived ("Yes, it arrived");
     - the payee recording a payment received;
-    - putting a never-arrived payment back;
     - accepting a reopen request;
     - deciding a duplicate question (same payment or two);
     - adding a person to an existing group;
     - removing a phone, and cancelling an invite link (ADR-0022).
-    Not to actions a person can reverse alone: the payer's retract, Remove and Put it
-    back on an expense, edits. Those happen at once, as built.
+    Not to actions a person can reverse alone: the payer's retract, including "Put it
+    back" on a payment that never arrived (an unconfirmed claim counts for nothing; owner,
+    2026-12-08), Remove and Put it back on an expense, edits. Those happen at once, as
+    built.
 37. **Remind. Decided (owner, 2026-11-25); not yet drawn.** On a person who owes me
     (People, person sheet), a quiet "Remind Theo" opens the OS share sheet (Web Share API)
     with a message naming the amount and the group; "Copy" where sharing is unavailable,

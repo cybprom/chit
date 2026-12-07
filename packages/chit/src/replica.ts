@@ -22,6 +22,7 @@ import {
   draftDecideDuplicate,
   draftRecord,
   draftRequestReopen,
+  draftNotYet,
   draftRetract,
   type DuplicateChoice,
   PaymentError,
@@ -501,6 +502,11 @@ export class Replica {
 
   async confirmPayment(id: PaymentId): Promise<void> {
     await this.#commit(() => [draftConfirm(this.#records(), this.member, id)])
+  }
+
+  // The payee: it has not arrived yet. Moves nothing; the payer sees it (ADR-0004, 2026-12-08).
+  async notYetPayment(id: PaymentId): Promise<void> {
+    await this.#commit(() => [draftNotYet(this.#records(), this.member, id)])
   }
 
   async retractPayment(id: PaymentId): Promise<void> {
