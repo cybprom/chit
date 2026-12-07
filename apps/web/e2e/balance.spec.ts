@@ -462,6 +462,74 @@ test('two profiles: an amount and a description changed offline merge, and each 
   await close()
 })
 
+test('two profiles: what the balance says once survives a reload, neither lost nor repeated (DESIGN §10.42, 04-join-4)', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const { a, t, aNet, tNet, close } = await twoPhones(browser)
+  const joined = t.getByText(/^You joined as Theo B\./)
+  await expect(joined).toBeVisible()
+  await a.evaluate(() => window.tally?.spend({ amountMinor: 12000, paidBy: 'Aleks R.', description: 'Boat ticket' }))
+  await expect(button(t, 'Pay Aleks 60.00')).toBeVisible({ timeout: 45_000 })
+
+  await aNet.cut()
+  await tNet.cut()
+  await a.evaluate(() => window.tally?.change('Boat ticket', 15000))
+  await t.evaluate(() => window.tally?.retitle('Boat ticket', 'Ferry to Belém'))
+  // Theo waits on the group list, where nothing is told; the merge arrives there.
+  await t.getByRole('link', { name: 'Groups' }).click()
+  await expect(t.locator('h1')).toHaveText('Groups')
+  aNet.restore()
+  tNet.restore()
+  await expect(t.locator('main')).toContainText('75.00', { timeout: 45_000 })
+
+  // Not lost: after a reload, the balance still tells it. The joined note, said before, is not repeated.
+  const told = t.locator('main a[href$="/merged"]')
+  await t.reload()
+  await t.getByRole('link', { name: /Lisbon, March/ }).click()
+  await expect(t.locator('h1')).toHaveText('Lisbon, March')
+  await expect(told).toContainText('Two edits to Ferry to Belém, both kept')
+  await expect(joined).toHaveCount(0)
+
+  // Not repeated: told once, across a reload too.
+  await t.reload()
+  await expect(t.locator('h1')).toHaveText('Lisbon, March')
+  await expect(button(t, 'Pay Aleks 75.00')).toBeVisible()
+  await expect(told).toHaveCount(0)
+  await expect(joined).toHaveCount(0)
+  await close()
+})
+
+test('three profiles: a phone that joins a group with a merge in its past is told nothing of it (DESIGN §10.42)', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const { a, t, aNet, tNet, close } = await twoPhones(browser)
+  await a.evaluate(() => window.tally?.spend({ amountMinor: 12000, paidBy: 'Aleks R.', description: 'Boat ticket' }))
+  await expect(button(t, 'Pay Aleks 60.00')).toBeVisible({ timeout: 45_000 })
+  await aNet.cut()
+  await tNet.cut()
+  await a.evaluate(() => window.tally?.change('Boat ticket', 15000))
+  await t.evaluate(() => window.tally?.retitle('Boat ticket', 'Ferry to Belém'))
+  aNet.restore()
+  tNet.restore()
+  await expect(a.locator('main a[href$="/merged"]')).toBeVisible({ timeout: 45_000 })
+  await expect(a.locator(footer)).toHaveText('Up to date', { timeout: 45_000 })
+
+  await a.evaluate(() => window.tally?.member('Maya O.'))
+  const invite = await a.evaluate(() => window.tally?.invite('Maya O.'))
+  if (invite === undefined) throw new Error('no invite')
+  await expect(a.locator(footer)).toHaveText('Up to date', { timeout: 45_000 })
+  const maya = await browser.newContext()
+  const m = await maya.newPage()
+  await ready(m)
+  expect(await m.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
+  await expect(m.locator('h1')).toHaveText('Lisbon, March')
+  await expect(section(m, 'Recent').getByRole('link', { name: /Ferry to Belém/ })).toBeVisible({ timeout: 45_000 })
+  await expect(m.locator('main a[href$="/merged"]')).toHaveCount(0)
+  await m.reload()
+  await expect(section(m, 'Recent').getByRole('link', { name: /Ferry to Belém/ })).toBeVisible()
+  await expect(m.locator('main a[href$="/merged"]')).toHaveCount(0)
+  await maya.close()
+  await close()
+})
+
 test('a long owed-to-you list shows the five largest, then "N more" opens the rest in place (DESIGN §3 Lists)', async ({ page }) => {
   const others = ['Ana B.', 'Ben C.', 'Cleo D.', 'Dev E.', 'Eli F.', 'Fay G.', 'Gus H.']
   await seed(page, { name: 'Flat 9', you: 'Aleks R.', others, spends: others.map((who, i) => ({ amountMinor: 1000 * (i + 1) * 2, paidBy: 'Aleks R.', among: ['Aleks R.', who], description: `Thing ${i}` })) })

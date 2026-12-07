@@ -1,5 +1,5 @@
 // This browser profile's device: one storage, one key, one replica and driver per group.
-import { BACKOFF, backoffDelay, deviceIdOf, type GroupId, type JoinRefused, type JoinWaiting, Replica, type ReplicaOptions, type Runtime, SyncDriver } from 'chit-ledger'
+import { BACKOFF, backoffDelay, deviceIdOf, type GroupId, type JoinRefused, type JoinWaiting, Replica, type ReplicaOptions, type Runtime, type StorageAdapter, SyncDriver } from 'chit-ledger'
 import { IdbSigner, IdbStorage } from 'chit-ledger-idb'
 import { WebSocketTransport } from 'chit-ledger-ws'
 import { mergeOf } from '../expense.ts'
@@ -68,42 +68,80 @@ const publish = (next: DeviceSnapshot) => {
 // Every group this device holds an identity in, once its replica is open.
 const known = new Set<Ledger>()
 
-// Merges this phone has not been told about yet, by expense: shown once on the balance (owner,
-// 2026-12-07). Only a merge on an expense this phone already held counts, so a phone that
-// joins, or opens with merges already stored, is not told about the past. Kept in memory,
-// like the joined note.
-const untold = new Map<GroupId, Set<string>>()
+// What the balance says once, kept in storage meta so a reload neither repeats nor loses it
+// (owner, 2026-12-07): the joined note (04-join-4) and merges not yet told (DESIGN §10.42).
+const joinedKey = (group: GroupId): string => `joined:${group}`
+const mergesKey = (group: GroupId): string => `merges:${group}`
+type Told = { readonly told: readonly string[]; readonly pending: readonly string[] }
+type Notes = { readonly joined: string | undefined; readonly merges: Told | undefined }
 
-function watchMerges(replica: Replica): void {
-  const told = new Set<string>()
-  const held = new Set<string>()
-  const pending = new Set<string>()
-  untold.set(replica.group, pending)
-  const look = () => {
+const readTold = (text: string | undefined): Told | undefined => {
+  if (text === undefined || text === '') return undefined
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null) return undefined
+    const { told, pending } = parsed as { told?: unknown; pending?: unknown }
+    const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === 'string')
+    return strings(told) && strings(pending) ? { told, pending } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function readNotes(storage: StorageAdapter, group: GroupId): Promise<Notes> {
+  const [joined, merges] = await Promise.all([storage.getMeta(joinedKey(group)), storage.getMeta(mergesKey(group))])
+  return { joined: joined === '' ? undefined : joined, merges: readTold(merges) }
+}
+
+// Meta writes for one key, in order.
+const writes = new Map<string, Promise<void>>()
+function saveMeta(storage: StorageAdapter, key: string, value: string): void {
+  const next = (writes.get(key) ?? Promise.resolve()).then(() => storage.setMeta(key, value)).catch(() => undefined)
+  writes.set(key, next)
+}
+
+// Only a merge on an expense this phone already held is told, so joining, or the first open
+// with nothing stored, tells nothing of the past.
+const untold = new Map<GroupId, { readonly pending: Set<string>; readonly save: () => void }>()
+
+function watchMerges(replica: Replica, storage: StorageAdapter, stored: Told | undefined): void {
+  const told = new Set(stored?.told ?? [])
+  const pending = new Set(stored?.pending ?? [])
+  const held = new Set(stored === undefined ? [] : replica.getSnapshot().expenses.map((e) => e.id))
+  const save = () => saveMeta(storage, mergesKey(replica.group), JSON.stringify({ told: [...told], pending: [...pending] }))
+  untold.set(replica.group, { pending, save })
+  const look = (first: boolean) => {
+    let changed = first && stored === undefined
     for (const e of replica.getSnapshot().expenses) {
       const merge = mergeOf(e)
       if (merge !== null && !told.has(merge.key)) {
         told.add(merge.key)
         if (held.has(e.id)) pending.add(e.id)
+        changed = true
       }
       held.add(e.id)
     }
+    if (changed) save()
   }
-  look()
-  replica.subscribe(look)
+  look(true)
+  replica.subscribe(() => look(false))
 }
 
 // Takes the merges not yet told for a group, so each is told once.
 export function takeMerges(group: GroupId): readonly string[] {
-  const pending = untold.get(group)
-  if (pending === undefined || pending.size === 0) return []
-  const taken = [...pending]
-  pending.clear()
+  const entry = untold.get(group)
+  if (entry === undefined || entry.pending.size === 0) return []
+  const taken = [...entry.pending]
+  entry.pending.clear()
+  entry.save()
   return taken
 }
 
-const started = (replica: Replica): Ledger => {
-  watchMerges(replica)
+const joinedAs = new Map<GroupId, string>()
+
+const started = (replica: Replica, storage: StorageAdapter, notes: Notes): Ledger => {
+  if (notes.joined !== undefined) joinedAs.set(replica.group, notes.joined)
+  watchMerges(replica, storage, notes.merges)
   const driver = new SyncDriver(replica, { transport: transport(), runtime, url: urlOf(replica.group) })
   const ledger = { replica, sync: new SyncStore(replica, driver, runtime), driver }
   driver.start()
@@ -112,11 +150,16 @@ const started = (replica: Replica): Ledger => {
   return ledger
 }
 
+const NO_NOTES: Notes = { joined: undefined, merges: undefined }
+
 // Rejects when this device holds no identity in the group (ReplicaError 'no-identity').
 export function openLedger(group: GroupId): Promise<Ledger> {
   let ledger = ledgers.get(group)
   if (ledger === undefined) {
-    ledger = device().then((o) => Replica.open(o, group)).then(started)
+    ledger = device().then(async (o) => {
+      const replica = await Replica.open(o, group)
+      return started(replica, o.storage, await readNotes(o.storage, group))
+    })
     ledger.catch(() => ledgers.delete(group))
     ledgers.set(group, ledger)
   }
@@ -124,16 +167,22 @@ export function openLedger(group: GroupId): Promise<Ledger> {
 }
 
 export async function createGroup(group: { readonly name: string; readonly currency: string; readonly member: string }): Promise<Ledger> {
-  const ledger = started(await Replica.createGroup(await device(), group))
+  const o = await device()
+  const ledger = started(await Replica.createGroup(o, group), o.storage, NO_NOTES)
   ledgers.set(ledger.replica.group, Promise.resolve(ledger))
   return ledger
 }
 
-// Joined this session, and as whom: the balance says so once (04-join-4).
-const joinedAs = new Map<GroupId, string>()
+// Joined, and as whom: the balance says so once (04-join-4).
 export const justJoined = (group: GroupId): string | undefined => joinedAs.get(group)
 export const forgetJoined = (group: GroupId): void => {
-  joinedAs.delete(group)
+  if (!joinedAs.delete(group)) return
+  void device().then(({ storage }) => saveMeta(storage, joinedKey(group), ''))
+}
+
+const rememberJoined = (storage: StorageAdapter, group: GroupId, name: string): void => {
+  joinedAs.set(group, name)
+  saveMeta(storage, joinedKey(group), name)
 }
 
 const readJoins = (text: string | undefined): PendingJoin[] => {
@@ -176,14 +225,14 @@ async function tryJoin(link: InviteLink, name: string, own: boolean): Promise<'j
   const refused = { ...(snapshot?.refused ?? {}) }
   if (result.status === 'joined') {
     if (already === undefined) {
-      ledgers.set(link.group, Promise.resolve(started(result.replica)))
-      joinedAs.set(link.group, name)
+      ledgers.set(link.group, Promise.resolve(started(result.replica, o.storage, NO_NOTES)))
+      rememberJoined(o.storage, link.group, name)
     } else {
       // Joined again after the server refused this phone: the same replica, syncing again;
       // what it held now sends (state 07).
       const ledger = await already
       ledger.driver.start()
-      joinedAs.set(link.group, name)
+      rememberJoined(o.storage, link.group, name)
     }
     await saveJoins(others, refused)
     return 'joined'

@@ -1499,9 +1499,12 @@ For each: what is missing, and the principle that should guide the choice.
     Nkem 22.20; in `06-add-expense-saved-2` you owe Priya and Theo 72.76 but are owed 15.58
     overall. What the rows, the count and the button say in that case is not decided.
     Principle: the button names the payment you will make; the rows can stay pairwise
-    (ADR-0005), with the button leading to the plan. **Left open for the settlement plan
-    task (owner, 2026-11-23).** The question to settle there: once a plan exists, does
-    "my move" mean my direct debts, or what the plan asks of me?
+    (ADR-0005), with the button leading to the plan. **Decided (owner, 2026-12-07;
+    ADR-0005 amendment):** "my move" is what the settlement plan asks of me. If the plan has
+    me paying someone, that payment is the one terracotta region ("Pay Nkem A. 22.20") and
+    the button repeats it. My direct debts ("You owe Theo") still show, as plain rows with
+    no signal. If the plan asks nothing of me, nothing is terracotta. Rows always show
+    direct balances; they no longer switch once a plan payment exists.
 35. **A payment that may have been written twice. Not yet drawn (owner, 2026-11-25).**
     The payee can record money received, and a payer's claim of the same amount written
     without seeing it may be the same money (ADR-0004, second amendment). Two things are
@@ -1564,8 +1567,9 @@ For each: what is missing, and the principle that should guide the choice.
     receives a merge it had not seen: a quiet card with the receipt's head (the merge icon,
     "Two edits to …, both kept", why nothing needed choosing) that opens the receipt. Only a
     merge on an expense this phone already held is told, so joining a group tells nothing of
-    its past. The expense detail keeps its usual layout; its history already says each edit
-    was made "without seeing" the other.
+    its past. What has been told, like the joined note, is kept on the phone, so a reload
+    neither loses nor repeats it (owner, 2026-12-07). The expense detail keeps its usual
+    layout; its history already says each edit was made "without seeing" the other.
 
 ### Old item numbers
 

@@ -1,6 +1,6 @@
 # 0005 — Exact minimum-transfer plan up to 12 people, greedy above
 
-**Status:** Accepted, amended 2026-11-16 and 2026-11-25 (see Amendments at the end)
+**Status:** Accepted, amended 2026-11-16, 2026-11-25 and 2026-12-07 (see Amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -72,7 +72,7 @@ Decision:
 Rejected: always raw pairwise (asks a square person to pay); always plan-derived
 (contradicts screen 03); rewriting debts when a plan payment lands (order-dependent,
 hard to explain). Revisit when the settlement screens are built on real data: this is
-the least certain decision in the set.
+the least certain decision in the set. **Superseded by the 2026-12-07 amendment.**
 
 ## Amendment 2026-11-25 — the rules as built (algorithm version 1)
 
@@ -99,6 +99,41 @@ the optimal partitions in several orders. Version 1 of `fold/simplify.ts` fixes 
 
 Measured: 0.29 ms for the slowest of three 12-position shapes on an M1 Pro
 (`bench/fold.ts`), against a 50 ms budget.
+
+## Amendment 2026-12-07 — "my move" is what the plan asks of me
+
+Owner decision, ahead of the settlement plan screens. It replaces the rows rule of the
+2026-11-16 amendment.
+
+- **Rows always show direct balances**: pairwise sums of expenses and payments between the
+  two people, whether or not a plan payment exists. Rows no longer switch to plan
+  transfers.
+- **My move is what the plan asks of me.** If the plan has me paying someone, that payment
+  is the one terracotta region ("Pay Nkem A. 22.20") and the button repeats it (DESIGN §4,
+  assertion 04).
+- **My direct debts still show**, as plain rows with no signal ("You owe Theo").
+- **If the plan asks nothing of me, nothing is terracotta**, even where I owe someone
+  directly.
+
+Options:
+
+- **Rows switch to plan transfers once a plan payment exists** (the 2026-11-16 rule). Lost:
+  the rows change meaning on an event nobody sees on the balance, and the move before and
+  after it is computed two different ways.
+- **My move is my direct debts.** Lost: the button would ask for a sum the plan does not have
+  me pay (`05-balance-nine-people-expanded`: 82.20 owed directly, 22.20 paid through the
+  plan; DESIGN §9), and someone owed more overall would be asked to pay.
+- **My move is the plan's payment; rows stay direct (chosen).** The terracotta pair names the
+  payment the tap leads to, and the rows still say who owes whom, without asking for it.
+
+Consequences:
+
+- `payment.kind` (`direct` or `plan`) no longer changes what the rows show. It still records
+  how a payment was made.
+- After a plan payment a person can be square overall and still see direct rows, plain,
+  saying they owe someone. The hero and the absence of terracotta say there is nothing
+  to do; the rows say how the balance is made up.
+- DESIGN §10.34 records the decision; the settlement plan screens build it.
 
 ## Revisit if
 
