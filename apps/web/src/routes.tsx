@@ -16,6 +16,7 @@ import PasteLink from './screens/PasteLink.tsx'
 import People from './screens/People.tsx'
 import Plan from './screens/Plan.tsx'
 import PlanAudit from './screens/PlanAudit.tsx'
+import Duplicate from './screens/Duplicate.tsx'
 
 const Specimen = lazy(() => import('./specimen/Specimen.tsx'))
 
@@ -48,6 +49,8 @@ export function App() {
       return <Plan key={route.group} group={route.group} />
     case 'audit':
       return <PlanAudit key={route.group} group={route.group} />
+    case 'duplicate':
+      return <Duplicate key={`${route.group}/${route.claim}/${route.record}`} group={route.group} claim={route.claim} record={route.record} />
     case 'join':
       return <Join key={at} />
     case 'paste-link':

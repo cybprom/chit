@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type GroupEntry, groupsObligation } from '../obligation.ts'
-import { otherPhone, phoneOf, skiHouse, testGroup, withContested } from '../testing/group.ts'
+import { meet, otherPhone, phoneOf, skiHouse, testGroup, withContested } from '../testing/group.ts'
 import { groupsScreen } from './groups-model.ts'
 
 const ME = 'Aleks R.'
@@ -245,5 +245,21 @@ describe('groupsScreen: claims (ADR-0004, DESIGN §4)', () => {
     const his = screenOf([{ group: g.replica.group, view, me: g.id('Theo B.') }])
     expect(his.needs).toBeNull()
     expect(rowsOf(his.ticking)).toEqual([['Ski house, Jan', 'On its way to Aleks', '18.00', undefined]])
+  })
+})
+
+describe('groupsScreen: a payment that may have been written twice (DESIGN §10.35)', () => {
+  it('is contested at group level: the dark card, whose button opens the question when it is the only one', async () => {
+    seed += 1
+    const g = await testGroup(ME, 'EUR', 'Porto', seed)
+    await crowd(g, ['Theo B.'])
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    const theo = await otherPhone(phoneOf(g), g.id('Theo B.'), seed + 500)
+    const claim = await theo.replica.claimPayment({ to: g.me, amountMinor: 1800 })
+    const record = await g.replica.recordPayment({ from: g.id('Theo B.'), amountMinor: 1800 })
+    const [mine] = await meet(phoneOf(g), theo)
+    const s = screenOf([{ group: g.replica.group, view: mine.replica.getSnapshot(), me: g.me }])
+    expect(s.contested).toMatchObject([{ title: 'Porto: One payment or two?', expense: null, duplicate: { claim, record }, action: 'Choose' }])
+    expect(s.needs).toBeNull()
   })
 })

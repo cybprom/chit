@@ -30,6 +30,7 @@ export const trails = {
   history: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'History' }],
   people: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'People' }],
   pasteLink: [TALLY, GROUPS, { label: 'Invite link' }],
+  duplicate: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'One payment or two?' }],
   plan: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up' }],
   audit: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up', href: planPath(group) }, { label: 'Every position' }],
   expense: (group: string, name: string, title: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: title }],

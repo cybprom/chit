@@ -1,6 +1,6 @@
 // A claim on both phones (09-settle-1 … -3, 09-never-arrived-*), against DESIGN §5.
 import { expect, type Page, test } from '@playwright/test'
-import { expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
+import { darkCards, expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
 import { SQUARE_FOR_ME, seed, twoPhones } from './seed.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -125,4 +125,56 @@ test('the payee records a payment received from the person sheet: the amount owe
   await button(page, 'Done').click()
   await page.getByRole('link', { name: 'Porto' }).click()
   await expect(hero(page)).toHaveText('Everyone is square€0.00Nothing owed either way.')
+})
+
+test('a payment written twice, offline: the dark card on both phones, the question in the conflict geometry, decided with the short undo (§10.35, 07)', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const { a, t, aNet, tNet, close } = await twoPhones(browser)
+  await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
+  await expect(button(t, 'Pay Aleks 18.00')).toBeVisible({ timeout: 45_000 })
+  await aNet.cut()
+  await tNet.cut()
+
+  // Neither sees the other: Theo says he sent it, Aleks records it.
+  await button(t, 'Pay Aleks 18.00').click()
+  await button(t, 'I’ve sent Aleks 18.00').click()
+  await expect(card(t, '18.00 on its way to Aleks')).toBeVisible()
+  await a.getByRole('link', { name: /^You and / }).click()
+  await a.locator('main li').nth(1).getByRole('button').first().click()
+  await a.getByRole('button', { name: 'Theo paid me', exact: true }).click()
+  await button(a, 'Theo paid me 18.00').click()
+  await a.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await button(a, 'Done').click()
+  await a.getByRole('link', { name: 'Lisbon, March' }).click()
+
+  aNet.restore()
+  tNet.restore()
+  const body = (who: string, them: string) => `${who} said ${who === 'You' ? 'you' : 'they'} sent ${them} 18.00 and ${them} recorded it, neither seeing the other. It counts once until someone chooses.`
+  await expect(t.locator('[data-attend]')).toContainText(body('You', 'Aleks'), { timeout: 45_000 })
+  // Never plainly on its way while the question is open.
+  await expect(card(t, '18.00 on its way to Aleks')).toHaveCount(0)
+  await expect(a.locator('[data-attend]')).toContainText(body('Theo', 'you'), { timeout: 45_000 })
+  expect(await movePixels(a)).toBe(0)
+
+  await a.locator('[data-attend]').getByRole('button', { name: 'Choose' }).click()
+  await expect(a.locator('h1')).toHaveText('One payment or two?')
+  await expect(a.getByRole('list', { name: 'Payments' }).locator('li')).toHaveText(['TTheosaid they sent it18.00 to you', 'YYourecorded it18.00 from Theo'])
+  expect(await darkCards(a)).toHaveLength(1)
+  expect(await movePixels(a)).toBe(0)
+  await expectScreenAssertions(a)
+
+  await button(a, 'Two payments: count both').click()
+  await expect(a.getByRole('status').filter({ hasText: 'Counting' })).toHaveText(/^Counting both ·Undo · \ds$/)
+  await a.getByRole('button', { name: /^Undo/ }).click()
+  await button(a, 'Same payment: count it once').click()
+  await expect(a.getByRole('status').filter({ hasText: 'Counting' })).toHaveText(/^Counting it once ·Undo · \ds$/)
+  await expect(a.locator('h1')).toHaveText('Lisbon, March', { timeout: 15_000 })
+  await expect(a.locator('[data-attend]')).toHaveCount(0)
+  await expect(hero(a)).toHaveText('Everyone is square€0.00Nothing owed either way.')
+  await expect(t.locator('[data-attend]')).toHaveCount(0, { timeout: 45_000 })
+  await expect(hero(t)).toHaveText('Everyone is square€0.00Nothing owed either way.')
+  await close()
 })

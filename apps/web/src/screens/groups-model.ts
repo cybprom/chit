@@ -1,10 +1,11 @@
 // What the group list shows, as data (02-groups-*). Signal colour comes only from the
 // obligation passed in (DESIGN §10.1).
-import { compareText, type GroupId, type View } from 'chit-ledger'
+import { compareText, type GroupId, type PaymentId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
 import { type ActionSignal, byAmount, byGroupName, confirmObligation, type GroupEntry, type GroupsObligation, groupNeed, paysAsOwed, planPays, planPaysMe, sentBy } from '../obligation.ts'
 import { type Face, faceOf, stack } from '../people.ts'
 import { type ContestedCard, contestedCards, inWords, listOf } from './balance-model.ts'
+import { duplicateCards } from './duplicate-model.ts'
 
 export type GroupRow = {
   readonly group: GroupId
@@ -26,10 +27,17 @@ export type GroupsSummary = {
   readonly showAll: string
 }
 
+export type GroupContested = ContestedCard & {
+  readonly group: GroupId
+  readonly expense: string | null
+  readonly duplicate: { readonly claim: PaymentId; readonly record: PaymentId } | null
+}
+
 export type GroupsScreen = {
   readonly needs: { readonly aside: string | null; readonly rows: readonly GroupRow[]; readonly summary: GroupsSummary | null } | null
-  // `expense`: the one to choose for, or null when several are, and the group is opened instead.
-  readonly contested: readonly (ContestedCard & { readonly group: GroupId; readonly expense: string | null })[]
+  // `expense` or `duplicate`: the one question to choose for; both null when several are, and
+  // the group is opened instead.
+  readonly contested: readonly GroupContested[]
   readonly ticking: readonly GroupRow[]
   readonly settled: { readonly words: string; readonly rows: readonly GroupRow[] } | null
 }
@@ -76,17 +84,23 @@ function owedLine(e: GroupEntry): string {
   return debts.length === 1 && only !== undefined ? `${firstOf(e.view, only.from)} owes you` : `Owed to you, ${debts.length} people`
 }
 
-// One card per group, however many of its expenses are contested (DESIGN §10.19). With one,
-// its button opens the decision screen; with several, the group (owner, 2026-12-07).
-function contestedOf(e: GroupEntry): ContestedCard & { readonly group: GroupId; readonly expense: string | null } {
+// One card per group, however many of its questions are open (DESIGN §10.19). With one, its
+// button opens that question's screen; with several, the group (owner, 2026-12-07).
+function contestedOf(e: GroupEntry): GroupContested {
   const cards = contestedCards(e.view, e.me, () => ['It needs someone to choose.'])
+  const twice = duplicateCards(e.view, e.me)
   const [only] = cards
-  if (cards.length === 1 && only !== undefined) return { ...only, group: e.group, expense: only.id, title: `${nameOf(e)}: ${only.title}` }
+  const [pair] = twice
+  if (cards.length === 1 && twice.length === 0 && only !== undefined) return { ...only, group: e.group, expense: only.id, duplicate: null, title: `${nameOf(e)}: ${only.title}` }
+  if (twice.length === 1 && cards.length === 0 && pair !== undefined)
+    return { id: pair.id, title: `${nameOf(e)}: ${pair.title}`, body: pair.body, action: pair.action, group: e.group, expense: null, duplicate: { claim: pair.claim, record: pair.record } }
+  const n = cards.length + twice.length
   return {
     group: e.group,
     expense: null,
+    duplicate: null,
     id: e.group,
-    title: `${nameOf(e)}: ${inWords(cards.length)} expenses have more than one version`,
+    title: twice.length === 0 ? `${nameOf(e)}: ${inWords(n)} expenses have more than one version` : `${nameOf(e)}: ${inWords(n)} questions need someone to choose`,
     body: ['They need someone to choose.'],
     action: 'Choose a version',
   }

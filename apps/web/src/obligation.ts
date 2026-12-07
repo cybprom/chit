@@ -108,7 +108,7 @@ export type GroupNeed = 'contested' | 'confirm' | 'owe' | 'sent' | 'empty' | 'ow
 // What a group asks of me, at group level (DESIGN §10.32), as the plan says (§10.34). The dark
 // card wins over terracotta.
 export function groupNeed(view: View, me: MemberId): GroupNeed {
-  if (view.expenses.some((e) => e.contested.length > 0)) return 'contested'
+  if (view.expenses.some((e) => e.contested.length > 0) || view.payments.some((p) => p.duplicates.some((d) => d.decision === 'contested'))) return 'contested'
   if (confirmObligation(view, me) !== null) return 'confirm'
   if (planPays(view, me).length > 0) return 'owe'
   if (sentBy(view, me).length > 0) return 'sent'

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { forgetJoined, justJoined, type Ledger, takeMerges } from '../ledger/device.ts'
 import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { screenObligation } from '../obligation.ts'
-import { addPath, choosePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
+import { addPath, choosePath, duplicatePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
@@ -24,6 +24,7 @@ import { balanceScreen, type OweSection, type OwedSection } from './balance-mode
 import { ClaimCards } from './Claim.tsx'
 import { claimCards } from './claim-model.ts'
 import { mergeScreen } from './conflict-model.ts'
+import { duplicateCards } from './duplicate-model.ts'
 import { joinedNote } from './join-model.ts'
 import { Joined, NotThem } from './History.tsx'
 import { type JoinLine, joinLines } from './history-model.ts'
@@ -201,6 +202,9 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       )}
       {screen.contested.map((card) => (
         <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} onAction={() => navigate(choosePath(ledger.replica.group, card.id))} />
+      ))}
+      {duplicateCards(view, me).map((card) => (
+        <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} onAction={() => navigate(duplicatePath(ledger.replica.group, card.claim, card.record))} />
       ))}
       <Merged ledger={ledger} />
       {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}

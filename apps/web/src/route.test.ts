@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auditPath, choosePath, editPath, expensePath, mergedPath, historyPath, PASTE_LINK_PATH, peoplePath, planPath, routeOf } from './route.ts'
+import { auditPath, duplicatePath, choosePath, editPath, expensePath, mergedPath, historyPath, PASTE_LINK_PATH, peoplePath, planPath, routeOf } from './route.ts'
 
 describe('routeOf: a path to a screen', () => {
   it('names the four routes', () => {
@@ -29,6 +29,7 @@ describe('routeOf: a path to a screen', () => {
     expect(routeOf(peoplePath('0a1b2c'))).toEqual({ screen: 'people', group: '0a1b2c' })
     expect(routeOf(planPath('0a1b2c'))).toEqual({ screen: 'plan', group: '0a1b2c' })
     expect(routeOf(auditPath('0a1b2c'))).toEqual({ screen: 'audit', group: '0a1b2c' })
+    expect(routeOf(duplicatePath('0a1b2c', 'c1', 'r1'))).toEqual({ screen: 'duplicate', group: '0a1b2c', claim: 'c1', record: 'r1' })
     expect(routeOf(PASTE_LINK_PATH)).toEqual({ screen: 'paste-link' })
   })
 
@@ -39,7 +40,7 @@ describe('routeOf: a path to a screen', () => {
   })
 
   it('anything else is no screen, which renders --field (DESIGN §10.8)', () => {
-    for (const path of ['/g/', '/g/a/b', '/groups', '/G/abc', '//', '/new/x', '/g/a/add/x', '/g//add', '/g/a/e', '/g/a/e/', '/g/a/e/b/c', '/g/a/history/x', '/g/a/e/b/edit/x', '/g/a/e/b/choose/x', '/g/a/e/b/chose', '/g/a/settle/x', '/g/a/settle/positions/x']) {
+    for (const path of ['/g/', '/g/a/b', '/groups', '/G/abc', '//', '/new/x', '/g/a/add/x', '/g//add', '/g/a/e', '/g/a/e/', '/g/a/e/b/c', '/g/a/history/x', '/g/a/e/b/edit/x', '/g/a/e/b/choose/x', '/g/a/e/b/chose', '/g/a/settle/x', '/g/a/settle/positions/x', '/g/a/twice/c', '/g/a/twice/c/r/x']) {
       expect(routeOf(path)).toEqual({ screen: 'none' })
     }
   })
