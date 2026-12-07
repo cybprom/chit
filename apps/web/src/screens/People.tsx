@@ -20,6 +20,8 @@ import { useShortUndo } from '../ui/short-undo.ts'
 import { UndoButton } from '../ui/UndoButton.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { isoDate } from '../when.ts'
+import { amount, currencyOf, firstName } from '../format.ts'
+import { minorOf, typed } from './add-expense-model.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
 import { type DayOf, type PersonRow, peopleScreen, personSheet, remindMessage } from './people-model.ts'
 
@@ -28,7 +30,7 @@ const CHIP = `focus-ring min-h-tap shrink-0 rounded-pill bg-field px-12 type-sec
 const CONFIRM = `focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 const SECONDARY = `focus-ring flex h-button w-full items-center justify-center rounded-pill bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 
-type Step = { readonly kind: 'person'; readonly member: MemberId } | { readonly kind: 'invite'; readonly invite: Invite; readonly back: MemberId | null } | { readonly kind: 'name'; readonly member: MemberId; readonly back: boolean }
+type Step = { readonly kind: 'person'; readonly member: MemberId } | { readonly kind: 'received'; readonly member: MemberId } | { readonly kind: 'invite'; readonly invite: Invite; readonly back: MemberId | null } | { readonly kind: 'name'; readonly member: MemberId; readonly back: boolean }
 
 export const dayOfIn =
   (ledger: Ledger): DayOf =>
@@ -103,6 +105,39 @@ function NameStep({ ledger, member, note, onDone }: { ledger: Ledger; member: Me
 }
 
 type Undo<T> = ReturnType<typeof useShortUndo<T>>
+type Received = { readonly member: MemberId; readonly amountMinor: number }
+
+// "Theo paid me": the amount they owe me, changeable. It counts against me, so I may write it
+// alone (ADR-0004, second amendment); it waits out the short undo (DESIGN §10.36). Not a
+// money move in colour: money owed to me is never terracotta (assertion 05).
+function ReceivedStep({ ledger, member, owed, onDone }: { ledger: Ledger; member: MemberId; owed: number; onDone: (received: Received) => void }) {
+  const view = ledger.replica.getSnapshot()
+  const { glyph, digits } = currencyOf(view.group?.currency ?? '')
+  const first = firstName(view.members.find((m) => m.id === member)?.name ?? '')
+  const [text, setText] = useState(amount(owed, digits))
+  const id = useId()
+  const labelId = useId()
+  const formId = useId()
+  const amountMinor = minorOf(typed(text.replace(/,/g, ''), digits), digits)
+  const ready = amountMinor > 0
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    if (ready) onDone({ member, amountMinor })
+  }
+  return (
+    <form id={formId} onSubmit={save} className="flex flex-col gap-14">
+      <span id={labelId} className="type-section-label text-ink-secondary">
+        Amount
+      </span>
+      <SheetFieldBox>
+        <span className="type-row-figure text-ink-secondary">{glyph}</span>
+        <Input id={id} labelledBy={labelId} value={text} onChange={(t) => setText(typed(t.replace(/,/g, ''), digits))} fill="field" figures autoFocus />
+      </SheetFieldBox>
+      <p className="type-secondary text-ink-secondary">{`It counts at once. To take it back later, ${first} has to agree.`}</p>
+      <Command command={ready ? { words: `${first} paid me`, amount: amount(amountMinor, digits), ready: true } : { words: 'Type an amount', ready: false }} submit={formId} />
+    </form>
+  )
+}
 
 // In the control's place for 8 seconds; written when the window ends (DESIGN §10.36).
 export function Pending({ words, onUndo }: { words: string; onUndo: () => void }) {
@@ -127,6 +162,8 @@ function PersonStep({
   share,
   removing,
   cancelling,
+  recording,
+  onReceived,
 }: {
   ledger: Ledger
   member: MemberId
@@ -135,6 +172,8 @@ function PersonStep({
   share: ReturnType<typeof useShare>
   removing: Undo<string>
   cancelling: Undo<MemberId>
+  recording: Undo<Received>
+  onReceived: () => void
 }) {
   const view = useView(ledger)
   const me = ledger.replica.member
@@ -184,6 +223,15 @@ function PersonStep({
           </button>
         )
       )}
+      {recording.pending?.member === member ? (
+        <Pending words={`Recording ${amount(recording.pending.amountMinor, currencyOf(view.group?.currency ?? '').digits)} from ${firstName(sheet.title)}`} onUndo={recording.undo} />
+      ) : (
+        sheet.received !== null && (
+          <button type="button" onClick={onReceived} className={CONFIRM}>
+            {sheet.received.words}
+          </button>
+        )
+      )}
       {sheet.remind !== null && reminder !== null && (
         <button type="button" onClick={() => void share.share(member, reminder)} className={SECONDARY}>
           {share.done === member ? 'Reminder copied' : sheet.remind}
@@ -223,6 +271,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
   const adding = useShortUndo((name: string) => replica.addMember(name))
   const removing = useShortUndo((device: string) => replica.removePhone(device))
   const cancelling = useShortUndo((member: MemberId) => replica.revokeInvites(member))
+  const recording = useShortUndo(({ member, amountMinor }: Received) => replica.recordPayment({ from: member, amountMinor }))
 
   // Safari does not focus a tapped button, so the sheet is told where to return focus.
   const from = (event: { currentTarget: HTMLElement }) => {
@@ -259,6 +308,23 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
     }
     const card = personSheet(view, me, step.member, today, dayOfIn(ledger))
     if (card === null) return null
+    if (step.kind === 'received') {
+      const back = () => setStep({ kind: 'person', member: step.member })
+      if (card.received === null) return null
+      return (
+        <SheetFrame title={card.received.title} onClose={close} returnTo={opener} back={back}>
+          <ReceivedStep
+            ledger={ledger}
+            member={step.member}
+            owed={card.received.owed}
+            onDone={(received) => {
+              recording.start(received)
+              back()
+            }}
+          />
+        </SheetFrame>
+      )
+    }
     if (step.kind === 'name') {
       const back = step.back ? () => setStep({ kind: 'person', member: step.member }) : undefined
       return (
@@ -276,6 +342,8 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
           share={share}
           removing={removing}
           cancelling={cancelling}
+          recording={recording}
+          onReceived={() => setStep({ kind: 'received', member: step.member })}
           onInvite={() => void invite(step.member, step.member)}
           onName={() => setStep({ kind: 'name', member: step.member, back: true })}
         />

@@ -1,7 +1,7 @@
 // A claim on both phones (09-settle-1 … -3, 09-never-arrived-*), against DESIGN §5.
 import { expect, type Page, test } from '@playwright/test'
 import { expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
-import { twoPhones } from './seed.ts'
+import { SQUARE_FOR_ME, seed, twoPhones } from './seed.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const card = (page: Page, name: string | RegExp) => page.getByRole('region', { name })
@@ -86,4 +86,43 @@ test('keep waiting writes nothing and drops the question from the card', async (
   await expect(missing.getByRole('button')).toHaveCount(0)
   await expect(missing).toBeVisible()
   await close()
+})
+
+test('the payee records a payment received from the person sheet: the amount owed pre-filled, the short undo, never terracotta (§10.36, 05)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await seed(page, SQUARE_FOR_ME)
+  await page.getByRole('link', { name: /^You and / }).click()
+  await page.locator('main li').nth(1).getByRole('button').first().click()
+  const person = page.getByRole('dialog', { name: 'Inés R.' })
+  await person.getByRole('button', { name: 'Inés paid me', exact: true }).click()
+
+  const step = page.getByRole('dialog', { name: 'Inés paid you' })
+  const field = step.getByRole('textbox', { name: 'Amount' })
+  await expect(field).toHaveValue('103.90')
+  await expect(step).toContainText('It counts at once. To take it back later, Inés has to agree.')
+  await field.fill('')
+  await expect(button(page, 'Type an amount')).toHaveAttribute('aria-disabled', 'true')
+  await field.fill('50')
+  expect(await movePixels(page)).toBe(0)
+  await expectScreenAssertions(page)
+  await button(page, 'Inés paid me 50.00').click()
+
+  const recording = page.getByRole('dialog', { name: 'Inés R.' }).getByRole('status')
+  await expect(recording).toHaveText(/^Recording 50\.00 from Inés ·Undo · \ds$/)
+  await recording.getByRole('button', { name: /^Undo/ }).click()
+  await expect(person.getByRole('button', { name: 'Inés paid me', exact: true })).toBeVisible()
+
+  await person.getByRole('button', { name: 'Inés paid me', exact: true }).click()
+  await button(page, 'Inés paid me 103.90').click()
+  await expect(recording).toBeVisible()
+  // Hidden during the window: written at once (DESIGN §10.36).
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(recording).toHaveCount(0)
+  await expect(person.getByRole('button', { name: 'Inés paid me', exact: true })).toHaveCount(0)
+  await button(page, 'Done').click()
+  await page.getByRole('link', { name: 'Porto' }).click()
+  await expect(hero(page)).toHaveText('Everyone is square€0.00Nothing owed either way.')
 })

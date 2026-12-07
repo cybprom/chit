@@ -28,10 +28,12 @@ type InputProps = {
   onEnter?: () => void
   // Inside a sheet a field is --field (DESIGN §1 Colour by job).
   fill?: 'surface' | 'field'
+  // An amount: digits being typed are figures (assertion 25), with the decimal keyboard.
+  figures?: boolean
 }
 
 // The text is a name, so the row name role (the frames' 16 and 18 are not tokens, DESIGN §2).
-export function Input({ id, value, onChange, placeholder, autoFocus = false, autoComplete = 'off', labelledBy, label, onBlur, onFocus, onEnter, fill = 'surface' }: InputProps) {
+export function Input({ id, value, onChange, placeholder, autoFocus = false, autoComplete = 'off', labelledBy, label, onBlur, onFocus, onEnter, fill = 'surface', figures = false }: InputProps) {
   return (
     <input
       id={id}
@@ -51,7 +53,8 @@ export function Input({ id, value, onChange, placeholder, autoFocus = false, aut
       // biome-ignore lint/a11y/noAutofocus: a screen whose one job is this field opens on it
       autoFocus={autoFocus}
       spellCheck={false}
-      className={`h-full min-h-tap w-full min-w-0 ${fill === 'field' ? 'bg-field' : 'bg-surface'} text-ink caret-ink outline-none focus-visible:outline-none type-row-name placeholder-quiet`}
+      inputMode={figures ? 'decimal' : undefined}
+      className={`h-full min-h-tap w-full min-w-0 ${fill === 'field' ? 'bg-field' : 'bg-surface'} text-ink caret-ink outline-none focus-visible:outline-none ${figures ? 'type-row-figure' : 'type-row-name'} placeholder-quiet`}
     />
   )
 }

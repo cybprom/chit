@@ -124,6 +124,14 @@ describe('messages the share sheet fills in', () => {
     expect(inviteNote(view, g.id('Theo B.'))).toBe('This link is for Theo only. It works for 7 days.')
   })
 
+  it('someone who owes me can be recorded as having paid, the amount they owe pre-filled; never a money move (assertion 05)', async () => {
+    const g = await skiHouse()
+    const view = g.replica.getSnapshot()
+    expect(personSheet(view, g.me, g.id('Priya S.'), TODAY, () => TODAY)).toMatchObject({ received: { words: 'Priya paid me', title: 'Priya paid you', owed: 2000 } })
+    expect(personSheet(view, g.me, g.id('Theo B.'), TODAY, () => TODAY)?.received).toBeNull()
+    expect(personSheet(view, g.me, g.me, TODAY, () => TODAY)?.received).toBeNull()
+  })
+
   it('a reminder names the amount and the group, and only for someone who owes me (DESIGN §10.37)', async () => {
     const g = await skiHouse()
     const view = g.replica.getSnapshot()

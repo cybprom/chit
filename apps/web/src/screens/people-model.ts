@@ -27,6 +27,8 @@ export type PersonSheet = {
   // My own phones, on my own sheet only: nobody else may remove them (ADR-0022).
   readonly phones: readonly PhoneLine[]
   readonly remind: string | null
+  // Recording a payment received (ADR-0004, second amendment): from someone who owes me.
+  readonly received: { readonly words: string; readonly title: string; readonly owed: number } | null
   // "Edit Theo’s name", where this phone may rename them (DESIGN §10.6).
   readonly edit: string | null
   readonly nameTitle: string
@@ -109,6 +111,7 @@ export function personSheet(view: View, me: MemberId, id: MemberId, today: strin
       cancel,
       phones,
       remind: null,
+      received: null,
       edit: 'Edit your name',
       nameTitle: 'Your name',
       nameNote: `This is how you appear to everyone in ${group}.`,
@@ -128,6 +131,10 @@ export function personSheet(view: View, me: MemberId, id: MemberId, today: strin
     cancel,
     phones: [],
     remind: owesMe(view, me, id) === null ? null : `Remind ${first}`,
+    received: (() => {
+      const owed = owesMe(view, me, id)
+      return owed === null ? null : { words: `${first} paid me`, title: `${first} paid you`, owed }
+    })(),
     edit: phone ? null : `Edit ${first}’s name`,
     nameTitle: `${first}’s name`,
     nameNote: `This is how ${first} appears to everyone in ${group}. ${first} can change it again when they join.`,
