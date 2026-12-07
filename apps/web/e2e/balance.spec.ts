@@ -44,7 +44,7 @@ test.describe('the action rule (assertions 01–05)', () => {
       others: [...ONE_DEBT.others, 'Priya S.'],
       spends: [...ONE_DEBT.spends, { amountMinor: 12840, paidBy: 'Priya S.', among: ['Aleks R.', 'Priya S.'], description: 'Boat' }],
     })
-    await expect(button(page, 'Settle 2 debts 82.20')).toBeVisible()
+    await expect(button(page, 'Settle 2 balances 82.20')).toBeVisible()
     const washed = (await moveElements(page)).filter((p) => p.fill === 'wash').map((p) => p.text)
     expect(washed).toEqual(['PPriya S.You owe Priya64.20', 'TTheo B.You owe Theo18.00'])
     await expect(section(page, 'You owe')).toContainText('Your two moves')
@@ -52,11 +52,11 @@ test.describe('the action rule (assertions 01–05)', () => {
 
   test('four debts: one summary row carries the wash; opened, the rows behind it stay neutral (03)', async ({ page }) => {
     await seed(page, FOUR_DEBTS)
-    await expect(button(page, 'Settle 4 debts 97.20')).toBeVisible()
+    await expect(button(page, 'Settle 4 balances 97.20')).toBeVisible()
     const debts = section(page, 'Your debts')
     await expect(debts).toContainText('4 people')
     const washedText = async () => (await moveElements(page)).filter((p) => p.fill === 'wash').map((p) => p.text)
-    expect(await washedText()).toEqual(['Settle 4 debtsYou owe each of them97.20'])
+    expect(await washedText()).toEqual(['Settle 4 balancesYou owe each of them97.20'])
 
     const toggle = page.getByRole('button', { name: 'Show all 4: Priya, Theo, Jonas, Nkem' })
     const rows = debts.locator('[data-expand]')
@@ -70,20 +70,20 @@ test.describe('the action rule (assertions 01–05)', () => {
     await toggle.click()
     await expect(page.getByRole('button', { name: 'Fold into one row' })).toHaveAttribute('aria-expanded', 'true')
     for (const line of ['You owe Priya', 'You owe Theo', 'You owe Jonas', 'You owe Nkem']) await expect(debts.getByText(line)).toBeVisible()
-    expect(await washedText()).toEqual(['Settle 4 debtsYou owe each of them97.20'])
+    expect(await washedText()).toEqual(['Settle 4 balancesYou owe each of them97.20'])
     await page.getByRole('button', { name: 'Fold into one row' }).click()
     await closed()
   })
 
   test('the plan’s payment: one washed summary row for every balance it replaces; the rows behind it are direct and plain (DESIGN §10.34)', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    await expect(button(page, 'Settle 5 debts 22.20')).toBeVisible()
+    await expect(button(page, 'Settle 5 balances 22.20')).toBeVisible()
     const debts = section(page, 'Your debts')
     await expect(debts).toContainText('5 people')
     const painted = async () => (await moveElements(page)).map((p) => [p.fill, p.text])
     expect(await painted()).toEqual([
-      ['wash', 'Settle 5 debtsOne payment of 22.20 to Nkem clears all five22.20'],
-      ['terracotta', 'Settle 5 debts 22.20'],
+      ['wash', 'Settle 5 balancesOne payment of 22.20 to Nkem clears all five22.20'],
+      ['terracotta', 'Settle 5 balances 22.20'],
     ])
     // The people who owe me are behind the summary, not a second list.
     await expect(section(page, 'Owe you')).toHaveCount(0)
@@ -101,11 +101,11 @@ test.describe('the action rule (assertions 01–05)', () => {
 
   test('the button and the summary row open the plan', async ({ page }) => {
     const id = await seed(page, SKI_HOUSE)
-    await button(page, 'Settle 5 debts 22.20').click()
+    await button(page, 'Settle 5 balances 22.20').click()
     await expect(page).toHaveURL(new RegExp(`/g/${id}/settle$`))
     await expect(page.locator('h1')).toHaveText('Settle up')
     await page.goBack()
-    await page.getByRole('link', { name: /^Settle 5 debts/ }).click()
+    await page.getByRole('link', { name: /^Settle 5 balances/ }).click()
     await expect(page).toHaveURL(new RegExp(`/g/${id}/settle$`))
     await page.goBack()
     await seed(page, ONE_DEBT)
@@ -186,14 +186,14 @@ test.describe('keyboard focus (assertion 12)', () => {
     expect(await expectFocusRings(page, 10)).toEqual([
       'Groups',
       'TPIM+4You and eight friends',
-      'Settle 5 debtsOne payment of 22.20 to Nkem clears all five22.20',
+      'Settle 5 balancesOne payment of 22.20 to Nkem clears all five22.20',
       'Show all 5: Priya, Theo, Inés, Maya, Jonas',
       'See all',
       'NFirewoodNkem paid44.40',
       'YFuelYou paid20.00',
       'YSled hireYou paid30.00',
       'Add',
-      'Settle 5 debts 22.20',
+      'Settle 5 balances 22.20',
     ])
   })
 })

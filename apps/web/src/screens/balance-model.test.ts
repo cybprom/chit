@@ -78,14 +78,14 @@ describe('balanceScreen: who owes whom', () => {
     expect(s.owe?.aside).toBe('Your two moves')
     expect(s.owe?.rows.map((r) => r.name)).toEqual(['Priya S.', 'Theo B.'])
     expect(s.owe?.rows.every((r) => r.signal !== undefined)).toBe(true)
-    expect(s.move).toMatchObject({ words: 'Settle 2 debts', amount: '82.20' })
+    expect(s.move).toMatchObject({ words: 'Settle 2 balances', amount: '82.20' })
   })
 
   it('at four debts one summary row carries the wash; the rows behind it are neutral (assertion 03)', async () => {
     const s = screenOf(await fourDebts())
     expect(s.owe?.label).toBe('Your debts')
     expect(s.owe?.aside).toBe('4 people')
-    expect(s.owe?.summary).toMatchObject({ title: 'Settle 4 debts', line: ['You owe each of them'], amount: '50.00' })
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 4 balances', line: ['You owe each of them'], amount: '50.00' })
     expect(s.owe?.summary?.signal).toBeDefined()
     expect(s.owe?.rows).toHaveLength(4)
     expect(s.owe?.rows.every((r) => r.signal === undefined)).toBe(true)
@@ -96,7 +96,7 @@ describe('balanceScreen: who owes whom', () => {
       ['Theo B.', '5.00'],
     ])
     expect(s.owe?.showAll).toBe('Show all 4: Nkem, Jonas, Priya, Theo')
-    expect(s.move).toMatchObject({ words: 'Settle 4 debts', amount: '50.00' })
+    expect(s.move).toMatchObject({ words: 'Settle 4 balances', amount: '50.00' })
     expect(s.move?.signal).toBe(s.owe?.summary?.signal)
   })
 })
@@ -115,7 +115,7 @@ describe('balanceScreen: my move is the plan’s payment (DESIGN §10.34, ADR-00
     const s = screenOf(await skiHouse(ME))
     expect(s.owe?.label).toBe('Your debts')
     expect(s.owe?.aside).toBe('5 people')
-    expect(s.owe?.summary).toMatchObject({ title: 'Settle 5 debts', line: ['One payment of ', { figure: '22.20' }, ' to Nkem clears all five'], amount: '22.20' })
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 5 balances', line: ['One payment of ', { figure: '22.20' }, ' to Nkem clears all five'], amount: '22.20' })
     expect(s.owe?.rows.map((r) => [r.name, r.line, r.amount, r.signal])).toEqual([
       ['Priya S.', 'You owe Priya', '64.20', undefined],
       ['Theo B.', 'You owe Theo', '18.00', undefined],
@@ -127,7 +127,7 @@ describe('balanceScreen: my move is the plan’s payment (DESIGN §10.34, ADR-00
     expect(s.owe?.fold).toBe('Fold into one payment')
     // The people who owe me are behind the summary, not a second list.
     expect(s.owed).toBeNull()
-    expect(s.move).toMatchObject({ words: 'Settle 5 debts', amount: '22.20' })
+    expect(s.move).toMatchObject({ words: 'Settle 5 balances', amount: '22.20' })
     expect(s.move?.signal).toBe(s.owe?.summary?.signal)
   })
 
@@ -137,7 +137,7 @@ describe('balanceScreen: my move is the plan’s payment (DESIGN §10.34, ADR-00
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     await g.spend('Nkem A.', 3600, ['Theo B.', 'Nkem A.'])
     const s = screenOf(g)
-    expect(s.owe?.summary).toMatchObject({ title: 'Settle 1 debt', line: ['One payment of ', { figure: '18.00' }, ' to Nkem clears it'] })
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 1 balance', line: ['One payment of ', { figure: '18.00' }, ' to Nkem clears it'] })
     expect(s.owe?.aside).toBe('1 person')
   })
 
@@ -152,7 +152,7 @@ describe('balanceScreen: my move is the plan’s payment (DESIGN §10.34, ADR-00
     const pays = view.plan.transfers.filter((d) => d.from === g.me)
     expect(pays).toHaveLength(2)
     const s = screenOf(g)
-    expect(s.owe?.summary).toMatchObject({ title: 'Settle 1 debt', line: ['Two payments, to Theo and Priya, clear it'], amount: '30.00' })
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 1 balance', line: ['Two payments, to Theo and Priya, clear it'], amount: '30.00' })
     expect(s.owe?.fold).toBe('Fold into one row')
   })
 })

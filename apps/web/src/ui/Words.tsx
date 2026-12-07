@@ -2,7 +2,7 @@
 export type Segment = string | { readonly figure: string }
 
 // A words-face line whose digits take the figures face at the line's size and weight
-// ("Settle 5 debts", "3 held offline"; assertion 25).
+// ("Settle 5 balances", "3 held offline"; assertion 25).
 export function Words({ text }: { text: string }) {
   return (
     <>

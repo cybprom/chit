@@ -42,11 +42,11 @@ describe('balanceObligation: the balance screen’s one next money move (asserti
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     await g.spend('Priya N.', 12840, [ME, 'Priya N.'])
     const two = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(two).toMatchObject({ words: 'Settle 2 debts', amount: '82.20' })
+    expect(two).toMatchObject({ words: 'Settle 2 balances', amount: '82.20' })
     // Largest first, as the rows are drawn.
     expect(two?.region).toEqual([g.id('Priya N.'), g.id('Theo B.')])
     await g.spend('Jonas K.', 200, [ME, 'Jonas K.'])
-    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toMatchObject({ words: 'Settle 3 debts', amount: '83.20' })
+    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toMatchObject({ words: 'Settle 3 balances', amount: '83.20' })
   })
 
   it('moves to one summary row at four debts (assertion 03)', async () => {
@@ -55,7 +55,7 @@ describe('balanceObligation: the balance screen’s one next money move (asserti
     for (const name of others) await g.member(name)
     for (const name of others) await g.spend(name, 1000, [ME, name])
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 4 debts', amount: '20.00' })
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 4 balances', amount: '20.00' })
   })
 
   it('nets two people’s expenses against each other before deciding', async () => {
@@ -82,7 +82,7 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     const g = await skiHouse(ME)
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
     // Five balances (Theo, Priya, Inés, Maya, Jonas); one payment of 22.20 to Nkem.
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 5 debts', amount: '22.20', balances: 5 })
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 5 balances', amount: '22.20', balances: 5 })
     expect(obligation?.pays.map((d) => [d.to, d.amountMinor])).toEqual([[g.id('Nkem A.'), 2220]])
   })
 
@@ -92,7 +92,7 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     await g.spend('Nkem A.', 3600, ['Theo B.', 'Nkem A.'])
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 1 debt', amount: '18.00', balances: 1 })
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 1 balance', amount: '18.00', balances: 1 })
     expect(obligation?.pays.map((d) => d.to)).toEqual([g.id('Nkem A.')])
   })
 
@@ -103,7 +103,7 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     await g.spend(ME, 1000, [ME, 'Inés R.'])
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
     // I owe Theo 18.00 and Inés owes me 5.00: the plan has me pay 13.00.
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 debts', amount: '13.00' })
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 balances', amount: '13.00' })
   })
 
   it('is the plan’s amounts when it pays the same people as I owe, but not what I owe each', async () => {
@@ -115,7 +115,7 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
     // I owe Priya 64.20 and Theo 18.00; the plan has me pay Priya 52.20 and Theo 30.00.
     expect(obligation?.pays.map((d) => d.amountMinor)).toEqual([5220, 3000])
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 debts', amount: '82.20' })
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 balances', amount: '82.20' })
   })
 
   it('stays with the plan after a plan payment: square overall, nothing to do', async () => {

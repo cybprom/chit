@@ -80,7 +80,7 @@ job. Do not edit values here without an ADR.
   --terracotta-pressed:   #8E3D1D;  /* terracotta on touch-down */
   --terracotta-hover:     #B65A33;  /* terracotta under a pointer */
   --terracotta-wash:      #F7E7DD;  /* rows that are your money move: what you owe,
-                                       Settle N debts, the payee's confirm card */
+                                       Settle N balances, the payee's confirm card */
   --terracotta-wash-line: #EBCFC0;  /* dividers inside the wash */
 
   /* the dark card: contested, or could be lost */
@@ -827,14 +827,14 @@ THE ACTION RULE
   owe Theo 18.00"; "I've sent Nkem 22.20" under "Pay Nkem A.
   22.20"; never "Continue". At four rows or more,
   the rows go neutral and one summary row carries the wash
-  ("Settle 5 debts", "4 groups need you"). Two regions means
+  ("Settle 5 balances", "4 groups need you"). Two regions means
   two next moves, which means two screens.
 
   The button's amount is the figure on the row it repeats,
   or the sum of the rows when it names several. And that
   figure is what the tap leads you to pay: a row whose tap
   opens the settlement plan shows your payment in the plan
-  ("Settle 5 debts 22.20": one payment of 22.20 to Nkem), not
+  ("Settle 5 balances 22.20": one payment of 22.20 to Nkem), not
   a sum of balances. A count in the button counts what the
   tap settles, in the row's own words.
 
@@ -1047,13 +1047,13 @@ own digit widths: in Linux Chromium its tabular digits set up to a pixel apart a
 | `4.72` and `0.02` in "4.72 each. The extra 0.02 will be added to…" | Roboto Flex inline | money inside a sentence |
 | `4` and `11` in "4 payments settle the whole house, instead of 11" | Roboto Flex inline | counts that are the value being compared |
 | `+5` on an overflow circle | Roboto Flex | a count shown as the value |
-| `5` and `4` in `5 people`, `Settle 5 debts`, `4 groups need you` | Roboto Flex `type-figure-plain` | a count in a label or row changes in place (assertion 25); the words stay Bricolage |
+| `5` and `4` in `5 people`, `Settle 5 balances`, `4 groups need you` | Roboto Flex `type-figure-plain` | a count in a label or row changes in place (assertion 25); the words stay Bricolage |
 | `23` in `Sat 23 Jan` on a row, in Recent or history | Roboto Flex `type-figure-plain` | a date in a list aligns with the rows around it (assertion 25) |
 | `3`, `7` in `3 held offline`, `Catching up, 3 of 7` | Roboto Flex `type-figure-plain` | the sync count changes in place (assertion 25) |
 | `tally.app/j#…`, an invite link | Bricolage `type-body`, zero tracking, breaking anywhere | a machine string, never cut; the frames' Roboto Flex set it too tight (owner, 2026-11-26) |
 | `1` … `31` in the WHEN calendar, `2026` under a month | Roboto Flex | a grid of digits to pick from |
 | `You owe`, `Recent`, `Your move`, `Needs you` | Bricolage `type-section-label` | section label |
-| `people`, `so far`, `Settle … debts`, `groups need you` | Bricolage | the words of a phrase; its digits are above |
+| `people`, `so far`, `Settle … balances`, `groups need you` | Bricolage | the words of a phrase; its digits are above |
 | `Thu`, `Mar`, `Today`, `Yesterday`, `Feb` | Bricolage | a date's words; in a list its digits are figures |
 | `held offline`, `Catching up, … of …`, `Up to date` | Bricolage `type-secondary` | sync line; its digits are figures |
 | `Owes you`, `Inés paid`, `No phone yet` | Bricolage `type-secondary` | second line of a row |
@@ -1068,7 +1068,7 @@ Rulings for the arguments that will come up:
    board's "Inline figure" role exists for it.
 2. **Money that is the value of a row is a figure,** even in a dense list.
 3. **A count's digits are figures; its words are words** (assertion 25, replacing "a count
-   is words unless it is the value being read"). In "Settle 5 debts" the `5` is
+   is words unless it is the value being read"). In "Settle 5 balances" the `5` is
    `type-figure-plain`. A count inside a prose sentence stays Bricolage.
 4. **Dates are words, their digits in a list are figures** (assertion 25). Calendar digits
    are figures because they are picked, like keys. A date inside prose stays Bricolage.
@@ -1257,7 +1257,9 @@ same as `--placeholder`, and the exported PNGs show it (re-exported 2026-11-23).
 `--ink-secondary` is not a variable in the file, so the PNGs still show `#526057` for it.
 
 **"Settle N debts" buttons.** Every terracotta button's amount was checked against the row
-or rows it repeats and against the payment its tap leads to:
+or rows it repeats and against the payment its tap leads to. The frames' "Settle N debts" is
+built as "Settle N balances" (owner, 2026-12-07): the count includes people who owe you
+(§10.34).
 
 | Frame | Row(s) | Button | Payment the tap leads to | Verdict |
 |---|---|---|---|---|
@@ -1504,7 +1506,10 @@ For each: what is missing, and the principle that should guide the choice.
     me paying someone, that payment is the one terracotta region ("Pay Nkem A. 22.20") and
     the button repeats it. My direct debts ("You owe Theo") still show, as plain rows with
     no signal. If the plan asks nothing of me, nothing is terracotta. Rows always show
-    direct balances; they no longer switch once a plan payment exists.
+    direct balances; they no longer switch once a plan payment exists. **The count reads
+    "Settle N balances" (owner, 2026-12-07)**, singular "Settle 1 balance", on the summary
+    row and its button: N counts everyone I have a direct balance with, including people
+    who owe me, so "debts" was wrong.
 35. **A payment that may have been written twice. Not yet drawn (owner, 2026-11-25).**
     The payee can record money received, and a payer's claim of the same amount written
     without seeing it may be the same money (ADR-0004, second amendment). Two things are

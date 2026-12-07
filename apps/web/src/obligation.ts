@@ -67,10 +67,10 @@ export function balanceObligation(view: View, me: MemberId): BalanceObligation |
       return { signal: ACTION, words: `Pay ${firstName(name)}`, amount: total, region: [only.to], pays, balances }
     }
     const region = pays.length <= REGION_CAP ? pays.map((d) => d.to) : 'summary'
-    return { signal: ACTION, words: `Settle ${pays.length} debts`, amount: total, region, pays, balances }
+    return { signal: ACTION, words: `Settle ${pays.length} balances`, amount: total, region, pays, balances }
   }
-  // A count in the button counts what the tap settles, in the row's own words (DESIGN §4).
-  const words = `Settle ${balances} ${balances === 1 ? 'debt' : 'debts'}`
+  // It counts people who owe me too, so balances, not debts (owner, 2026-12-07; DESIGN §4).
+  const words = `Settle ${balances} ${balances === 1 ? 'balance' : 'balances'}`
   return { signal: ACTION, words, amount: total, region: 'summary', pays, balances }
 }
 
