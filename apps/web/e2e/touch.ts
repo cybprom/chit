@@ -89,11 +89,15 @@ export async function touchDrag(page: Page, target: Locator, dy: number, { steps
   const { x, y } = await centre(target)
   const cdp = await page.context().newCDPSession(page)
   const at = (to: number) => [{ x, y: to, id: 1 }]
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(y) })
+  // Each event carries the time the gesture gives it, so the page measures the drag's own
+  // speed, not how long each call took to arrive under a loaded run.
+  const start = Date.now() / 1000
+  const time = (i: number) => start + (i * ms) / steps / 1000
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(y), timestamp: time(0) })
   for (let i = 1; i <= steps; i++) {
     await page.waitForTimeout(ms / steps)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(y + (dy * i) / steps) })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(y + (dy * i) / steps), timestamp: time(i) })
   }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: time(steps) })
   await cdp.detach()
 }
