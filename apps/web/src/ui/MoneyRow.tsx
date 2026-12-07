@@ -8,7 +8,7 @@ import { Initials, type InitialsSize, InitialsStack } from './Initials.tsx'
 import { Link } from './Link.tsx'
 import { LIST_ITEM, listItem } from './ListSection.tsx'
 import { signalWash } from './signal.ts'
-import { Words } from './Words.tsx'
+import { type Segment, Sentence, Words } from './Words.tsx'
 
 // Neutral rows are divided by 1px --line in the gap between them, the last with none
 // (DESIGN §3 Lists); washed rows are cards 6 apart (DESIGN §3 Surface).
@@ -21,9 +21,10 @@ const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile px-12 py-
 
 // `last`, when given, places the hairline itself: rows folded behind "N more" are a second
 // list, and the line runs across the join (DESIGN §3 Lists).
-type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined }
+type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined; wrap?: boolean }
 
-function Row({ lead, title, line, amount, signal, href, trail, removed = false, last }: RowProps) {
+// `wrap`: a line that is a sentence wraps rather than lose its end (DESIGN §3 Long content).
+function Row({ lead, title, line, amount, signal, href, trail, removed = false, last, wrap = false }: RowProps) {
   const item = last === undefined ? LIST_ITEM : listItem(last)
   // A removed expense keeps its words and figure, in --ink-secondary (07-expense-5).
   const ink = removed ? 'text-ink-secondary' : 'text-ink'
@@ -32,7 +33,7 @@ function Row({ lead, title, line, amount, signal, href, trail, removed = false, 
       {lead}
       <div className="flex min-w-0 flex-1 flex-col">
         <span className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} ${ink}`}>{title}</span>
-        {line !== null && <span className={`truncate type-secondary ${signal ? 'text-ink' : 'text-ink-secondary'}`}>{line}</span>}
+        {line !== null && <span className={`${wrap ? '' : 'truncate'} type-secondary ${signal ? 'text-ink' : 'text-ink-secondary'}`}>{line}</span>}
       </div>
       {amount !== null && <span className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} ${ink}`}>{amount}</span>}
       {trail}
@@ -100,8 +101,9 @@ export function PersonRow({
   return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} last={last} />
 }
 
-// Four or more of your moves, as one washed row (assertion 03).
-export function SummaryRow({ title, line, amount, signal }: { title: string; line: string; amount: string | null; signal: ActionSignal }) {
+// Four or more of your moves, or the plan's payment standing for every balance it replaces,
+// as one washed row (assertion 03, DESIGN §10.34). Money in its line is a figure (§6 ruling 1).
+export function SummaryRow({ title, line, amount, signal, href }: { title: string; line: readonly Segment[]; amount: string | null; signal: ActionSignal; href?: string | undefined }) {
   return (
     <Row
       lead={
@@ -110,9 +112,11 @@ export function SummaryRow({ title, line, amount, signal }: { title: string; lin
         </span>
       }
       title={<Words text={title} />}
-      line={line}
+      line={<Sentence parts={line} />}
       amount={amount}
       signal={signal}
+      href={href}
+      wrap
     />
   )
 }

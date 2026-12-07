@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type GroupEntry, groupsObligation } from '../obligation.ts'
-import { testGroup, withContested } from '../testing/group.ts'
+import { skiHouse, testGroup, withContested } from '../testing/group.ts'
 import { groupsScreen } from './groups-model.ts'
 
 const ME = 'Aleks R.'
@@ -209,5 +209,24 @@ describe('groupsScreen: four groups need you (02-groups-four-need-you-*, asserti
     const s = screenOf(groups)
     expect(s.needs?.summary).toBeNull()
     expect(s.needs?.rows.every((r) => r.signal?.colour === 'action')).toBe(true)
+  })
+})
+
+describe('groupsScreen: what the plan asks of me (DESIGN §10.34)', () => {
+  it('a group whose plan routes my money elsewhere needs me for the plan’s payment, not my direct debts', async () => {
+    const g = await skiHouse(ME)
+    const e: GroupEntry = { group: g.replica.group, view: g.replica.getSnapshot(), me: g.me }
+    expect(rowsOf(screenOf([e]).needs?.rows ?? [])).toEqual([['Ski house, Jan', 'One payment settles it', '22.20', 'action']])
+  })
+
+  it('a group where I owe someone but am owed overall ticks along, quiet, with my net figure', async () => {
+    const e = await entry('Porto', async (g) => {
+      await crowd(g, ['Inés R.', 'Theo B.'])
+      await g.spend(ME, 20780, [ME, 'Inés R.'])
+      await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    })
+    const s = screenOf([e])
+    expect(s.needs).toBeNull()
+    expect(rowsOf(s.ticking)).toEqual([['Porto', 'You’re owed overall', '85.90', undefined]])
   })
 })

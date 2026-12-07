@@ -2,7 +2,7 @@
 // obligation passed in (DESIGN §10.1).
 import type { GroupId, View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
-import { type ActionSignal, byAmount, byGroupName, type GroupEntry, type GroupsObligation, groupNeed } from '../obligation.ts'
+import { type ActionSignal, byAmount, byGroupName, type GroupEntry, type GroupsObligation, groupNeed, paysAsOwed, planPays, planPaysMe } from '../obligation.ts'
 import { type Face, faceOf, stack } from '../people.ts'
 import { type ContestedCard, contestedCards, inWords, listOf } from './balance-model.ts'
 
@@ -38,8 +38,11 @@ const nameOf = (e: GroupEntry): string => e.view.group?.name ?? ''
 const currencyCode = (e: GroupEntry): string => e.view.group?.currency ?? ''
 const money = (e: GroupEntry, minor: number): string => amount(minor, currencyOf(currencyCode(e)).digits)
 const firstOf = (view: View, id: string): string => firstName(view.members.find((m) => m.id === id)?.name ?? '')
-const owes = (e: GroupEntry) => e.view.balances.pairwise.filter((d) => d.from === e.me).sort(byAmount)
-const owedTo = (e: GroupEntry) => e.view.balances.pairwise.filter((d) => d.to === e.me).sort(byAmount)
+// Figures are what the plan asks (DESIGN §10.34); lines name direct balances where the plan
+// pays them as they stand.
+const owes = (e: GroupEntry) => planPays(e.view, e.me)
+const owedTo = (e: GroupEntry) => planPaysMe(e.view, e.me)
+const directlyOwedTo = (e: GroupEntry) => e.view.balances.pairwise.filter((d) => d.to === e.me).sort(byAmount)
 const sum = (debts: readonly { amountMinor: number }[]): number => debts.reduce((total, d) => total + d.amountMinor, 0)
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
@@ -48,15 +51,20 @@ function rowOf(e: GroupEntry, line: string, minor: number | null, signal: Action
   return { group: e.group, name: nameOf(e), ...stack(others), line, amount: minor === null ? null : money(e, minor), signal }
 }
 
-// Local copy choices (owner, 2026-11-23): a third creditor is counted, not named, and the
-// plan's "one payment settles it" waits for the plan (DESIGN §10.34).
+// Local copy choices (owner, 2026-11-23): a third creditor is counted, not named. Where the
+// plan routes the money, the frame's "one payment settles it" (02-groups-list-default).
 function oweLine(e: GroupEntry): string {
-  const names = owes(e).map((d) => firstOf(e.view, d.to))
+  const pays = owes(e)
+  if (!paysAsOwed(e.view, e.me)) return pays.length === 1 ? 'One payment settles it' : `${pays.length} payments settle it`
+  const names = pays.map((d) => firstOf(e.view, d.to))
   return names.length > 2 ? `You owe ${names.length} people` : `You owe ${listOf(names)}`
 }
 
 function owedLine(e: GroupEntry): string {
-  const debts = owedTo(e)
+  const debts = directlyOwedTo(e)
+  const net = sum(owedTo(e))
+  // Owing someone too, the figure is less than what they owe me: say it is overall.
+  if (sum(debts) !== net) return 'You’re owed overall'
   const [only] = debts
   return debts.length === 1 && only !== undefined ? `${firstOf(e.view, only.from)} owes you` : `Owed to you, ${debts.length} people`
 }

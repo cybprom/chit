@@ -1,7 +1,7 @@
 // The balance screen (05-balance-*) on live data, against DESIGN §5.
 import { expect, type Page, test } from '@playwright/test'
 import { darkCards, expectFocusRings, expectScreenAssertions, INK, moveElements, movePixels } from './assertions.ts'
-import { EMPTY, FLAT, LISBON, link, ready, SKI_HOUSE, SQUARE, SQUARE_FOR_ME, seed } from './seed.ts'
+import { EMPTY, FLAT, FOUR_DEBTS, LISBON, link, ONE_DEBT, ready, SKI_HOUSE, SQUARE, SQUARE_FOR_ME, seed } from './seed.ts'
 
 const footer = '[data-sync-footer]'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -10,6 +10,7 @@ const section = (page: Page, label: string) => page.locator('section', { has: pa
 test.describe('the action rule (assertions 01–05)', () => {
   for (const [state, group, command] of [
     ['money only owed to me', SQUARE_FOR_ME, 'Add'],
+    ['owing someone directly while owed overall (DESIGN §10.34)', LISBON, 'Add'],
     ['no expenses yet', EMPTY, 'Add the first expense'],
     ['everyone square', SQUARE, 'Add an expense'],
   ] as const) {
@@ -23,7 +24,7 @@ test.describe('the action rule (assertions 01–05)', () => {
   }
 
   test('one debt: one washed row, and the button that pays it in the same words (01, 02, 04, 05)', async ({ page }) => {
-    await seed(page, LISBON)
+    await seed(page, ONE_DEBT)
     await expect(button(page, 'Pay Theo 18.00')).toBeVisible()
     // The pixel count sees fill when there is some: a row and a button's worth.
     expect(await movePixels(page)).toBeGreaterThan(10_000)
@@ -39,9 +40,9 @@ test.describe('the action rule (assertions 01–05)', () => {
 
   test('two debts: one region of two rows; the button counts and sums them', async ({ page }) => {
     await seed(page, {
-      ...LISBON,
-      others: [...LISBON.others, 'Priya S.'],
-      spends: [...LISBON.spends, { amountMinor: 12840, paidBy: 'Priya S.', among: ['Aleks R.', 'Priya S.'], description: 'Boat' }],
+      ...ONE_DEBT,
+      others: [...ONE_DEBT.others, 'Priya S.'],
+      spends: [...ONE_DEBT.spends, { amountMinor: 12840, paidBy: 'Priya S.', among: ['Aleks R.', 'Priya S.'], description: 'Boat' }],
     })
     await expect(button(page, 'Settle 2 debts 82.20')).toBeVisible()
     const washed = (await moveElements(page)).filter((p) => p.fill === 'wash').map((p) => p.text)
@@ -50,7 +51,7 @@ test.describe('the action rule (assertions 01–05)', () => {
   })
 
   test('four debts: one summary row carries the wash; opened, the rows behind it stay neutral (03)', async ({ page }) => {
-    await seed(page, SKI_HOUSE)
+    await seed(page, FOUR_DEBTS)
     await expect(button(page, 'Settle 4 debts 97.20')).toBeVisible()
     const debts = section(page, 'Your debts')
     await expect(debts).toContainText('4 people')
@@ -73,6 +74,44 @@ test.describe('the action rule (assertions 01–05)', () => {
     await page.getByRole('button', { name: 'Fold into one row' }).click()
     await closed()
   })
+
+  test('the plan’s payment: one washed summary row for every balance it replaces; the rows behind it are direct and plain (DESIGN §10.34)', async ({ page }) => {
+    await seed(page, SKI_HOUSE)
+    await expect(button(page, 'Settle 5 debts 22.20')).toBeVisible()
+    const debts = section(page, 'Your debts')
+    await expect(debts).toContainText('5 people')
+    const painted = async () => (await moveElements(page)).map((p) => [p.fill, p.text])
+    expect(await painted()).toEqual([
+      ['wash', 'Settle 5 debtsOne payment of 22.20 to Nkem clears all five22.20'],
+      ['terracotta', 'Settle 5 debts 22.20'],
+    ])
+    // The people who owe me are behind the summary, not a second list.
+    await expect(section(page, 'Owe you')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show all 5: Priya, Theo, Inés, Maya, Jonas' }).click()
+    await expect(debts.locator('[data-expand] li')).toHaveText([
+      'PPriya S.You owe Priya64.20',
+      'TTheo B.You owe Theo18.00',
+      'IInés R.Owes you35.00',
+      'MMaya O.Owes you15.00',
+      'JJonas K.Owes you10.00',
+    ])
+    expect(await painted()).toHaveLength(2)
+    await expect(page.getByRole('button', { name: 'Fold into one payment' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  test('the button and the summary row open the plan', async ({ page }) => {
+    const id = await seed(page, SKI_HOUSE)
+    await button(page, 'Settle 5 debts 22.20').click()
+    await expect(page).toHaveURL(new RegExp(`/g/${id}/settle$`))
+    await expect(page.locator('h1')).toHaveText('Settle up')
+    await page.goBack()
+    await page.getByRole('link', { name: /^Settle 5 debts/ }).click()
+    await expect(page).toHaveURL(new RegExp(`/g/${id}/settle$`))
+    await page.goBack()
+    await seed(page, ONE_DEBT)
+    await button(page, 'Pay Theo 18.00').click()
+    await expect(page.locator('h1')).toHaveText('Settle up')
+  })
 })
 
 test.describe('summary row motion (DESIGN §3 Motion)', () => {
@@ -85,7 +124,7 @@ test.describe('summary row motion (DESIGN §3 Motion)', () => {
 
   test('opening: height 220ms, then the rows fade in over 150ms; they rest at opacity 1', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    await page.getByRole('button', { name: /^Show all 4/ }).click()
+    await page.getByRole('button', { name: /^Show all/ }).click()
     expect(await timing(page)).toMatchObject({ height: '0.22s', fade: '0.15s', after: '0.22s' })
     await expect.poll(async () => (await timing(page)).opacity).toBe('1')
   })
@@ -93,7 +132,7 @@ test.describe('summary row motion (DESIGN §3 Motion)', () => {
   test('reduced motion: the height cuts and the rows crossfade in 120ms', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await seed(page, SKI_HOUSE)
-    await page.getByRole('button', { name: /^Show all 4/ }).click()
+    await page.getByRole('button', { name: /^Show all/ }).click()
     expect(await timing(page)).toMatchObject({ height: 'cut', fade: '0.12s', after: '0s' })
     await expect.poll(async () => (await timing(page)).opacity).toBe('1')
   })
@@ -101,8 +140,10 @@ test.describe('summary row motion (DESIGN §3 Motion)', () => {
 
 test.describe('every other assertion that reads off the screen, in each state', () => {
   for (const [state, group] of [
-    ['one debt', LISBON],
-    ['four debts, settled line', SKI_HOUSE],
+    ['one debt', ONE_DEBT],
+    ['owing directly, owed overall', LISBON],
+    ['four debts', FOUR_DEBTS],
+    ['the plan’s payment, settled line', SKI_HOUSE],
     ['four who owe me, compact', FLAT],
     ['no expenses yet', EMPTY],
     ['everyone square', SQUARE],
@@ -117,8 +158,8 @@ test.describe('every other assertion that reads off the screen, in each state', 
 
   test('summary opened: the same checks hold on the rows it shows', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    await page.getByRole('button', { name: /^Show all 4/ }).click()
-    await expect(page.getByText('You owe Nkem')).toBeVisible()
+    await page.getByRole('button', { name: /^Show all/ }).click()
+    await expect(page.getByText('You owe Theo')).toBeVisible()
     await expectScreenAssertions(page)
   })
 })
@@ -127,31 +168,32 @@ test.describe('keyboard focus (assertion 12)', () => {
   // See all and each Recent row open a screen, so they are controls too (07-expense-1, 05-history-1),
   // and so is the people line, which opens People (04-invite-1).
   test('one debt: back, People, See all, the Recent rows, Add, the money move', async ({ page }) => {
-    await seed(page, LISBON)
+    await seed(page, ONE_DEBT)
     expect(await expectFocusRings(page, 8)).toEqual([
       'Groups',
       'MITYou and three friends',
       'See all',
       'TTaxi to AlfamaTheo paid36.00',
-      'YCleaningYou paid85.00',
-      'YGroceriesYou paid207.80',
+      'MCleaningMaya paid85.00',
+      'IGroceriesInés paid207.80',
       'Add',
       'Pay Theo 18.00',
     ])
   })
 
-  test('four debts: the summary toggle is a control too', async ({ page }) => {
+  test('the plan’s payment: the summary row, which opens the plan, and its toggle are controls too', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    expect(await expectFocusRings(page, 9)).toEqual([
+    expect(await expectFocusRings(page, 10)).toEqual([
       'Groups',
       'TPIM+4You and eight friends',
-      'Show all 4: Priya, Theo, Jonas, Nkem',
+      'Settle 5 debtsOne payment of 22.20 to Nkem clears all five22.20',
+      'Show all 5: Priya, Theo, Inés, Maya, Jonas',
       'See all',
-      'YCoffeeYou paid9.46',
+      'NFirewoodNkem paid44.40',
+      'YFuelYou paid20.00',
       'YSled hireYou paid30.00',
-      'YFondue nightYou paid70.00',
       'Add',
-      'Settle 4 debts 97.20',
+      'Settle 5 debts 22.20',
     ])
   })
 })
@@ -171,9 +213,8 @@ test.describe('what the frames draw', () => {
 
   test('the people with nothing between us fold into one line', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    await expect(page.getByText('Hanna: settled, nothing between you')).toBeVisible()
-    await expect(page.locator('main section').first()).toHaveText('Overall, you owe€42.47')
-    await expect(section(page, 'Owe you')).toContainText('3 people')
+    await expect(page.getByText('Sam, Nkem and Hanna: settled, nothing between you')).toBeVisible()
+    await expect(page.locator('main section').first()).toHaveText('Overall, you owe€22.20')
   })
 
   test('four who owe me: one line each, the count beside the label', async ({ page }) => {

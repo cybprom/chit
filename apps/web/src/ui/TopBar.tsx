@@ -1,4 +1,4 @@
-import { expensePath, groupPath } from '../route.ts'
+import { expensePath, groupPath, planPath } from '../route.ts'
 import { ChevronLeft } from './icons.tsx'
 import { Link } from './Link.tsx'
 
@@ -30,6 +30,8 @@ export const trails = {
   history: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'History' }],
   people: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'People' }],
   pasteLink: [TALLY, GROUPS, { label: 'Invite link' }],
+  plan: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up' }],
+  audit: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up', href: planPath(group) }, { label: 'Every position' }],
   expense: (group: string, name: string, title: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: title }],
   choose: (group: string, name: string, expense: string, title: string): Crumb[] => [
     TALLY,

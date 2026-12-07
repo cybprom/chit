@@ -1,12 +1,12 @@
 // Each screen's single obligation, derived once from the View (ADR-0015, DESIGN §10.1).
-// A Signal can only be made here, so no component can decide to be yellow by itself
+// A Signal can only be made here, so no component can decide to be terracotta by itself
 // (DESIGN failure mode 1).
 import { compareText, type Debt, type GroupId, type MemberId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from './format.ts'
 
 declare const signalBrand: unique symbol
 export type ActionSignal = { readonly colour: 'action'; readonly [signalBrand]: true }
-// Clay: contested or losable. Never a fill (DESIGN §4), so it never reaches a command.
+// The dark card: contested or losable. Never a fill (DESIGN §4), so it never reaches a command.
 export type AttendSignal = { readonly colour: 'attend'; readonly [signalBrand]: true }
 export type Signal = ActionSignal | AttendSignal
 
@@ -23,7 +23,10 @@ export type BalanceObligation = {
   readonly amount: string
   // The rows that carry the wash, in drawn order, or the summary row (assertion 03).
   readonly region: readonly MemberId[] | 'summary'
-  readonly debts: readonly Debt[]
+  // The plan's payments from me, largest first: what the tap leads me to pay.
+  readonly pays: readonly Debt[]
+  // How many people I have a direct balance with, either way: what the summary settles.
+  readonly balances: number
 }
 
 // Largest first, then member id, so the order never depends on insertion.
@@ -31,41 +34,60 @@ export const byAmount = (a: Debt, b: Debt): number => b.amountMinor - a.amountMi
 
 export const isEmptyGroup = (view: View): boolean => !view.expenses.some((e) => e.status === 'live')
 
-// What I owe is my next move; what I am owed needs the other person (assertion 05). Adding
-// an expense is never a money move, even the first (DESIGN §4).
-// Rows are my direct debts until the settlement plan decides otherwise (DESIGN §10.34).
+// What the settlement plan asks me to pay, and what it has others pay me.
+export const planPays = (view: View, me: MemberId): Debt[] => view.plan.transfers.filter((d) => d.from === me).sort(byAmount)
+export const planPaysMe = (view: View, me: MemberId): Debt[] => view.plan.transfers.filter((d) => d.to === me).sort(byAmount)
+
+// Whether the plan's payments are my direct debts as they stand, so the rows are the move.
+export function paysAsOwed(view: View, me: MemberId): boolean {
+  const pays = planPays(view, me)
+  const owe = view.balances.pairwise.filter((d) => d.from === me).sort(byAmount)
+  // Anyone owing me makes the plan's total smaller than my debts, so they never match.
+  return pays.length === owe.length && pays.every((d, i) => d.to === owe[i]?.to && d.amountMinor === owe[i]?.amountMinor)
+}
+
+// My move is what the settlement plan asks of me (DESIGN §10.34, ADR-0005 2026-12-07). What
+// I am owed needs the other person (assertion 05); adding an expense is never a money move
+// (DESIGN §4). Where the plan pays my debts as they stand, their rows carry the wash; where
+// it routes the money otherwise, one summary row does, and the rows stay plain.
 export function balanceObligation(view: View, me: MemberId): BalanceObligation | null {
   if (view.group === null) return null
-  const debts = view.balances.pairwise.filter((d) => d.from === me).sort(byAmount)
-  if (debts.length === 0) return null
+  const pays = planPays(view, me)
+  if (pays.length === 0) return null
   const { digits } = currencyOf(view.group.currency)
   const total = amount(
-    debts.reduce((sum, d) => sum + d.amountMinor, 0),
+    pays.reduce((sum, d) => sum + d.amountMinor, 0),
     digits,
   )
-  const [only] = debts
-  if (debts.length === 1 && only !== undefined) {
-    const name = view.members.find((m) => m.id === only.to)?.name ?? ''
-    return { signal: ACTION, words: `Pay ${firstName(name)}`, amount: total, region: [only.to], debts }
+  const balances = view.balances.pairwise.filter((d) => d.from === me || d.to === me).length
+  const [only] = pays
+  if (paysAsOwed(view, me)) {
+    if (pays.length === 1 && only !== undefined) {
+      const name = view.members.find((m) => m.id === only.to)?.name ?? ''
+      return { signal: ACTION, words: `Pay ${firstName(name)}`, amount: total, region: [only.to], pays, balances }
+    }
+    const region = pays.length <= REGION_CAP ? pays.map((d) => d.to) : 'summary'
+    return { signal: ACTION, words: `Settle ${pays.length} debts`, amount: total, region, pays, balances }
   }
-  const words = `Settle ${debts.length} debts`
-  return { signal: ACTION, words, amount: total, region: debts.length <= REGION_CAP ? debts.map((d) => d.to) : 'summary', debts }
+  // A count in the button counts what the tap settles, in the row's own words (DESIGN §4).
+  const words = `Settle ${balances} ${balances === 1 ? 'debt' : 'debts'}`
+  return { signal: ACTION, words, amount: total, region: 'summary', pays, balances }
 }
 
 export type GroupEntry = { readonly group: GroupId; readonly view: View; readonly me: MemberId }
 
 export type GroupNeed = 'contested' | 'owe' | 'empty' | 'owed' | 'square'
 
-// What a group asks of me, at group level (DESIGN §10.32). Clay wins over yellow.
+// What a group asks of me, at group level (DESIGN §10.32), as the plan says (§10.34). The dark
+// card wins over terracotta.
 export function groupNeed(view: View, me: MemberId): GroupNeed {
   if (view.expenses.some((e) => e.contested.length > 0)) return 'contested'
-  if (view.balances.pairwise.some((d) => d.from === me)) return 'owe'
+  if (planPays(view, me).length > 0) return 'owe'
   if (isEmptyGroup(view)) return 'empty'
-  return view.balances.pairwise.some((d) => d.to === me) ? 'owed' : 'square'
+  return planPaysMe(view, me).length > 0 ? 'owed' : 'square'
 }
 
-export const owedBy = (view: View, me: MemberId): number =>
-  view.balances.pairwise.filter((d) => d.from === me).reduce((sum, d) => sum + d.amountMinor, 0)
+export const owedBy = (view: View, me: MemberId): number => planPays(view, me).reduce((sum, d) => sum + d.amountMinor, 0)
 
 const groupName = (entry: GroupEntry): string => entry.view.group?.name ?? ''
 
@@ -75,7 +97,7 @@ export type GroupsObligation = {
   // Groups where I owe, largest first, then clay groups; the drawn order of NEEDS YOU.
   readonly owe: readonly GroupId[]
   readonly contested: readonly GroupId[]
-  // The yellow rows, or the summary row above them at four or more (DESIGN §10.34).
+  // The washed rows, or the summary row above them at four or more (assertion 03).
   readonly region: readonly GroupId[] | 'summary'
   readonly action: ActionSignal
   readonly attend: AttendSignal

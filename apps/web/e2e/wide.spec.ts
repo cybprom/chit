@@ -4,7 +4,7 @@
 // the way back; below it, the phone layout and its in-column back link.
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { expectFocusRings, expectScreenAssertions, PAGE, SCRIM } from './assertions.ts'
-import { LISBON, seed } from './seed.ts'
+import { LISBON, ONE_DEBT, seed } from './seed.ts'
 
 const WIDE = 768
 const COLUMN = 480
@@ -178,7 +178,7 @@ test.describe('at 1440px', () => {
   test.use(at(1440))
 
   test('balance: one centred column, footer inside it, page colour to the edges below the bar', async ({ page }) => {
-    await seed(page, LISBON)
+    await seed(page, ONE_DEBT)
     await expectCentredColumn(page, column(page))
     await expectInColumn(page, page.locator('h1'))
     await expectInColumn(page, page.getByRole('button', { name: 'Pay Theo 18.00' }))

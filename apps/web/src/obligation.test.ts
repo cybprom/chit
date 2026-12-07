@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { balanceObligation, type GroupEntry, groupNeed, groupsObligation } from './obligation.ts'
-import { testGroup, withContested } from './testing/group.ts'
+import { otherPhone, phoneOf, skiHouse, testGroup, withContested } from './testing/group.ts'
 
 const ME = 'Aleks R.'
 // Each group its own seed, so each gets its own id.
@@ -28,7 +28,7 @@ describe('balanceObligation: the balance screen’s one next money move (asserti
     expect(balanceObligation(g.replica.getSnapshot(), g.me)).toBeNull()
   })
 
-  it('names one person and the amount, so the button repeats the row (assertion 04)', async () => {
+  it('names one person and the amount when the plan has me pay what I owe them (assertion 04)', async () => {
     const g = await testGroup(ME)
     await g.member('Theo B.')
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
@@ -36,7 +36,7 @@ describe('balanceObligation: the balance screen’s one next money move (asserti
     expect(obligation).toMatchObject({ words: 'Pay Theo', amount: '18.00', region: [g.id('Theo B.')] })
   })
 
-  it('counts debts and sums them for two or three: one region of rows', async () => {
+  it('counts and sums two or three debts the plan pays as they stand: one region of rows', async () => {
     const g = await testGroup(ME)
     for (const name of ['Theo B.', 'Priya N.', 'Jonas K.']) await g.member(name)
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
@@ -66,6 +66,69 @@ describe('balanceObligation: the balance screen’s one next money move (asserti
     expect(balanceObligation(g.replica.getSnapshot(), g.me)).toBeNull()
   })
 })
+
+describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34, ADR-0005 2026-12-07)', () => {
+  it('is nothing when I owe someone directly but am owed overall: the plan asks nothing of me', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Inés R.', 'Theo B.']) await g.member(name)
+    await g.spend(ME, 20780, [ME, 'Inés R.'])
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    const view = g.replica.getSnapshot()
+    expect(view.balances.pairwise.some((d) => d.from === g.me)).toBe(true)
+    expect(balanceObligation(view, g.me)).toBeNull()
+  })
+
+  it('is the plan’s payment to someone I owe nothing directly, summarising every balance it replaces', async () => {
+    const g = await skiHouse(ME)
+    const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
+    // Five balances (Theo, Priya, Inés, Maya, Jonas); one payment of 22.20 to Nkem.
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 5 debts', amount: '22.20', balances: 5 })
+    expect(obligation?.pays.map((d) => [d.to, d.amountMinor])).toEqual([[g.id('Nkem A.'), 2220]])
+  })
+
+  it('is the plan’s payment when it goes to someone else than the one person I owe', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Nkem A.']) await g.member(name)
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    await g.spend('Nkem A.', 3600, ['Theo B.', 'Nkem A.'])
+    const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 1 debt', amount: '18.00', balances: 1 })
+    expect(obligation?.pays.map((d) => d.to)).toEqual([g.id('Nkem A.')])
+  })
+
+  it('is the plan’s payment, not the sum of my debts, when someone also owes me', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Inés R.']) await g.member(name)
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    await g.spend(ME, 1000, [ME, 'Inés R.'])
+    const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
+    // I owe Theo 18.00 and Inés owes me 5.00: the plan has me pay 13.00.
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 debts', amount: '13.00' })
+  })
+
+  it('is the plan’s amounts when it pays the same people as I owe, but not what I owe each', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Priya N.']) await g.member(name)
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    await g.spend('Priya N.', 12840, [ME, 'Priya N.'])
+    await g.spend('Theo B.', 2400, ['Theo B.', 'Priya N.'])
+    const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
+    // I owe Priya 64.20 and Theo 18.00; the plan has me pay Priya 52.20 and Theo 30.00.
+    expect(obligation?.pays.map((d) => d.amountMinor)).toEqual([5220, 3000])
+    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 debts', amount: '82.20' })
+  })
+
+  it('stays with the plan after a plan payment: square overall, nothing to do', async () => {
+    const g = await skiHouse(ME)
+    // Nkem records the 22.20 as received, on Nkem's phone; it counts at once (ADR-0004).
+    const phone = await otherPhone(phoneOf(g), g.id('Nkem A.'), 900)
+    await phone.replica.recordPayment({ from: g.me, amountMinor: 2220 })
+    const view = phone.replica.getSnapshot()
+    expect(view.balances.pairwise.some((d) => d.from === g.me)).toBe(true)
+    expect(balanceObligation(view, g.me)).toBeNull()
+  })
+})
+
 
 const entryOf = async (name: string, build: (g: Awaited<ReturnType<typeof testGroup>>) => Promise<void>): Promise<GroupEntry> => {
   seed += 1
@@ -101,7 +164,16 @@ describe('groupNeed: what a group asks of me (DESIGN §10.32)', () => {
     expect(groupNeed(empty.view, empty.me)).toBe('empty')
   })
 
-  it('clay wins over yellow: a contested group where I also owe is contested', async () => {
+  it('owed, not owe, where I owe someone directly but the plan asks nothing of me (DESIGN §10.34)', async () => {
+    const e = await entryOf('Porto', async (g) => {
+      for (const name of ['Inés R.', 'Theo B.']) await g.member(name)
+      await g.spend(ME, 20780, [ME, 'Inés R.'])
+      await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    })
+    expect(groupNeed(e.view, e.me)).toBe('owed')
+  })
+
+  it('the dark card wins: a contested group where I also owe is contested', async () => {
     const owe = await owing('Ski house, Jan', 1000)
     expect(groupNeed(withContested(owe.view), owe.me)).toBe('contested')
   })

@@ -12,6 +12,8 @@ export type Route =
   | { readonly screen: 'choose'; readonly group: GroupId; readonly expense: ExpenseId }
   | { readonly screen: 'merged'; readonly group: GroupId; readonly expense: ExpenseId }
   | { readonly screen: 'people'; readonly group: GroupId }
+  | { readonly screen: 'plan'; readonly group: GroupId }
+  | { readonly screen: 'audit'; readonly group: GroupId }
   | { readonly screen: 'join' }
   | { readonly screen: 'paste-link' }
   | { readonly screen: 'specimen' }
@@ -32,6 +34,8 @@ export function routeOf(pathname: string): Route {
   if (rest === '/add') return { screen: 'add-expense', group }
   if (rest === '/history') return { screen: 'history', group }
   if (rest === '/people') return { screen: 'people', group }
+  if (rest === '/settle') return { screen: 'plan', group }
+  if (rest === '/settle/positions') return { screen: 'audit', group }
   const [, expense, then] = /^\/e\/([^/]+)(?:\/(edit|choose|merged))?$/.exec(rest) ?? []
   if (expense === undefined) return { screen: 'none' }
   if (then === undefined) return { screen: 'expense', group, expense }
@@ -42,6 +46,8 @@ export const groupPath = (group: GroupId): string => `/g/${group}`
 export const addPath = (group: GroupId): string => `/g/${group}/add`
 export const historyPath = (group: GroupId): string => `/g/${group}/history`
 export const peoplePath = (group: GroupId): string => `/g/${group}/people`
+export const planPath = (group: GroupId): string => `/g/${group}/settle`
+export const auditPath = (group: GroupId): string => `/g/${group}/settle/positions`
 export const PASTE_LINK_PATH = '/join'
 export const expensePath = (group: GroupId, expense: ExpenseId): string => `/g/${group}/e/${expense}`
 export const editPath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/edit`

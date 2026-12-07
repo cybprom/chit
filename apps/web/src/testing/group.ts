@@ -41,6 +41,21 @@ export async function testGroup(you = 'Aleks R.', currency = 'EUR', name = 'Lisb
   }
 }
 
+// 09-settle-1-action-view's group: I owe Theo 18.00 and Priya 64.20; Inés owes me 35.00,
+// Maya 15.00, Jonas 10.00; Jonas owes Nkem 22.20, whom I share nothing with. The plan has
+// me pay Nkem 22.20.
+export async function skiHouse(you = 'Aleks R.'): Promise<TestGroup> {
+  const g = await testGroup(you, 'EUR', 'Ski house, Jan')
+  for (const name of ['Theo B.', 'Priya S.', 'Inés R.', 'Maya O.', 'Jonas K.', 'Nkem A.']) await g.member(name)
+  await g.spend('Theo B.', 3600, [you, 'Theo B.'])
+  await g.spend('Priya S.', 12840, [you, 'Priya S.'])
+  await g.spend(you, 7000, [you, 'Inés R.'])
+  await g.spend(you, 3000, [you, 'Maya O.'])
+  await g.spend(you, 2000, [you, 'Jonas K.'])
+  await g.spend('Nkem A.', 4440, ['Nkem A.', 'Jonas K.'])
+  return g
+}
+
 // Phones that write without seeing each other, then meet, as sync would leave them. A phone
 // is reopened from its storage to read what it was given.
 export type Phone = { readonly replica: Replica; readonly options: ReplicaOptions }

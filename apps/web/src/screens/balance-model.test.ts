@@ -1,7 +1,7 @@
 import type { ResolveChoice, Side, View } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
 import { balanceObligation } from '../obligation.ts'
-import { type TestGroup, testGroup } from '../testing/group.ts'
+import { skiHouse, type TestGroup, testGroup } from '../testing/group.ts'
 import { balanceScreen } from './balance-model.ts'
 
 const ME = 'Aleks R.'
@@ -35,9 +35,17 @@ const inMemberOrder = (g: TestGroup, names: readonly string[]): string[] =>
     .members.filter((m) => names.includes(m.name))
     .map((m) => m.name.split(' ')[0] ?? '')
 
+// I owe Theo 18.00 and nothing else: the plan pays it as it stands.
+async function theo() {
+  const g = await testGroup(ME)
+  await g.member('Theo B.')
+  await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+  return g
+}
+
 describe('balanceScreen: who owes whom', () => {
   it('my move is washed rows that say which way the money goes (assertion 08)', async () => {
-    const s = screenOf(await lisbon())
+    const s = screenOf(await theo())
     expect(s.owe?.label).toBe('You owe')
     expect(s.owe?.aside).toBe('Your move')
     expect(s.owe?.rows.map((r) => [r.name, r.line, r.amount, r.signal !== undefined])).toEqual([['Theo B.', 'You owe Theo', '18.00', true]])
@@ -55,7 +63,7 @@ describe('balanceScreen: who owes whom', () => {
   })
 
   it('the button repeats the row: words, person and amount (assertion 04)', async () => {
-    const s = screenOf(await lisbon())
+    const s = screenOf(await theo())
     expect(s.move).toMatchObject({ words: 'Pay Theo', amount: '18.00' })
     expect(s.move?.signal).toBe(s.owe?.rows[0]?.signal)
     expect(s.add).toBe('Add')
@@ -77,7 +85,7 @@ describe('balanceScreen: who owes whom', () => {
     const s = screenOf(await fourDebts())
     expect(s.owe?.label).toBe('Your debts')
     expect(s.owe?.aside).toBe('4 people')
-    expect(s.owe?.summary).toMatchObject({ title: 'Settle 4 debts', line: 'You owe each of them', amount: '50.00' })
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 4 debts', line: ['You owe each of them'], amount: '50.00' })
     expect(s.owe?.summary?.signal).toBeDefined()
     expect(s.owe?.rows).toHaveLength(4)
     expect(s.owe?.rows.every((r) => r.signal === undefined)).toBe(true)
@@ -91,7 +99,65 @@ describe('balanceScreen: who owes whom', () => {
     expect(s.move).toMatchObject({ words: 'Settle 4 debts', amount: '50.00' })
     expect(s.move?.signal).toBe(s.owe?.summary?.signal)
   })
+})
 
+describe('balanceScreen: my move is the plan’s payment (DESIGN §10.34, ADR-0005 2026-12-07)', () => {
+  it('owing someone directly while owed overall: plain rows, no move, no wash anywhere', async () => {
+    const s = screenOf(await lisbon())
+    expect(s.move).toBeNull()
+    expect(s.owe?.label).toBe('You owe')
+    expect(s.owe?.aside).toBeNull()
+    expect(s.owe?.summary).toBeNull()
+    expect(s.owe?.rows.map((r) => [r.line, r.amount, r.signal])).toEqual([['You owe Theo', '18.00', undefined]])
+  })
+
+  it('the plan’s payment to Nkem is the one washed row; every balance it replaces folds behind it, plain', async () => {
+    const s = screenOf(await skiHouse(ME))
+    expect(s.owe?.label).toBe('Your debts')
+    expect(s.owe?.aside).toBe('5 people')
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 5 debts', line: ['One payment of ', { figure: '22.20' }, ' to Nkem clears all five'], amount: '22.20' })
+    expect(s.owe?.rows.map((r) => [r.name, r.line, r.amount, r.signal])).toEqual([
+      ['Priya S.', 'You owe Priya', '64.20', undefined],
+      ['Theo B.', 'You owe Theo', '18.00', undefined],
+      ['Inés R.', 'Owes you', '35.00', undefined],
+      ['Maya O.', 'Owes you', '15.00', undefined],
+      ['Jonas K.', 'Owes you', '10.00', undefined],
+    ])
+    expect(s.owe?.showAll).toBe('Show all 5: Priya, Theo, Inés, Maya, Jonas')
+    expect(s.owe?.fold).toBe('Fold into one payment')
+    // The people who owe me are behind the summary, not a second list.
+    expect(s.owed).toBeNull()
+    expect(s.move).toMatchObject({ words: 'Settle 5 debts', amount: '22.20' })
+    expect(s.move?.signal).toBe(s.owe?.summary?.signal)
+  })
+
+  it('one balance replaced by a payment to someone else: “clears it”', async () => {
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Nkem A.']) await g.member(name)
+    await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
+    await g.spend('Nkem A.', 3600, ['Theo B.', 'Nkem A.'])
+    const s = screenOf(g)
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 1 debt', line: ['One payment of ', { figure: '18.00' }, ' to Nkem clears it'] })
+    expect(s.owe?.aside).toBe('1 person')
+  })
+
+  it('the plan’s payments to two people name both, and the button sums them', async () => {
+    // I owe 30.00 overall; Theo is owed 20.00 and Priya 10.00, and no smaller part settles.
+    const g = await testGroup(ME)
+    for (const name of ['Theo B.', 'Priya S.', 'Inés R.']) await g.member(name)
+    await g.spend('Inés R.', 6000, [ME, 'Inés R.'])
+    await g.spend('Theo B.', 4000, ['Inés R.', 'Theo B.'])
+    await g.spend('Priya S.', 2000, ['Inés R.', 'Priya S.'])
+    const view = g.replica.getSnapshot()
+    const pays = view.plan.transfers.filter((d) => d.from === g.me)
+    expect(pays).toHaveLength(2)
+    const s = screenOf(g)
+    expect(s.owe?.summary).toMatchObject({ title: 'Settle 1 debt', line: ['Two payments, to Theo and Priya, clear it'], amount: '30.00' })
+    expect(s.owe?.fold).toBe('Fold into one row')
+  })
+})
+
+describe('balanceScreen: quiet lists', () => {
   it('has no signal anywhere when nothing is mine to do (assertion 05)', async () => {
     const g = await testGroup(ME)
     await g.member('Inés R.')

@@ -72,7 +72,7 @@ function Needs({ needs }: { needs: NonNullable<GroupsScreen['needs']> }) {
         ) : (
           <>
             <ul>
-              <SummaryRow title={summary.title} line={open ? summary.lineOpen : summary.line} amount={summary.amount} signal={summary.signal} />
+              <SummaryRow title={summary.title} line={[open ? summary.lineOpen : summary.line]} amount={summary.amount} signal={summary.signal} />
             </ul>
             <div>
               {/* Expanded, only the summary row keeps the wash: the model gives these rows no signal (assertion 03, DESIGN §10.20). */}

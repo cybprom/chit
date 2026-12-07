@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { forgetJoined, justJoined, type Ledger, takeMerges } from '../ledger/device.ts'
 import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
-import { addPath, choosePath, expensePath, historyPath, mergedPath, navigate, peoplePath } from '../route.ts'
+import { addPath, choosePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
@@ -30,11 +30,8 @@ import { isoDate } from '../when.ts'
 
 const EMPTY_TITLE = 'No expenses yet'
 const EMPTY_BODY = 'Add the first one. Everyone sees it on their own phone once they’re online.'
-// Not the frame's "Fold into one payment": until the settlement plan exists the summary is
-// a sum of debts, not one payment (DESIGN §10.34).
-const FOLD = 'Fold into one row'
 
-function Owe({ owe }: { owe: OweSection }) {
+function Owe({ owe, plan }: { owe: OweSection; plan: string }) {
   const [open, setOpen] = useState(false)
   const { summary } = owe
   return (
@@ -49,10 +46,11 @@ function Owe({ owe }: { owe: OweSection }) {
         ) : (
           <>
             <ul>
-              <SummaryRow title={summary.title} line={summary.line} amount={summary.amount} signal={summary.signal} />
+              <SummaryRow title={summary.title} line={summary.line} amount={summary.amount} signal={summary.signal} href={plan} />
             </ul>
             <div>
-              {/* Expanded, only the summary row keeps the wash (assertion 03). */}
+              {/* Expanded, only the summary row keeps the wash (assertion 03); the rows are
+                  direct balances, plain (DESIGN §10.34). */}
               <Expand open={open}>
                 <ul>
                   {owe.rows.map((row) => (
@@ -60,7 +58,7 @@ function Owe({ owe }: { owe: OweSection }) {
                   ))}
                 </ul>
               </Expand>
-              <Disclosure open={open} onToggle={() => setOpen(!open)} closed={owe.showAll ?? ''} opened={FOLD} />
+              <Disclosure open={open} onToggle={() => setOpen(!open)} closed={owe.showAll ?? ''} opened={owe.fold ?? ''} />
             </div>
           </>
         )}
@@ -182,8 +180,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       trail={trails.group(screen.title)}
       bottom={
         <>
-          {/* Paying is not built: that button does nothing yet. */}
-          <Actions add={screen.add} onAdd={add} move={screen.move} />
+          <Actions add={screen.add} onAdd={add} move={screen.move} onMove={() => navigate(planPath(ledger.replica.group))} />
           <GroupFooter ledger={ledger} />
         </>
       }
@@ -203,7 +200,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       <Merged ledger={ledger} />
       {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}
       {screen.hero && <Hero hero={screen.hero} />}
-      {screen.owe && <Owe owe={screen.owe} />}
+      {screen.owe && <Owe owe={screen.owe} plan={planPath(ledger.replica.group)} />}
       {screen.owed && <Owed owed={screen.owed} />}
       {screen.settled && <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />}
       {screen.recent.length > 0 && (

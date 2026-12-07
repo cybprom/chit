@@ -67,3 +67,16 @@ export function Actions({ add, onAdd, move, onMove }: { add: string; onAdd: () =
     </div>
   )
 }
+
+// The money move alone, full width (09-settle-1-action-view): terracotta only because it is
+// handed the screen's signal (assertions 02, 04). A long name truncates; the amount stays.
+export function MoveButton({ move, onMove }: { move: MoveCommand; onMove?: (() => void) | undefined }) {
+  return (
+    <button type="button" onClick={onMove} className={`${BUTTON} w-full gap-8 px-24 ${signalFill(move.signal)}`}>
+      <span className="min-w-0 truncate">
+        <Words text={move.words} />
+      </span>{' '}
+      <span className="shrink-0 type-figure-button">{move.amount}</span>
+    </button>
+  )
+}

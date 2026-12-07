@@ -2,7 +2,7 @@
 // obligation passed in (DESIGN §10.1).
 import { compareText, type CountedExpenseView, type Debt, type MemberId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
-import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup } from '../obligation.ts'
+import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup, paysAsOwed } from '../obligation.ts'
 import { type Face, faceOf as faceIn, stack } from '../people.ts'
 import type { Segment } from '../ui/Words.tsx'
 
@@ -17,14 +17,15 @@ export type MoneyRow = {
   readonly amount: string
   readonly signal: ActionSignal | undefined
 }
-export type SummaryRow = { readonly title: string; readonly line: string; readonly amount: string; readonly signal: ActionSignal }
+export type SummaryRow = { readonly title: string; readonly line: readonly Segment[]; readonly amount: string; readonly signal: ActionSignal }
 export type OweSection = {
   readonly label: string
-  readonly aside: string
+  readonly aside: string | null
   // At four or more, the neutral rows behind the summary, shown when expanded.
   readonly rows: readonly MoneyRow[]
   readonly summary: SummaryRow | null
   readonly showAll: string | null
+  readonly fold: string | null
 }
 export type OwedSection = { readonly aside: string | null; readonly compact: boolean; readonly rows: readonly MoneyRow[] }
 export type Settled = { readonly faces: readonly Face[]; readonly more: number; readonly words: string }
@@ -68,6 +69,10 @@ function membersWords(others: number): string {
 
 const asides = ['', 'Your move', 'Your two moves', 'Your three moves']
 
+const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
+const clears = (balances: number): string => (balances === 1 ? 'it' : balances === 2 ? 'both' : `all ${inWords(balances)}`)
+export const people = (n: number): string => `${n} ${n === 1 ? 'person' : 'people'}`
+
 export function balanceScreen(view: View, me: MemberId, obligation: BalanceObligation | null): BalanceScreen {
   const { glyph, digits } = currencyOf(view.group?.currency ?? '')
   const money = (minor: number) => amount(minor, digits)
@@ -82,6 +87,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
   const members: Members = { ...stack(others.map((m) => faceOf(m.id))), words: membersWords(others.length) }
 
   const debts = view.balances.pairwise.filter((d) => d.from === me).sort(byAmount)
+  const owedDebts = view.balances.pairwise.filter((d) => d.to === me).sort((a, b) => b.amountMinor - a.amountMinor || compareText(a.from, b.from))
   const signalFor = (d: Debt): ActionSignal | undefined => (obligation !== null && obligation.region !== 'summary' && obligation.region.includes(d.to) ? obligation.signal : undefined)
   const oweRows: MoneyRow[] = debts.map((d) => ({
     member: d.to,
@@ -91,30 +97,50 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
     amount: money(d.amountMinor),
     signal: signalFor(d),
   }))
-  const summarised = obligation?.region === 'summary'
-  const owe: OweSection | null =
-    oweRows.length === 0
-      ? null
-      : summarised && obligation !== null
-        ? {
-            label: 'Your debts',
-            aside: `${oweRows.length} people`,
-            rows: oweRows,
-            // Until the settlement plan exists, the summary names the direct debts (DESIGN §10.34).
-            summary: { title: obligation.words, line: 'You owe each of them', amount: obligation.amount, signal: obligation.signal },
-            showAll: `Show all ${oweRows.length}: ${debts.map((d) => first(d.to)).join(', ')}`,
-          }
-        : { label: 'You owe', aside: asides[oweRows.length] ?? '', rows: oweRows, summary: null, showAll: null }
-
-  const owedDebts = view.balances.pairwise.filter((d) => d.to === me).sort((a, b) => b.amountMinor - a.amountMinor || compareText(a.from, b.from))
   const compact = owedDebts.length >= OWED_COMPACT_FROM
+  const owedRow = (d: Debt, line: string): MoneyRow => ({ member: d.from, face: faceOf(d.from), name: nameOf(d.from), line, amount: money(d.amountMinor), signal: undefined })
+
+  // The summary stands for every balance the plan's payment replaces, so the people who owe
+  // me fold behind it too, as 05-balance-nine-people-* draw them (DESIGN §10.34).
+  const summarised = obligation !== null && obligation.region === 'summary'
+  const asOwed = obligation !== null && paysAsOwed(view, me)
+  const summaryLine = (): Segment[] => {
+    if (obligation === null || asOwed) return ['You owe each of them']
+    const [only] = obligation.pays
+    if (obligation.pays.length === 1 && only !== undefined) return ['One payment of ', { figure: money(only.amountMinor) }, ` to ${first(only.to)} clears ${clears(obligation.balances)}`]
+    return [`${capital(inWords(obligation.pays.length))} payments, to ${listOf(obligation.pays.map((d) => first(d.to)))}, clear ${clears(obligation.balances)}`]
+  }
+  const folded = [...oweRows, ...owedDebts.map((d) => owedRow(d, 'Owes you'))]
+  const owe: OweSection | null =
+    summarised && obligation !== null
+      ? {
+          label: 'Your debts',
+          aside: people(folded.length),
+          rows: folded,
+          summary: { title: obligation.words, line: summaryLine(), amount: obligation.amount, signal: obligation.signal },
+          showAll: `Show all ${folded.length}: ${folded.map((r) => first(r.member)).join(', ')}`,
+          // The frame's words, where the summary is one payment (05-balance-nine-people-expanded).
+          fold: obligation.pays.length === 1 ? 'Fold into one payment' : 'Fold into one row',
+        }
+      : oweRows.length === 0
+        ? null
+        : {
+            label: 'You owe',
+            // Plain rows are not my moves: counted from three, as the owed list is.
+            aside: obligation === null ? (oweRows.length >= OWED_COUNT_FROM ? people(oweRows.length) : null) : (asides[oweRows.length] ?? ''),
+            rows: oweRows,
+            summary: null,
+            showAll: null,
+            fold: null,
+          }
+
   const owed: OwedSection | null =
-    owedDebts.length === 0
+    owedDebts.length === 0 || summarised
       ? null
       : {
-          aside: owedDebts.length >= OWED_COUNT_FROM ? `${owedDebts.length} people` : null,
+          aside: owedDebts.length >= OWED_COUNT_FROM ? people(owedDebts.length) : null,
           compact,
-          rows: owedDebts.map((d) => ({ member: d.from, face: faceOf(d.from), name: nameOf(d.from), line: compact ? 'owes you' : 'Owes you', amount: money(d.amountMinor), signal: undefined })),
+          rows: owedDebts.map((d) => owedRow(d, compact ? 'owes you' : 'Owes you')),
         }
 
   const between = new Set(view.balances.pairwise.flatMap((d) => (d.from === me ? [d.to] : d.to === me ? [d.from] : [])))
