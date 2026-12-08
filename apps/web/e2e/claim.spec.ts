@@ -7,6 +7,30 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const card = (page: Page, name: string | RegExp) => page.getByRole('region', { name })
 const hero = (page: Page) => page.locator('main section').first()
 
+// A person reloads long after a tap; a test reloads at once. Wait until a meta key that
+// starts with `prefix` holds a non-empty list, i.e. the write has reached IndexedDB.
+const stored = (page: Page, prefix: string) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        (prefix) =>
+          new Promise<boolean>((resolve) => {
+            const open = indexedDB.open('chit')
+            open.onsuccess = () => {
+              const all = open.result.transaction('meta').objectStore('meta').getAllKeys()
+              all.onsuccess = () => {
+                const keys = all.result.map(String).filter((k) => k.startsWith(prefix))
+                if (keys.length === 0) return resolve(false)
+                const get = open.result.transaction('meta').objectStore('meta').get(keys[0] ?? '')
+                get.onsuccess = () => resolve(typeof get.result === 'string' && get.result !== '[]')
+              }
+            }
+          }),
+        prefix,
+      ),
+    )
+    .toBe(true)
+
 // Theo owes Aleks 18.00, and Theo says he sent it from the plan.
 async function claimed(browser: import('@playwright/test').Browser) {
   const phones = await twoPhones(browser)
@@ -86,6 +110,7 @@ test('keep waiting writes nothing and drops the question from the card', async (
   await expect(missing.getByRole('button')).toHaveCount(0)
   await expect(missing).toBeVisible()
   // Remembered on this phone across a reload (owner, 2026-12-08).
+  await stored(t, 'waited:')
   await t.reload()
   await expect(missing).toBeVisible()
   await expect(missing.getByRole('button')).toHaveCount(0)
@@ -101,6 +126,7 @@ test('put back on the plan is told once on the balance: a reload neither loses n
   await t.goto(`${balance}/settle`)
   await button(t, 'Put it back').click()
   await expect(button(t, 'I’ve sent Aleks 18.00')).toBeVisible()
+  await stored(t, 'putback:')
   await t.goto(balance)
   const back = card(t, 'You put the 18.00 back')
   await expect(back).toBeVisible()
