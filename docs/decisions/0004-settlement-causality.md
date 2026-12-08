@@ -232,6 +232,16 @@ On a record it is stored and ignored: the payee wrote that the money arrived.
 - History kind `not-yet`. The draft refuses a second one while the first stands
   (`answered`), and anything but an unheld claim in flight.
 
+### What the settlement screens read: after, and late arrivals
+
+The barrier says which expense versions are inside a payment. History also has to tell a
+version written after seeing the payment settle from one written without seeing it (a
+late arrival: assertion 18, DESIGN §10.18), so it can say why the latter is not inside.
+`Replica.after(paymentId)` returns the versions whose causal past holds a settling
+event: a valid confirm of a claim, or the record itself. Like the barrier it is read on
+demand and is not part of the view. A version in neither is a late arrival; it lands
+after the barrier all the same.
+
 ### Alternatives that lost
 
 - **Kept on the payee's phone only.** No record, but the payer could not see the answer

@@ -6,6 +6,7 @@ import { RecordSet } from '../set.ts'
 import { draftAdd, draftEdit } from './expenses.ts'
 import { fold, type View } from './index.ts'
 import {
+  afterOf,
   barrierOf,
   draftAnswerReopen,
   draftClaim,
@@ -63,6 +64,10 @@ class Peer {
 
   inside(id: string): string[] | undefined {
     return barrierOf(this.set.records(), this.view().expenses, id)
+  }
+
+  after(id: string): string[] | undefined {
+    return afterOf(this.set.records(), this.view().expenses, id)
   }
 
   wall(dot: Dot): number {
@@ -413,6 +418,38 @@ describe('the barrier: inside iff in the claim’s causal past, whatever the clo
     maya.write(confirm('p1'))
     expect(maya.inside('p1')).toEqual([key(dinner)])
     expect(maya.inside('p1')).not.toContain(key(edit))
+  })
+
+  it('after: the versions written having seen it settled; one written without seeing it is a late arrival, in neither', () => {
+    const { maya, sam, theo, dinner } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    expect(maya.after('p1')).toEqual([])
+    // Theo, offline, adds a taxi; Maya confirms without seeing it.
+    const taxi = theo.write(
+      draftAdd('taxi', { money: { amountMinor: 3000, currency: 'EUR', payers: [{ member: 'theo', amountMinor: 3000 }], split: splitEqually(3000, ALL) }, words: { description: 'Taxi', date: '2026-11-15' } }),
+    )
+    maya.write(confirm('p1'))
+    const lunch = maya.write(
+      draftAdd('lunch', { money: { amountMinor: 1500, currency: 'EUR', payers: [{ member: 'maya', amountMinor: 1500 }], split: splitEqually(1500, ALL) }, words: { description: 'Lunch', date: '2026-11-17' } }),
+    )
+    sync(maya, sam, theo)
+    for (const peer of [maya, sam, theo]) {
+      expect(peer.inside('p1')).toEqual([key(dinner)])
+      expect(peer.after('p1')).toEqual([key(lunch)])
+    }
+    expect(maya.inside('p1')).not.toContain(key(taxi))
+    expect(maya.after('p1')).not.toContain(key(taxi))
+  })
+
+  it('after a record: the record itself is the settling event', () => {
+    const { maya } = lisbon()
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    const lunch = maya.write(
+      draftAdd('lunch', { money: { amountMinor: 1500, currency: 'EUR', payers: [{ member: 'maya', amountMinor: 1500 }], split: splitEqually(1500, ALL) }, words: { description: 'Lunch', date: '2026-11-17' } }),
+    )
+    expect(maya.after('r1')).toEqual([key(lunch)])
+    expect(maya.after('nope')).toBeUndefined()
   })
 
   it('is the same on every peer, and is not part of the view', () => {

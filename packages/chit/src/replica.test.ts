@@ -1270,6 +1270,7 @@ describe('the public surface', () => {
       [
         'addExpense',
         'addMember',
+        'after',
         'answerReopen',
         'barrier',
         'claimPayment',

@@ -321,6 +321,22 @@ export function barrierOf(records: readonly FoldRecord[], expenses: readonly Exp
   return expenses.flatMap((e) => e.history.map((event) => event.id)).filter((id) => inPast(keyDot(id), opening))
 }
 
+// After a payment: the expense versions whose authors had seen it settled, by its confirm, or
+// by the record itself. A version neither inside nor after was written without seeing it
+// settle: a late arrival, which lands after the barrier all the same (ADR-0004, 2026-12-08).
+export function afterOf(records: readonly FoldRecord[], expenses: readonly ExpenseView[], paymentId: PaymentId): string[] | undefined {
+  const f = foldEach(records).find((x) => x.opening.body.paymentId === paymentId)
+  if (f === undefined) return undefined
+  const settling: readonly Envelope[] = f.opening.body.type === 'payment.record' ? [f.opening] : f.confirms
+  const byKey = new Map(records.map((r) => [key(r.dot), r]))
+  return expenses
+    .flatMap((e) => e.history.map((event) => event.id))
+    .filter((id) => {
+      const version = byKey.get(id)
+      return version !== undefined && settling.some((s) => inPast(s.dot, version))
+    })
+}
+
 // ---------- drafts: what a person may write, refused here as the fold would ignore it ----------
 
 export function draftClaim(paymentId: PaymentId, from: MemberId, to: MemberId, amountMinor: number, note: string): PaymentClaim {

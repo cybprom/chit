@@ -15,6 +15,7 @@ import {
 } from './fold/expenses.ts'
 import { fold, type View } from './fold/index.ts'
 import {
+  afterOf,
   barrierOf,
   draftAnswerReopen,
   draftClaim,
@@ -530,6 +531,14 @@ export class Replica {
     const inside = barrierOf(this.#records(), this.#view.expenses, id)
     if (inside === undefined) throw new PaymentError('unknown-payment')
     return inside
+  }
+
+  // The expense versions written having seen a payment settled. One in neither this nor the
+  // barrier is a late arrival (ADR-0004, 2026-12-08). Writes nothing.
+  after(id: PaymentId): readonly string[] {
+    const seen = afterOf(this.#records(), this.#view.expenses, id)
+    if (seen === undefined) throw new PaymentError('unknown-payment')
+    return seen
   }
 
   #records(): FoldRecord[] {

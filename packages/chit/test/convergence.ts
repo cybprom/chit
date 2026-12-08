@@ -5,7 +5,7 @@
 import { deviceIdOf, fromBase64Url } from '../src/auth.ts'
 import { compareText, concurrent, type Dot, inPast } from '../src/clock.ts'
 import { foldBalances } from '../src/fold/balances.ts'
-import { barrierOf } from '../src/fold/payments.ts'
+import { afterOf, barrierOf } from '../src/fold/payments.ts'
 import { expenseGraph, GROUPS, type Group } from '../src/fold/expenses.ts'
 import { fold, type View } from '../src/fold/index.ts'
 import { type FoldRecord, sameContent } from '../src/record.ts'
@@ -54,6 +54,7 @@ export const SHAPES = [
   'a reopen declined',
   'a forged payment record, ignored',
   'an expense version inside a confirmed payment',
+  'a late arrival: a version written without seeing a payment settle',
   'an expense version after a confirmed payment, older by its clock than the claim',
   'a payee record counted at once',
   'a record reopened',
@@ -204,6 +205,12 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
     if (notYets.length > 0 && retracts.length > 0) tally.shapes.add('a claim put back after the payee said not yet')
     const inside = barrierOf(peer.set.records(), view.expenses, p.id) ?? []
     must(sameContent(inside, versions.filter((id) => inPast(dotOf(id), claim))), `${p.id}: inside is the claim's causal past`)
+    // After: the versions that had seen it settled, by a confirm or by the record itself.
+    const after = afterOf(peer.set.records(), view.expenses, p.id) ?? []
+    const settling = p.kind === 'record' ? [first.id] : confirms.map((c) => c.id)
+    must(sameContent(after, versions.filter((id) => settling.some((s) => inPast(dotOf(s), record(id))))), `${p.id}: after is what had seen it settled`)
+    must(after.every((id) => !inside.includes(id)), `${p.id}: a version both inside and after`)
+    if (p.status === 'confirmed' && versions.some((id) => !inside.includes(id) && !after.includes(id))) tally.shapes.add('a late arrival: a version written without seeing a payment settle')
 
     if (p.status === 'confirmed' && p.kind === 'claim') tally.shapes.add('a payment confirmed')
     if (p.status === 'confirmed' && p.kind === 'record') tally.shapes.add('a payee record counted at once')
