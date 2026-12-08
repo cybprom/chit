@@ -178,3 +178,34 @@ test('a payment written twice, offline: the dark card on both phones, the questi
   await expect(hero(t)).toHaveText('Everyone is square€0.00Nothing owed either way.')
   await close()
 })
+
+test('confirming draws the barrier in History; an expense written before the confirm and synced after sits above the line, saying why (09-settle-4, §10.18, 16, 18)', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const { a, t, tNet, close } = await claimed(browser)
+  await expect(card(a, 'Theo says they sent you 18.00')).toBeVisible({ timeout: 45_000 })
+  // Theo goes offline and adds a taxi he paid for; Aleks confirms without seeing it.
+  await tNet.cut()
+  await t.evaluate(() => window.tally?.spend({ amountMinor: 2000, paidBy: 'Theo B.', description: 'Taxi home', date: '2026-03-06' }))
+  await button(a, 'Yes, it arrived').click()
+  // The window runs out; a page made to look hidden would stop syncing.
+  await expect(card(a, 'Theo says they sent you 18.00')).toHaveCount(0, { timeout: 15_000 })
+  tNet.restore()
+
+  await a.getByRole('link', { name: 'See all' }).click()
+  await expect(a.locator('h1')).toHaveText('History')
+  const barrier = a.getByRole('region', { name: 'You and Theo settled' })
+  await expect(barrier).toHaveText('You and Theo settledTheo sent you 18.00 and you said it arrived')
+  const late = a.getByRole('link', { name: /^Taxi home/ })
+  await expect(late).toBeVisible({ timeout: 45_000 })
+  const note = a.getByText('Theo added it before seeing the settlement, so it starts the next round rather than reopening it.')
+  await expect(note).toBeVisible()
+  // Above the line, whatever its date; what it settled below, in --ink-secondary.
+  const y = async (l: import('@playwright/test').Locator) => (await l.boundingBox())?.y ?? 0
+  expect(await y(late)).toBeLessThan(await y(barrier))
+  const settled = a.getByRole('link', { name: /^Taxi to Alfama/ })
+  expect(await y(settled)).toBeGreaterThan(await y(barrier))
+  expect(await darkCards(a)).toEqual([])
+  expect(await movePixels(a)).toBe(0)
+  await expectScreenAssertions(a)
+  await close()
+})

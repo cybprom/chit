@@ -1,6 +1,6 @@
 import type { MemberId, PhoneView, View } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
-import { testGroup } from '../testing/group.ts'
+import { meet, otherPhone, phoneOf, testGroup } from '../testing/group.ts'
 import { historyScreen, joinLines, notThemSheet } from './history-model.ts'
 
 const TODAY = '2026-11-26'
@@ -91,5 +91,60 @@ describe('the join lines on the balance, when it has no Recent list (DESIGN §10
     const two = withPhone(withPhone(g.replica.getSnapshot(), g.id('Theo Brandt'), g.me, null, 'r-theo:1'), g.id('Priya S.'), g.me, null, 'r-priya:1')
     const days: Record<string, string> = { 'r-theo:1': '2026-11-20', 'r-priya:1': '2026-11-25' }
     expect(joinLines(two, g.me, TODAY, { dayOf: (e) => days[e], thisPhone: never }).map((l) => l.title)).toEqual(['A new phone joined as Priya S.', 'A new phone joined as Theo Brandt'])
+  })
+})
+
+describe('the settlement barrier in the history (09-settle-4, DESIGN §10.18, assertion 18)', () => {
+  // Theo owes Ade 15.00 for Fuel; Theo says he sent it, and Ade confirms on Ade's phone.
+  async function settled() {
+    const g = await group()
+    const theo = await otherPhone(phoneOf(g), g.id('Theo Brandt'), 950)
+    const id = await theo.replica.claimPayment({ to: g.me, amountMinor: 1500 })
+    let [mine, his] = await meet(phoneOf(g), theo)
+    return { g, id, mine, his, next: async () => ([mine, his] = await meet(mine, his)) }
+  }
+  const screenOf = (phone: Awaited<ReturnType<typeof settled>>['mine'], me: MemberId) =>
+    historyScreen(phone.replica.getSnapshot(), me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (id) => phone.replica.barrier(id), after: (id) => phone.replica.after(id) })
+
+  it('a confirmed payment draws its line; what it settled sits below it, in --ink-secondary', async () => {
+    const { g, id, mine } = await settled()
+    await mine.replica.confirmPayment(id)
+    const s = screenOf(mine, g.me)
+    expect(s.lines).toEqual([{ payment: id, title: 'You and Theo settled', line: ['Theo sent you ', { figure: '15.00' }, ' and you said it arrived'] }])
+    expect(s.sections.map((x) => [x.band, x.rows.map((r) => [r.title, r.before])])).toEqual([[1, [['Fuel', true]]]])
+  })
+
+  it('an expense written after seeing it settle sits above the line, plain; one written without seeing it says why', async () => {
+    const { g, id, mine, his } = await settled()
+    // Theo, without having seen the confirm, adds a taxi; Ade confirms, then adds lunch.
+    const theoId = g.id('Theo Brandt')
+    await his.replica.addExpense({ amountMinor: 2000, payers: [{ member: theoId, amountMinor: 2000 }], split: { kind: 'equal', members: [g.me, theoId] }, description: 'Taxi', date: '2026-03-06' })
+    await mine.replica.confirmPayment(id)
+    await mine.replica.addExpense({ amountMinor: 1000, payers: [{ member: g.me, amountMinor: 1000 }], split: { kind: 'equal', members: [g.me, theoId] }, description: 'Lunch', date: '2026-03-08' })
+    const [both] = await meet(mine, his)
+    const s = screenOf(both, g.me)
+    const rows = s.sections.flatMap((x) => x.rows.map((r) => [x.band, r.title, r.before, r.late]))
+    expect(rows).toEqual([
+      [0, 'Lunch', false, null],
+      [0, 'Taxi', false, 'Theo added it before seeing the settlement, so it starts the next round rather than reopening it.'],
+      [1, 'Fuel', true, null],
+    ])
+    // The date never shares the causal sentence (assertion 16).
+    expect(rows[1]?.[3]).not.toMatch(/\d|Mar|Today/)
+  })
+
+  it('on the payer’s phone the sentence says it from their side; nothing is drawn for a claim in flight', async () => {
+    const { g, id, mine, his, next } = await settled()
+    expect(screenOf(his, g.id('Theo Brandt')).lines).toEqual([])
+    await mine.replica.confirmPayment(id)
+    const [, theo] = await next()
+    expect(screenOf(theo, g.id('Theo Brandt')).lines).toEqual([{ payment: id, title: 'You and Ade settled', line: ['You sent Ade ', { figure: '15.00' }, ' and Ade said it arrived'] }])
+  })
+
+  it('a record draws the line too, in its own words', async () => {
+    const g = await group()
+    const id = await g.replica.recordPayment({ from: g.id('Theo Brandt'), amountMinor: 1500 })
+    const s = historyScreen(g.replica.getSnapshot(), g.me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (x) => g.replica.barrier(x), after: (x) => g.replica.after(x) })
+    expect(s.lines).toEqual([{ payment: id, title: 'You and Theo settled', line: ['You recorded ', { figure: '15.00' }, ' from Theo'] }])
   })
 })

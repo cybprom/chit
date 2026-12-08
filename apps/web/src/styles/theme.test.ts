@@ -46,7 +46,7 @@ describe('theme', () => {
 
   it.each([
     ...SURFACES.flatMap((s) => [`bg-${s}`, `border-${s}`]),
-    'text-ink', 'text-ink-secondary', 'placeholder-quiet', 'text-placeholder', 'border-ink', 'fill-progress',
+    'text-ink', 'text-ink-secondary', 'placeholder-quiet', 'text-placeholder', 'border-ink', 'fill-progress', 'rule-barrier', 'border-barrier',
     'move', 'move-wash', 'rule-move-wash', 'edge-wash', 'card-attend', 'text-attend-quiet', 'attend-button',
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `initials-${n}`),
     'behind-sheet', 'focus-ring', 'field-typing', 'sheet-motion',

@@ -1,20 +1,38 @@
 // The group history as data (05-history-2): every expense under the day it says it happened.
 // The day is a person's assertion and heads the section; sync state is on the row's own
 // line, so the two never share one (DESIGN §4 DATE VS ORDER, assertion 16).
-import { compareText, type MemberId, type PhoneView, type View } from 'chit-ledger'
+import { compareText, type MemberId, type PaymentView, type PhoneView, type View } from 'chit-ledger'
 import { historyLine } from '../copy/history.ts'
 import { shownValues } from '../expense.ts'
 import { amount, currencyOf, firstName } from '../format.ts'
 import type { Face } from '../people.ts'
+import type { Segment } from '../ui/Words.tsx'
 import { dateWords } from '../when.ts'
 import { historyContext, peopleOf, titleOf } from './expense-model.ts'
 
-export type HistoryRow = { readonly id: string; readonly face: Face; readonly title: string; readonly line: string; readonly amount: string; readonly removed: boolean }
+// `before`: below the newest settlement line, so in --ink-secondary (DESIGN §3 Surface, BARRIER).
+// `late`: written without seeing the settlement below it, and why it is not inside (§10.18).
+export type HistoryRow = {
+  readonly id: string
+  readonly face: Face
+  readonly title: string
+  readonly line: string
+  readonly amount: string
+  readonly removed: boolean
+  readonly before: boolean
+  readonly late: string | null
+}
 // A phone that joined through an invite (04-join-7): the safeguard ADR-0007 promises for a
 // link that still works after it is used. `not`: "Not Theo?", absent on the phone itself.
 export type JoinLine = { readonly event: string; readonly member: MemberId; readonly face: Face; readonly title: string; readonly line: string; readonly not: string | null }
-export type HistorySection = { readonly date: string; readonly label: string; readonly joins: readonly JoinLine[]; readonly rows: readonly HistoryRow[] }
-export type HistoryScreen = { readonly group: string; readonly sections: readonly HistorySection[] }
+// `band`: how many settlement lines are above the section; lines[band - 1] heads it.
+export type HistorySection = { readonly date: string; readonly label: string; readonly band: number; readonly joins: readonly JoinLine[]; readonly rows: readonly HistoryRow[] }
+export type SettlementLine = { readonly payment: string; readonly title: string; readonly line: readonly Segment[] }
+export type HistoryScreen = { readonly group: string; readonly sections: readonly HistorySection[]; readonly lines: readonly SettlementLine[] }
+
+// The barrier and what had seen it settle, read on demand (ADR-0004).
+export type Settled = { readonly inside: (payment: string) => readonly string[]; readonly after: (payment: string) => readonly string[] }
+const NOTHING_SETTLED: Settled = { inside: () => [], after: () => [] }
 
 // Which local day a record was written, by its wall clock (display only, ADR-0002), and
 // whether an event is this phone's own.
@@ -62,8 +80,33 @@ export function notThemSheet(view: View, me: MemberId, event: string): NotThemSh
   }
 }
 
-export function historyScreen(view: View, me: MemberId, today: string, unsent: (event: string) => boolean, phones: Phones = NO_PHONES): HistoryScreen {
+// Settlements I am part of, newest first: a payment confirmed, or recorded (09-settle-4).
+function settlementsOf(view: View, me: MemberId): { payment: PaymentView; line: SettlementLine }[] {
+  const { digits } = currencyOf(view.group?.currency ?? '')
+  const name = (id: MemberId) => (id === me ? 'You' : firstName(view.members.find((m) => m.id === id)?.name ?? ''))
+  const obj = (id: MemberId) => (id === me ? 'you' : name(id))
+  return view.payments
+    .filter((p) => p.status === 'confirmed' && !p.held && p.uncounted === undefined && (p.from === me || p.to === me))
+    .map((p) => {
+      const other = p.from === me ? p.to : p.from
+      const fig = { figure: amount(p.amountMinor, digits) }
+      const line: Segment[] = p.kind === 'record' ? [`${name(p.to)} recorded `, fig, ` from ${obj(p.from)}`] : [`${name(p.from)} sent ${obj(p.to)} `, fig, ` and ${obj(p.to)} said it arrived`]
+      return { payment: p, line: { payment: p.id, title: `You and ${name(other)} settled`, line } }
+    })
+    .reverse()
+}
+
+export function historyScreen(view: View, me: MemberId, today: string, unsent: (event: string) => boolean, phones: Phones = NO_PHONES, settled: Settled = NOTHING_SETTLED): HistoryScreen {
   const { short, face } = peopleOf(view, me)
+  const settlements = settlementsOf(view, me)
+  const insides = settlements.map((s) => settled.inside(s.payment.id))
+  const afters = settlements.map((s) => settled.after(s.payment.id))
+  // Below as many lines, from the newest down, as hold the expense's current version.
+  const bandOf = (version: string): number => {
+    let k = 0
+    while (k < insides.length && insides[k]?.includes(version)) k += 1
+    return k
+  }
   const ctx = historyContext(view, me, unsent)
   // Newest day first. Within a day, by when each reached this phone's set (`added`), which
   // orders and is never shown (DESIGN §4).
@@ -73,17 +116,27 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       return values === null ? [] : [{ e, values }]
     })
     .sort((a, b) => compareText(b.values.words.date, a.values.words.date) || b.e.added - a.e.added || compareText(b.e.id, a.e.id))
-  const sections: { date: string; label: string; joins: JoinLine[]; rows: HistoryRow[] }[] = []
-  const sectionOf = (date: string) => {
-    let section = sections.find((x) => x.date === date)
+  const sections: { date: string; label: string; band: number; joins: JoinLine[]; rows: HistoryRow[] }[] = []
+  const sectionOf = (date: string, band: number) => {
+    let section = sections.find((x) => x.date === date && x.band === band)
     if (section === undefined) {
-      section = { date, label: dateWords(date, today), joins: [], rows: [] }
+      section = { date, label: dateWords(date, today), band, joins: [], rows: [] }
       sections.push(section)
     }
     return section
   }
   for (const { e, values } of shown) {
-    const section = sectionOf(values.words.date)
+    const version = e.history[e.history.length - 1]
+    const band = version === undefined ? 0 : bandOf(version.id)
+    // The settlement just below the row, if any.
+    const under = settlements[band]
+    // Written without seeing the settlement just below it: say why it is above the line,
+    // by cause, never by a date (DESIGN §4, assertion 16).
+    const late =
+      version !== undefined && under !== undefined && !afters[band]?.includes(version.id)
+        ? `${short(version.author) || 'Someone'} added it before seeing the settlement, so it starts the next round rather than reopening it.`
+        : null
+    const section = sectionOf(values.words.date, band)
     section.rows.push({
       id: e.id,
       face: face(values.money.payers[0]?.member ?? ''),
@@ -91,17 +144,20 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       line: historyLine(e, ctx),
       amount: amount(values.money.amountMinor, currencyOf(values.money.currency).digits),
       removed: e.status === 'removed' && e.contested.length === 0,
+      before: band > 0,
+      late,
     })
   }
   // A join sits under the day its phone wrote it; within a day, before the expenses.
   for (const person of view.people) {
     for (const phone of person.phones) {
       const line = joinLine(view, me, phone, phones.thisPhone(phone.event), face(phone.member))
-      if (line !== null) sectionOf(phones.dayOf(phone.event) ?? today).joins.push(line)
+      // Joins are news about phones, not money: above the lines (a local choice, DESIGN §10).
+      if (line !== null) sectionOf(phones.dayOf(phone.event) ?? today, 0).joins.push(line)
     }
   }
-  sections.sort((a, b) => compareText(b.date, a.date))
-  return { group: view.group?.name ?? '', sections }
+  sections.sort((a, b) => a.band - b.band || compareText(b.date, a.date))
+  return { group: view.group?.name ?? '', sections, lines: settlements.map((s) => s.line) }
 }
 
 // The join lines alone, newest day first: the balance shows them while it has no Recent list

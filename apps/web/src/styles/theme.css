@@ -184,6 +184,9 @@
    and Tailwind has no fractional border width. */
 @utility border-ink { border: 1.5px solid var(--ink); }
 @utility fill-progress { background-color: var(--ink-secondary); }
+/* The settlement barrier: 1px --ink-secondary rules either side of a pill (DESIGN §3 Surface). */
+@utility rule-barrier { height: 1px; background-color: var(--ink-secondary); }
+@utility border-barrier { border: 1px solid var(--ink-secondary); }
 
 /* The money signal. There is no text-terracotta (assertion 06). */
 @utility move {

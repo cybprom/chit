@@ -2,13 +2,15 @@
 // people gave; within a day, rows say who paid and anything not sent yet. Never a dark card
 // (assertion 07), never a clock (assertion 15).
 import type { GroupId } from 'chit-ledger'
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useThisDevice, useView } from '../ledger/hooks.ts'
 import { expensePath, groupPath } from '../route.ts'
 import { ListSection, ListSheet } from '../ui/ListSection.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { PersonRow } from '../ui/MoneyRow.tsx'
+import { Check } from '../ui/icons.tsx'
+import { Sentence } from '../ui/Words.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SheetFrame } from '../ui/Sheet.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
@@ -16,7 +18,7 @@ import { TopBar, trails } from '../ui/TopBar.tsx'
 import { isoDate } from '../when.ts'
 import { firstName } from '../format.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
-import { type JoinLine, historyScreen, notThemSheet } from './history-model.ts'
+import { type JoinLine, historyScreen, notThemSheet, type SettlementLine } from './history-model.ts'
 import { dayOfIn, Pending, thisPhoneIn } from './People.tsx'
 import { useShortUndo } from '../ui/short-undo.ts'
 
@@ -80,6 +82,27 @@ export function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; l
   )
 }
 
+// The settlement barrier (09-settle-4; DESIGN §3 Surface): 1px --ink-secondary rules either
+// side of a pill that names it, the causal sentence under it. The pill's 13/600 is the section
+// label role, the nearest on the board (DESIGN §2).
+function Barrier({ line }: { line: SettlementLine }) {
+  return (
+    <section aria-label={line.title} className="flex flex-col items-center gap-8">
+      <div className="flex w-full items-center gap-8">
+        <span aria-hidden="true" className="rule-barrier flex-1" />
+        <span className="flex shrink-0 items-center gap-6 rounded-pill border-barrier bg-page px-12 py-6 type-section-label text-ink">
+          <Check size={14} />
+          {line.title}
+        </span>
+        <span aria-hidden="true" className="rule-barrier flex-1" />
+      </div>
+      <p className="text-center type-secondary text-ink-secondary">
+        <Sentence parts={line.line} />
+      </p>
+    </section>
+  )
+}
+
 function HistoryOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const sync = useSync(ledger)
@@ -89,7 +112,10 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
   const [not, setNot] = useState<JoinLine | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const phones = { dayOf: dayOfIn(ledger), thisPhone: thisPhoneIn(device) }
-  const screen = historyScreen(view, replica.member, today, (event) => sync.status.state !== 'live' && replica.held(event), phones)
+  const screen = historyScreen(view, replica.member, today, (event) => sync.status.state !== 'live' && replica.held(event), phones, {
+    inside: (id) => replica.barrier(id),
+    after: (id) => replica.after(id),
+  })
   // Until this phone knows its own id, its own join would read "A new phone joined as you".
   if (device === undefined) return null
 
@@ -97,8 +123,12 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
     <Page trail={trails.history(replica.group, screen.group)} detail bottom={<GroupFooter ledger={ledger} />}>
       <TopBar href={groupPath(replica.group)} label={screen.group} />
       <h1 className="type-title text-ink">History</h1>
-      {screen.sections.map((section) => (
-        <ListSection key={section.date} label={section.label}>
+      {screen.sections.map((section, i) => {
+        const line = section.band > 0 && screen.sections[i - 1]?.band !== section.band ? screen.lines[section.band - 1] : undefined
+        return (
+          <Fragment key={`${section.band}:${section.date}`}>
+            {line !== undefined && <Barrier line={line} />}
+            <ListSection label={section.label}>
           {section.joins.map((line) => (
             <Joined
               key={line.event}
@@ -121,14 +151,19 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
                     amount={row.amount}
                     size="dense"
                     href={expensePath(replica.group, row.id)}
-                    removed={row.removed}
+                    removed={row.removed || row.before}
+                    note={row.late}
                   />
                 ))}
               </ul>
             </ListSheet>
           )}
-        </ListSection>
-      ))}
+            </ListSection>
+          </Fragment>
+        )
+      })}
+      {/* A line with nothing under it still marks the settlement. */}
+      {screen.lines.map((line, k) => (screen.sections.some((s) => s.band === k + 1) ? null : <Barrier key={line.payment} line={line} />))}
       {not !== null && <NotThem ledger={ledger} line={not} onClose={() => setNot(null)} returnTo={opener} />}
     </Page>
   )

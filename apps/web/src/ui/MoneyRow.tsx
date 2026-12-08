@@ -21,10 +21,10 @@ const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile px-12 py-
 
 // `last`, when given, places the hairline itself: rows folded behind "N more" are a second
 // list, and the line runs across the join (DESIGN §3 Lists).
-type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined; wrap?: boolean }
+type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined; wrap?: boolean; note?: string | null | undefined }
 
 // `wrap`: a line that is a sentence wraps rather than lose its end (DESIGN §3 Long content).
-function Row({ lead, title, line, amount, signal, href, trail, removed = false, last, wrap = false }: RowProps) {
+function Row({ lead, title, line, amount, signal, href, trail, removed = false, last, wrap = false, note }: RowProps) {
   const item = last === undefined ? LIST_ITEM : listItem(last)
   // A removed expense keeps its words and figure, in --ink-secondary (07-expense-5).
   const ink = removed ? 'text-ink-secondary' : 'text-ink'
@@ -48,11 +48,13 @@ function Row({ lead, title, line, amount, signal, href, trail, removed = false, 
       </li>
     )
   // A washed row keeps its wash under the pointer: the signal does not flicker (DESIGN §10, local).
+  // A note is a sentence under the row, inside its hairlines (a late arrival, §10.18).
   return (
     <li className={signal ? '' : item}>
       <Link href={href} className={signal ? `focus-ring ${WASHED} ${signalWash(signal)}` : NEUTRAL_LINK}>
         {content}
       </Link>
+      {note && <p className="px-12 pt-4 pb-8 type-secondary text-ink-secondary">{note}</p>}
     </li>
   )
 }
@@ -97,8 +99,20 @@ export function PersonRow({
   href,
   removed = false,
   last,
-}: { face: Face; name: string; line: string | null; amount: string; signal?: ActionSignal | undefined; size?: InitialsSize; href?: string | undefined; removed?: boolean; last?: boolean | undefined }) {
-  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} last={last} />
+  note,
+}: {
+  face: Face
+  name: string
+  line: string | null
+  amount: string
+  signal?: ActionSignal | undefined
+  size?: InitialsSize
+  href?: string | undefined
+  removed?: boolean
+  last?: boolean | undefined
+  note?: string | null | undefined
+}) {
+  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} last={last} note={note} />
 }
 
 // Four or more of your moves, or the plan's payment standing for every balance it replaces,
