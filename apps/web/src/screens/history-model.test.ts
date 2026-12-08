@@ -104,13 +104,13 @@ describe('the settlement barrier in the history (09-settle-4, DESIGN §10.18, as
     return { g, id, mine, his, next: async () => ([mine, his] = await meet(mine, his)) }
   }
   const screenOf = (phone: Awaited<ReturnType<typeof settled>>['mine'], me: MemberId) =>
-    historyScreen(phone.replica.getSnapshot(), me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (id) => phone.replica.barrier(id), after: (id) => phone.replica.after(id) })
+    historyScreen(phone.replica.getSnapshot(), me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (id) => phone.replica.barrier(id), after: (id) => phone.replica.after(id), remainder: (id) => phone.replica.remainder(id) })
 
   it('a confirmed payment draws its line; what it settled sits below it, in --ink-secondary', async () => {
     const { g, id, mine } = await settled()
     await mine.replica.confirmPayment(id)
     const s = screenOf(mine, g.me)
-    expect(s.lines).toEqual([{ payment: id, title: 'You and Theo settled', line: ['Theo sent you ', { figure: '15.00' }, ' and you said it arrived'] }])
+    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['Theo sent you ', { figure: '15.00' }, ' and you said it arrived'] }])
     expect(s.sections.map((x) => [x.band, x.rows.map((r) => [r.title, r.before])])).toEqual([[1, [['Fuel', true]]]])
   })
 
@@ -138,13 +138,38 @@ describe('the settlement barrier in the history (09-settle-4, DESIGN §10.18, as
     expect(screenOf(his, g.id('Theo Brandt')).lines).toEqual([])
     await mine.replica.confirmPayment(id)
     const [, theo] = await next()
-    expect(screenOf(theo, g.id('Theo Brandt')).lines).toEqual([{ payment: id, title: 'You and Ade settled', line: ['You sent Ade ', { figure: '15.00' }, ' and Ade said it arrived'] }])
+    expect(screenOf(theo, g.id('Theo Brandt')).lines).toEqual([{ payment: id, title: ['You and Ade settled'], line: ['You sent Ade ', { figure: '15.00' }, ' and Ade said it arrived'] }])
   })
 
   it('a record draws the line too, in its own words', async () => {
     const g = await group()
     const id = await g.replica.recordPayment({ from: g.id('Theo Brandt'), amountMinor: 1500 })
-    const s = historyScreen(g.replica.getSnapshot(), g.me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (x) => g.replica.barrier(x), after: (x) => g.replica.after(x) })
-    expect(s.lines).toEqual([{ payment: id, title: 'You and Theo settled', line: ['You recorded ', { figure: '15.00' }, ' from Theo'] }])
+    const s = historyScreen(g.replica.getSnapshot(), g.me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (x) => g.replica.barrier(x), after: (x) => g.replica.after(x), remainder: (x) => g.replica.remainder(x) })
+    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['You recorded ', { figure: '15.00' }, ' from Theo'] }])
+  })
+
+  it('a payment that does not clear the balance says what it paid and what is still between you', async () => {
+    const g = await group()
+    const theo = await otherPhone(phoneOf(g), g.id('Theo Brandt'), 960)
+    const id = await theo.replica.claimPayment({ to: g.me, amountMinor: 1000 })
+    const [mine, his] = await meet(phoneOf(g), theo)
+    await mine.replica.confirmPayment(id)
+    expect(screenOf(mine, g.me).lines[0]?.title).toEqual(['Theo paid you ', { figure: '10.00' }, ' · ', { figure: '5.00' }, ' still between you'])
+    const [, back] = await meet(mine, his)
+    expect(screenOf(back, g.id('Theo Brandt')).lines[0]?.title).toEqual(['You paid Ade ', { figure: '10.00' }, ' · ', { figure: '5.00' }, ' still between you'])
+  })
+
+  it('payments I am not part of are quiet rows with no line of their own', async () => {
+    const g = await group()
+    await g.spend('Priya S.', 4000, ['Priya S.', 'Theo Brandt'], 'Sauna')
+    const theo = await otherPhone(phoneOf(g), g.id('Theo Brandt'), 970)
+    const id = await theo.replica.claimPayment({ to: g.id('Priya S.'), amountMinor: 2000 })
+    const priya = await otherPhone(theo, g.id('Priya S.'), 971)
+    await priya.replica.confirmPayment(id)
+    const [mine] = await meet(phoneOf(g), priya)
+    const s = screenOf(mine, g.me)
+    expect(s.lines).toEqual([])
+    const row = s.sections.flatMap((x) => x.rows).find((r) => r.id === id)
+    expect(row).toMatchObject({ title: 'Theo paid Priya', amount: '20.00', line: null, payment: true, before: false })
   })
 })

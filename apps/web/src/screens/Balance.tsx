@@ -3,7 +3,7 @@
 // data (ADR-0015, DESIGN §10.1).
 import type { GroupId } from 'chit-ledger'
 import { useEffect, useRef, useState } from 'react'
-import { forgetJoined, justJoined, type Ledger, takeMerges } from '../ledger/device.ts'
+import { forgetJoined, justJoined, type Ledger, takeMerges, takePutBack } from '../ledger/device.ts'
 import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { screenObligation } from '../obligation.ts'
 import { addPath, choosePath, duplicatePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
@@ -173,7 +173,16 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
   const me = ledger.replica.member
   const obligation = screenObligation(view, me)
   const screen = balanceScreen(view, me, obligation.pay)
+  // Put back here or elsewhere, told once on the balance (owner, 2026-12-08), as merges are.
   const [putBack, setPutBack] = useState<readonly string[]>([])
+  useEffect(() => {
+    const take = () => {
+      const taken = takePutBack(ledger.replica.group)
+      if (taken.length > 0) setPutBack((before) => [...before, ...taken.filter((id) => !before.includes(id))])
+    }
+    take()
+    return ledger.replica.subscribe(take)
+  }, [ledger])
   const claims = claimCards(view, me, obligation.confirm, putBack)
   const add = () => navigate(addPath(ledger.replica.group))
   // Said once, on the balance this phone lands on after joining (04-join-4).
@@ -209,7 +218,15 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       <Merged ledger={ledger} />
       {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}
       {screen.hero && <Hero hero={screen.hero} />}
-      <ClaimCards cards={claims} replica={ledger.replica} onPutBack={(id) => setPutBack((ids) => [...ids, id])} />
+      <ClaimCards
+        cards={claims}
+        replica={ledger.replica}
+        onPutBack={() => {
+          // Taken outside the updater: React may run an updater twice.
+          const taken = takePutBack(ledger.replica.group)
+          setPutBack((ids) => [...ids, ...taken.filter((id) => !ids.includes(id))])
+        }}
+      />
       {screen.owe && <Owe owe={screen.owe} plan={planPath(ledger.replica.group)} />}
       {screen.owed && <Owed owed={screen.owed} />}
       {screen.settled && <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />}

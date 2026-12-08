@@ -242,6 +242,12 @@ event: a valid confirm of a claim, or the record itself. Like the barrier it is 
 demand and is not part of the view. A version in neither is a late arrival; it lands
 after the barrier all the same.
 
+`Replica.remainder(paymentId)` says what a payment left between its two people as it
+stood when it was made: each expense at its latest version inside the barrier, and the
+payments in its causal past and itself, counted as they count now. Zero means it cleared
+the balance between them, and only then does History call it settled (owner,
+2026-12-08). Later expenses never change it.
+
 ### Alternatives that lost
 
 - **Kept on the payee's phone only.** No record, but the payer could not see the answer

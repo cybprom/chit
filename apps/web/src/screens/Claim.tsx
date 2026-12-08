@@ -4,6 +4,7 @@
 // back" are written at once: neither moves a balance (ADR-0004, 2026-12-08).
 import type { PaymentId, Replica } from 'chit-ledger'
 import { useState } from 'react'
+import { keepWaiting, rememberPutBack, waited } from '../ledger/device.ts'
 import { CardButton, MoveButton } from '../ui/Actions.tsx'
 import { Undo2 } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
@@ -18,8 +19,9 @@ const quietly = (write: Promise<unknown>) => void write.catch(() => undefined)
 
 export function ClaimCards({ cards, replica, onPutBack }: { cards: readonly ClaimCard[]; replica: Replica; onPutBack: (payment: PaymentId) => void }) {
   const confirming = useShortUndo((payment: PaymentId) => replica.confirmPayment(payment))
-  // "Keep waiting" writes nothing: its card drops the question for this visit (DESIGN §10, local).
-  const [waited, setWaited] = useState<readonly PaymentId[]>([])
+  // "Keep waiting" writes no record: its card drops the question, remembered on this phone
+  // (owner, 2026-12-08).
+  const [waitedOn, setWaited] = useState<readonly PaymentId[]>(() => waited(replica.group))
   return cards.map((card) => {
     const pending = confirming.pending === card.payment
     const actions =
@@ -42,17 +44,24 @@ export function ClaimCards({ cards, replica, onPutBack }: { cards: readonly Clai
         ) : (
           <CardButton words="It’s arrived now" outlined onClick={() => confirming.start(card.payment)} />
         )
-      ) : card.kind === 'not-arrived' && !waited.includes(card.payment) ? (
+      ) : card.kind === 'not-arrived' && !waitedOn.includes(card.payment) ? (
         <div className="flex gap-10">
           <CardButton
             words="Put it back"
             outlined
             onClick={() => {
+              rememberPutBack(replica.group, card.payment)
               onPutBack(card.payment)
               quietly(replica.retractPayment(card.payment))
             }}
           />
-          <CardButton words="Keep waiting" onClick={() => setWaited((ids) => [...ids, card.payment])} />
+          <CardButton
+            words="Keep waiting"
+            onClick={() => {
+              keepWaiting(replica.group, card.payment)
+              setWaited(waited(replica.group))
+            }}
+          />
         </div>
       ) : null
     return (

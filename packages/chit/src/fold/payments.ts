@@ -2,7 +2,9 @@
 // (DESIGN §4) read from `author`, so every device ignores the same records.
 import { compareDots, compareText, concurrent, type Dot, inPast } from '../clock.ts'
 import { type FoldRecord, hasExactly, isCount, isName, type MemberId } from '../record.ts'
+import { foldBalances } from './balances.ts'
 import type { ExpenseView } from './expenses.ts'
+import type { View } from './index.ts'
 
 export type PaymentId = string
 export type RequestId = string
@@ -335,6 +337,29 @@ export function afterOf(records: readonly FoldRecord[], expenses: readonly Expen
       const version = byKey.get(id)
       return version !== undefined && settling.some((s) => inPast(s.dot, version))
     })
+}
+
+// What a payment left between its two people, as it stood when it was made: each expense at
+// its latest version inside the barrier, and the payments in its causal past and itself, all
+// counted as they count now. Zero means it cleared the balance between them. A screen reads
+// it to say "settled" or what is still between them (ADR-0004, 2026-12-08). Undefined for an
+// unknown payment.
+export function remainderOf(records: readonly FoldRecord[], view: Pick<View, 'expenses' | 'members' | 'group' | 'payments'>, paymentId: PaymentId): number | undefined {
+  const f = foldEach(records).find((x) => x.opening.body.paymentId === paymentId)
+  if (f === undefined) return undefined
+  const opening = f.opening
+  const expenses = view.expenses.flatMap((e): ExpenseView[] => {
+    const version = e.history.filter((event) => inPast(keyDot(event.id), opening)).at(-1)
+    if (version === undefined || version.money === null || version.words === null) return []
+    return [{ ...e, status: 'live', money: version.money, words: version.words }]
+  })
+  const before = view.payments.filter((p) => {
+    const first = p.history[0]
+    return p.id === paymentId || (first !== undefined && inPast(keyDot(first.id), opening))
+  })
+  const { from, to } = opening.body
+  const between = foldBalances(expenses, view.members, view.group, before).pairwise.find((d) => (d.from === from && d.to === to) || (d.from === to && d.to === from))
+  return between?.amountMinor ?? 0
 }
 
 // ---------- drafts: what a person may write, refused here as the fold would ignore it ----------

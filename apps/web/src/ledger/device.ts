@@ -72,8 +72,22 @@ const known = new Set<Ledger>()
 // (owner, 2026-12-07): the joined note (04-join-4) and merges not yet told (DESIGN §10.42).
 const joinedKey = (group: GroupId): string => `joined:${group}`
 const mergesKey = (group: GroupId): string => `merges:${group}`
+// Claims (owner, 2026-12-08): claims this phone chose to keep waiting on, and put-back
+// payments the balance has not yet told.
+const waitedKey = (group: GroupId): string => `waited:${group}`
+const putBackKey = (group: GroupId): string => `putback:${group}`
 type Told = { readonly told: readonly string[]; readonly pending: readonly string[] }
-type Notes = { readonly joined: string | undefined; readonly merges: Told | undefined }
+type Notes = { readonly joined: string | undefined; readonly merges: Told | undefined; readonly waited: readonly string[]; readonly putBack: readonly string[] }
+
+const readStrings = (text: string | undefined): string[] => {
+  if (text === undefined || text === '') return []
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
 
 const readTold = (text: string | undefined): Told | undefined => {
   if (text === undefined || text === '') return undefined
@@ -89,8 +103,13 @@ const readTold = (text: string | undefined): Told | undefined => {
 }
 
 async function readNotes(storage: StorageAdapter, group: GroupId): Promise<Notes> {
-  const [joined, merges] = await Promise.all([storage.getMeta(joinedKey(group)), storage.getMeta(mergesKey(group))])
-  return { joined: joined === '' ? undefined : joined, merges: readTold(merges) }
+  const [joined, merges, waited, putBack] = await Promise.all([
+    storage.getMeta(joinedKey(group)),
+    storage.getMeta(mergesKey(group)),
+    storage.getMeta(waitedKey(group)),
+    storage.getMeta(putBackKey(group)),
+  ])
+  return { joined: joined === '' ? undefined : joined, merges: readTold(merges), waited: readStrings(waited), putBack: readStrings(putBack) }
 }
 
 // Meta writes for one key, in order.
@@ -138,9 +157,39 @@ export function takeMerges(group: GroupId): readonly string[] {
 }
 
 const joinedAs = new Map<GroupId, string>()
+const waitedOn = new Map<GroupId, string[]>()
+const putBackUntold = new Map<GroupId, string[]>()
+
+const saveList = (group: GroupId, key: string, list: readonly string[]): void => {
+  void device().then(({ storage }) => saveMeta(storage, key, JSON.stringify(list)))
+}
+
+// "Keep waiting" on a claim this phone sees has not arrived: the card drops its question.
+export const waited = (group: GroupId): readonly string[] => waitedOn.get(group) ?? []
+export function keepWaiting(group: GroupId, payment: string): void {
+  const list = [...waited(group).filter((id) => id !== payment), payment]
+  waitedOn.set(group, list)
+  saveList(group, waitedKey(group), list)
+}
+
+// "Put it back": the balance says so once (09-never-arrived-4), wherever it was tapped.
+export function rememberPutBack(group: GroupId, payment: string): void {
+  const list = [...(putBackUntold.get(group) ?? []).filter((id) => id !== payment), payment]
+  putBackUntold.set(group, list)
+  saveList(group, putBackKey(group), list)
+}
+export function takePutBack(group: GroupId): readonly string[] {
+  const taken = putBackUntold.get(group) ?? []
+  if (taken.length === 0) return []
+  putBackUntold.set(group, [])
+  saveList(group, putBackKey(group), [])
+  return taken
+}
 
 const started = (replica: Replica, storage: StorageAdapter, notes: Notes): Ledger => {
   if (notes.joined !== undefined) joinedAs.set(replica.group, notes.joined)
+  waitedOn.set(replica.group, [...notes.waited])
+  putBackUntold.set(replica.group, [...notes.putBack])
   watchMerges(replica, storage, notes.merges)
   const driver = new SyncDriver(replica, { transport: transport(), runtime, url: urlOf(replica.group) })
   const ledger = { replica, sync: new SyncStore(replica, driver, runtime), driver }
@@ -150,7 +199,7 @@ const started = (replica: Replica, storage: StorageAdapter, notes: Notes): Ledge
   return ledger
 }
 
-const NO_NOTES: Notes = { joined: undefined, merges: undefined }
+const NO_NOTES: Notes = { joined: undefined, merges: undefined, waited: [], putBack: [] }
 
 // Rejects when this device holds no identity in the group (ReplicaError 'no-identity').
 export function openLedger(group: GroupId): Promise<Ledger> {

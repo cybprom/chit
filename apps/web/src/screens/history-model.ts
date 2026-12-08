@@ -16,23 +16,25 @@ export type HistoryRow = {
   readonly id: string
   readonly face: Face
   readonly title: string
-  readonly line: string
+  readonly line: string | null
   readonly amount: string
   readonly removed: boolean
   readonly before: boolean
   readonly late: string | null
+  // Someone else's payment: a quiet row with no screen of its own.
+  readonly payment?: boolean
 }
 // A phone that joined through an invite (04-join-7): the safeguard ADR-0007 promises for a
 // link that still works after it is used. `not`: "Not Theo?", absent on the phone itself.
 export type JoinLine = { readonly event: string; readonly member: MemberId; readonly face: Face; readonly title: string; readonly line: string; readonly not: string | null }
 // `band`: how many settlement lines are above the section; lines[band - 1] heads it.
 export type HistorySection = { readonly date: string; readonly label: string; readonly band: number; readonly joins: readonly JoinLine[]; readonly rows: readonly HistoryRow[] }
-export type SettlementLine = { readonly payment: string; readonly title: string; readonly line: readonly Segment[] }
+export type SettlementLine = { readonly payment: string; readonly title: readonly Segment[]; readonly line: readonly Segment[] }
 export type HistoryScreen = { readonly group: string; readonly sections: readonly HistorySection[]; readonly lines: readonly SettlementLine[] }
 
-// The barrier and what had seen it settle, read on demand (ADR-0004).
-export type Settled = { readonly inside: (payment: string) => readonly string[]; readonly after: (payment: string) => readonly string[] }
-const NOTHING_SETTLED: Settled = { inside: () => [], after: () => [] }
+// The barrier, what had seen it settle, and what it left between the two, read on demand (ADR-0004).
+export type Settled = { readonly inside: (payment: string) => readonly string[]; readonly after: (payment: string) => readonly string[]; readonly remainder: (payment: string) => number }
+const NOTHING_SETTLED: Settled = { inside: () => [], after: () => [], remainder: () => 0 }
 
 // Which local day a record was written, by its wall clock (display only, ADR-0002), and
 // whether an event is this phone's own.
@@ -80,25 +82,31 @@ export function notThemSheet(view: View, me: MemberId, event: string): NotThemSh
   }
 }
 
+const counts = (p: PaymentView): boolean => p.status === 'confirmed' && !p.held && p.uncounted === undefined
+
 // Settlements I am part of, newest first: a payment confirmed, or recorded (09-settle-4).
-function settlementsOf(view: View, me: MemberId): { payment: PaymentView; line: SettlementLine }[] {
+// "Settled" only when it cleared what was between us; otherwise what it paid and what is
+// still between us (owner, 2026-12-08).
+function settlementsOf(view: View, me: MemberId, remainder: (payment: string) => number): { payment: PaymentView; line: SettlementLine }[] {
   const { digits } = currencyOf(view.group?.currency ?? '')
   const name = (id: MemberId) => (id === me ? 'You' : firstName(view.members.find((m) => m.id === id)?.name ?? ''))
   const obj = (id: MemberId) => (id === me ? 'you' : name(id))
   return view.payments
-    .filter((p) => p.status === 'confirmed' && !p.held && p.uncounted === undefined && (p.from === me || p.to === me))
+    .filter((p) => counts(p) && (p.from === me || p.to === me))
     .map((p) => {
       const other = p.from === me ? p.to : p.from
       const fig = { figure: amount(p.amountMinor, digits) }
       const line: Segment[] = p.kind === 'record' ? [`${name(p.to)} recorded `, fig, ` from ${obj(p.from)}`] : [`${name(p.from)} sent ${obj(p.to)} `, fig, ` and ${obj(p.to)} said it arrived`]
-      return { payment: p, line: { payment: p.id, title: `You and ${name(other)} settled`, line } }
+      const left = remainder(p.id)
+      const title: Segment[] = left === 0 ? [`You and ${name(other)} settled`] : [`${name(p.from)} paid ${obj(p.to)} `, fig, ' · ', { figure: amount(left, digits) }, ' still between you']
+      return { payment: p, line: { payment: p.id, title, line } }
     })
     .reverse()
 }
 
 export function historyScreen(view: View, me: MemberId, today: string, unsent: (event: string) => boolean, phones: Phones = NO_PHONES, settled: Settled = NOTHING_SETTLED): HistoryScreen {
   const { short, face } = peopleOf(view, me)
-  const settlements = settlementsOf(view, me)
+  const settlements = settlementsOf(view, me, settled.remainder)
   const insides = settlements.map((s) => settled.inside(s.payment.id))
   const afters = settlements.map((s) => settled.after(s.payment.id))
   // Below as many lines, from the newest down, as hold the expense's current version.
@@ -146,6 +154,29 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       removed: e.status === 'removed' && e.contested.length === 0,
       before: band > 0,
       late,
+      payment: false,
+    })
+  }
+  // Payments I am not part of: quiet rows under the day they were written (display only,
+  // ADR-0002), placed among my settlement lines by the payments' causal order (owner,
+  // 2026-12-08: no line of their own).
+  const order = view.payments.map((p) => p.id)
+  const mine = settlements.map((s) => order.indexOf(s.payment.id))
+  for (const p of view.payments.filter((x) => counts(x) && x.from !== me && x.to !== me)) {
+    const at = order.indexOf(p.id)
+    let band = 0
+    while (band < mine.length && (mine[band] ?? -1) > at) band += 1
+    const first = p.history[0]
+    sectionOf((first && phones.dayOf(first.id)) ?? today, band).rows.push({
+      id: p.id,
+      face: face(p.from),
+      title: `${short(p.from)} paid ${short(p.to)}`,
+      line: null,
+      amount: amount(p.amountMinor, currencyOf(view.group?.currency ?? '').digits),
+      removed: false,
+      before: band > 0,
+      late: null,
+      payment: true,
     })
   }
   // A join sits under the day its phone wrote it; within a day, before the expenses.

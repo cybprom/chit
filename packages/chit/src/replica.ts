@@ -17,6 +17,7 @@ import { fold, type View } from './fold/index.ts'
 import {
   afterOf,
   barrierOf,
+  remainderOf,
   draftAnswerReopen,
   draftClaim,
   draftConfirm,
@@ -539,6 +540,14 @@ export class Replica {
     const seen = afterOf(this.#records(), this.#view.expenses, id)
     if (seen === undefined) throw new PaymentError('unknown-payment')
     return seen
+  }
+
+  // What a payment left between its two people when it was made; zero if it cleared it
+  // (ADR-0004, 2026-12-08). Writes nothing.
+  remainder(id: PaymentId): number {
+    const left = remainderOf(this.#records(), this.#view, id)
+    if (left === undefined) throw new PaymentError('unknown-payment')
+    return left
   }
 
   #records(): FoldRecord[] {

@@ -7,7 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "typecheck": "pnpm -r typecheck && tsc -p spike && tsc -p bench && tsc -p scripts",
+    "typecheck": "pnpm -r --reporter=append-only typecheck && tsc -p spike && tsc -p bench && tsc -p scripts",
     "lint": "biome lint . && pnpm check:core && pnpm check:money && pnpm check:design && pnpm check:dev-only",
     "check:core": "node scripts/check-core-dependencies.mjs",
     "check:money": "node scripts/check-integer-money.mjs",
@@ -16,7 +16,7 @@
     "test": "vitest run",
     "bench:fold": "tsx bench/fold.ts",
     "check:hermes": "node scripts/check-hermes.mjs",
-    "test:e2e": "pnpm --filter chit-web test:e2e"
+    "test:e2e": "pnpm --filter chit-web --reporter=append-only test:e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

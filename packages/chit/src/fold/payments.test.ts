@@ -8,6 +8,7 @@ import { fold, type View } from './index.ts'
 import {
   afterOf,
   barrierOf,
+  remainderOf,
   draftAnswerReopen,
   draftClaim,
   draftConfirm,
@@ -68,6 +69,10 @@ class Peer {
 
   after(id: string): string[] | undefined {
     return afterOf(this.set.records(), this.view().expenses, id)
+  }
+
+  remainder(id: string): number | undefined {
+    return remainderOf(this.set.records(), this.view(), id)
   }
 
   wall(dot: Dot): number {
@@ -972,5 +977,47 @@ describe('the payee says it has not arrived yet (ADR-0004, 2026-12-08 amendment)
     refused('confirmed', () => draftNotYet(maya.set.records(), 'maya', 'p1'))
     maya.write(received('r1', 'sam', 'maya', 500))
     refused('confirmed', () => draftNotYet(maya.set.records(), 'maya', 'r1'))
+  })
+})
+
+describe('what a payment left between its two people (ADR-0004, 2026-12-08)', () => {
+  it('nothing when it clears what was between them; the rest when it does not', () => {
+    const { maya, sam, theo } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    theo.write(claim('p2', 'theo', 'maya', 1000))
+    sync(maya, sam, theo)
+    maya.write(confirm('p1'))
+    maya.write(confirm('p2'))
+    expect(maya.remainder('p1')).toBe(0)
+    expect(maya.remainder('p2')).toBe(2000)
+  })
+
+  it('reads the balance as it stood: a later expense, or an edit after the claim, changes nothing', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    maya.write(draftEdit(maya.set.records(), 'dinner', { money: { amountMinor: 12000, currency: 'EUR', payers: [{ member: 'maya', amountMinor: 12000 }], split: splitEqually(12000, ALL) }, words: { description: 'Dinner', date: '2026-11-16' } }))
+    maya.write(confirm('p1'))
+    maya.write(draftAdd('lunch', { money: { amountMinor: 1500, currency: 'EUR', payers: [{ member: 'maya', amountMinor: 1500 }], split: splitEqually(1500, ALL) }, words: { description: 'Lunch', date: '2026-11-17' } }))
+    expect(maya.remainder('p1')).toBe(0)
+  })
+
+  it('counts the payments before it: a second payment that clears the rest leaves nothing', () => {
+    const { maya, sam } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 1000))
+    maya.from(sam)
+    maya.write(confirm('p1'))
+    sam.from(maya)
+    sam.write(claim('p2', 'sam', 'maya', 2000))
+    maya.from(sam)
+    maya.write(confirm('p2'))
+    expect([maya.remainder('p1'), maya.remainder('p2')]).toEqual([2000, 0])
+  })
+
+  it('a record reads the same way; an unknown payment is undefined', () => {
+    const { maya } = lisbon()
+    maya.write(received('r1', 'sam', 'maya', 3000))
+    expect(maya.remainder('r1')).toBe(0)
+    expect(maya.remainder('nope')).toBeUndefined()
   })
 })

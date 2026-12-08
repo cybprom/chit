@@ -87,12 +87,14 @@ export function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; l
 // label role, the nearest on the board (DESIGN §2).
 function Barrier({ line }: { line: SettlementLine }) {
   return (
-    <section aria-label={line.title} className="flex flex-col items-center gap-8">
+    <section aria-label={line.title.map((part) => (typeof part === 'string' ? part : part.figure)).join('')} className="flex flex-col items-center gap-8">
       <div className="flex w-full items-center gap-8">
         <span aria-hidden="true" className="rule-barrier flex-1" />
         <span className="flex shrink-0 items-center gap-6 rounded-pill border-barrier bg-page px-12 py-6 type-section-label text-ink">
           <Check size={14} />
-          {line.title}
+          <span>
+            <Sentence parts={line.title} />
+          </span>
         </span>
         <span aria-hidden="true" className="rule-barrier flex-1" />
       </div>
@@ -115,6 +117,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
   const screen = historyScreen(view, replica.member, today, (event) => sync.status.state !== 'live' && replica.held(event), phones, {
     inside: (id) => replica.barrier(id),
     after: (id) => replica.after(id),
+    remainder: (id) => replica.remainder(id),
   })
   // Until this phone knows its own id, its own join would read "A new phone joined as you".
   if (device === undefined) return null
@@ -150,7 +153,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
                     line={row.line}
                     amount={row.amount}
                     size="dense"
-                    href={expensePath(replica.group, row.id)}
+                    href={row.payment ? undefined : expensePath(replica.group, row.id)}
                     removed={row.removed || row.before}
                     note={row.late}
                   />

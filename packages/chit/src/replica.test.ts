@@ -1283,6 +1283,7 @@ describe('the public surface', () => {
         'recordPayment',
         'records',
         'removeExpense',
+        'remainder',
         'removePhone',
         'renameMember',
         'requestReopen',
