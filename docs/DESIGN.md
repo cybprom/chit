@@ -1576,6 +1576,13 @@ For each: what is missing, and the principle that should guide the choice.
     its past. What has been told, like the joined note, is kept on the phone, so a reload
     neither loses nor repeats it (owner, 2026-12-07). The expense detail keeps its usual
     layout; its history already says each edit was made "without seeing" the other.
+43. **A question waiting on me, on the group list. Decided (owner, 2026-12-10); not
+    drawn.** A group with a question only I can answer is under "Needs you": a payment to
+    confirm, a duplicate question, a request to reopen a settlement. A question with no
+    rule of its own is a quiet row naming it ("Theo asks to reopen", 18.00), with no
+    signal colour, after the rows that move money. Terracotta and the dark card keep their
+    rules: a payment to confirm keeps its wash, a duplicate question is the dark card, and
+    one signal per group still holds (§10.19), so a group where I owe shows its money row.
 
 ### Old item numbers
 

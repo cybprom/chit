@@ -248,6 +248,44 @@ describe('groupsScreen: claims (ADR-0004, DESIGN §4)', () => {
   })
 })
 
+describe('groupsScreen: a reopen request waiting on me (owner, 2026-12-10)', () => {
+  // Theo paid me 18.00, I confirmed, and Theo asks to reopen it.
+  async function asked(owe: boolean) {
+    seed += 1
+    const g = await testGroup(ME, 'EUR', 'Ski house, Jan', seed)
+    await crowd(g, ['Theo B.', 'Nkem A.'])
+    await g.spend(ME, 3600, [ME, 'Theo B.'])
+    if (owe) await g.spend('Nkem A.', 2000, [ME, 'Nkem A.'])
+    let mine = phoneOf(g)
+    let theo = await otherPhone(mine, g.id('Theo B.'), seed + 500)
+    const id = await theo.replica.claimPayment({ to: g.me, amountMinor: 1800 })
+    ;[mine, theo] = await meet(mine, theo)
+    await mine.replica.confirmPayment(id)
+    ;[mine, theo] = await meet(mine, theo)
+    await theo.replica.requestReopen(id)
+    ;[mine, theo] = await meet(mine, theo)
+    return { g, mine, theo }
+  }
+
+  it('puts the group under Needs you as a quiet row naming it; never washed, never the summary’s sum', async () => {
+    const { g, mine, theo } = await asked(false)
+    const entries = [{ group: g.replica.group, view: mine.replica.getSnapshot(), me: g.me }, await owing('Flat 4B', 1240)]
+    const s = screenOf(entries)
+    expect(rowsOf(s.needs?.rows ?? [])).toEqual([
+      ['Flat 4B', 'You owe Nkem', '12.40', 'action'],
+      ['Ski house, Jan', 'Theo asks to reopen', '18.00', undefined],
+    ])
+    expect(s.needs?.aside).toBe('2 groups')
+    // Theo, who asked, has nothing to answer: square for him, it ticks along.
+    expect(screenOf([{ group: g.replica.group, view: theo.replica.getSnapshot(), me: g.id('Theo B.') }]).needs).toBeNull()
+  })
+
+  it('a group where I owe keeps its washed money row: one signal per group (DESIGN §10.19)', async () => {
+    const { g, mine } = await asked(true)
+    expect(rowsOf(screenOf([{ group: g.replica.group, view: mine.replica.getSnapshot(), me: g.me }]).needs?.rows ?? [])).toEqual([['Ski house, Jan', 'You owe Nkem', '10.00', 'action']])
+  })
+})
+
 describe('groupsScreen: a payment that may have been written twice (DESIGN §10.35)', () => {
   it('is contested at group level: the dark card, whose button opens the question when it is the only one', async () => {
     seed += 1

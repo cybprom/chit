@@ -2,7 +2,7 @@
 // obligation passed in (DESIGN §10.1).
 import { compareText, type GroupId, type PaymentId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
-import { type ActionSignal, byAmount, byGroupName, confirmObligation, type GroupEntry, type GroupsObligation, groupNeed, paysAsOwed, planPays, planPaysMe, sentBy } from '../obligation.ts'
+import { type ActionSignal, byAmount, byGroupName, confirmObligation, type GroupEntry, type GroupsObligation, groupNeed, paysAsOwed, planPays, planPaysMe, reopenAsked, sentBy } from '../obligation.ts'
 import { type Face, faceOf, stack } from '../people.ts'
 import { type ContestedCard, contestedCards, inWords, listOf } from './balance-model.ts'
 import { duplicateCards } from './duplicate-model.ts'
@@ -117,19 +117,25 @@ export function groupsScreen(entries: readonly GroupEntry[], obligation: GroupsO
     const answer = asked(e)
     return answer === null ? rowOf(e, oweLine(e), sum(owes(e)), signal) : rowOf(e, answer.line, answer.minor, signal)
   })
+  // Quiet rows after the money: a question waiting on me, named (owner, 2026-12-10).
+  const askedEntries = entriesOf(obligation.asked)
+  for (const e of askedEntries) {
+    const p = reopenAsked(e.view, e.me)
+    if (p !== undefined) rows.push(rowOf(e, `${firstOf(e.view, p.from === e.me ? p.to : p.from)} asks to reopen`, p.amountMinor, undefined))
+  }
   const currencies = new Set(oweEntries.map(currencyCode))
   const [first] = oweEntries
   const summary: GroupsSummary | null =
     obligation.region !== 'summary'
       ? null
       : {
-          title: `${oweEntries.length} groups need you`,
-          line: listOf(oweEntries.map(nameOf)),
+          title: `${rows.length} groups need you`,
+          line: listOf([...oweEntries, ...askedEntries].map(nameOf)),
           lineOpen: 'Tap a group to open it',
           // Minor units of two currencies do not add, and a claim to answer is not a sum to pay.
-          amount: currencies.size === 1 && first !== undefined && oweEntries.every((e) => asked(e) === null) ? money(first, oweEntries.reduce((total, e) => total + sum(owes(e)), 0)) : null,
+          amount: currencies.size === 1 && first !== undefined && askedEntries.length === 0 && oweEntries.every((e) => asked(e) === null) ? money(first, oweEntries.reduce((total, e) => total + sum(owes(e)), 0)) : null,
           signal: obligation.action,
-          showAll: `Show all ${oweEntries.length}`,
+          showAll: `Show all ${rows.length}`,
         }
 
   const need = (kind: ReturnType<typeof groupNeed>) => entries.filter((e) => groupNeed(e.view, e.me) === kind)

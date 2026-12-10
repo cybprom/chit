@@ -103,7 +103,15 @@ export function screenObligation(view: View, me: MemberId): { readonly confirm: 
 
 export type GroupEntry = { readonly group: GroupId; readonly view: View; readonly me: MemberId }
 
-export type GroupNeed = 'contested' | 'confirm' | 'owe' | 'sent' | 'empty' | 'owed' | 'square'
+export type GroupNeed = 'contested' | 'confirm' | 'owe' | 'reopen' | 'sent' | 'empty' | 'owed' | 'square'
+
+// A request to reopen a settlement, waiting for my answer (09-reopen-5).
+export function reopenAsked(view: View, me: MemberId): PaymentView | undefined {
+  return view.payments.find((p) => {
+    const latest = p.reopen[p.reopen.length - 1]
+    return p.status === 'confirmed' && !p.held && (p.from === me || p.to === me) && latest?.answer === 'pending' && latest.by !== me
+  })
+}
 
 // What a group asks of me, at group level (DESIGN §10.32), as the plan says (§10.34). The dark
 // card wins over terracotta.
@@ -111,6 +119,8 @@ export function groupNeed(view: View, me: MemberId): GroupNeed {
   if (view.expenses.some((e) => e.contested.length > 0) || view.payments.some((p) => p.duplicates.some((d) => d.decision === 'contested'))) return 'contested'
   if (confirmObligation(view, me) !== null) return 'confirm'
   if (planPays(view, me).length > 0) return 'owe'
+  // A question with no money move: under Needs you, quiet; a money row wins (owner, 2026-12-10).
+  if (reopenAsked(view, me) !== undefined) return 'reopen'
   if (sentBy(view, me).length > 0) return 'sent'
   if (isEmptyGroup(view)) return 'empty'
   return planPaysMe(view, me).length > 0 ? 'owed' : 'square'
@@ -125,6 +135,8 @@ export const byGroupName = (a: GroupEntry, b: GroupEntry): number => compareText
 export type GroupsObligation = {
   // Groups waiting for my answer, then groups where I owe, largest first: NEEDS YOU.
   readonly owe: readonly GroupId[]
+  // Then groups with a question that moves no money, by name: NEEDS YOU, never washed.
+  readonly asked: readonly GroupId[]
   readonly contested: readonly GroupId[]
   // The washed rows, or the summary row above them at four or more (assertion 03).
   readonly region: readonly GroupId[] | 'summary'
@@ -147,5 +159,9 @@ export function groupsObligation(entries: readonly GroupEntry[]): GroupsObligati
     .filter((e) => groupNeed(e.view, e.me) === 'contested')
     .sort(byGroupName)
     .map((e) => e.group)
-  return { owe, contested, region: owe.length > REGION_CAP ? 'summary' : owe, action: ACTION, attend: ATTEND }
+  const asked = entries
+    .filter((e) => groupNeed(e.view, e.me) === 'reopen')
+    .sort(byGroupName)
+    .map((e) => e.group)
+  return { owe, asked, contested, region: owe.length > REGION_CAP ? 'summary' : owe, action: ACTION, attend: ATTEND }
 }

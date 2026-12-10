@@ -64,6 +64,16 @@ test('asking leaves the barrier standing with a line beneath; declined, it stays
   await expect(hero(a)).toHaveText(SQUARE)
   await expectScreenAssertions(a)
 
+  // On the group list: under Needs you, a quiet row naming the question (owner, 2026-12-10).
+  await a.getByRole('link', { name: 'Groups' }).click()
+  // Seeded at the console, so the list asks first run's question first.
+  await a.getByRole('textbox').fill('Aleks')
+  await button(a, 'Continue as Aleks').click()
+  await expect(a.locator('h1')).toHaveText('Groups')
+  const needs = a.locator('section', { has: a.getByRole('heading', { name: 'Needs you' }) })
+  await expect(needs.locator('li')).toHaveText(["TLisbon, MarchTheo asks to reopen18.00"])
+  expect(await movePixels(a)).toBe(0)
+  await a.getByRole('link', { name: /^Lisbon, March/ }).click()
   await button(a, 'Leave it closed').click()
   await expect(asked).toHaveCount(0)
   await expect(hero(a)).toHaveText(SQUARE)
