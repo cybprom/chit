@@ -257,3 +257,29 @@ the balance between them, and only then does History call it settled (owner,
   payer's claim to take back.
 - **A not-yet that blocks a later confirm.** Lost: "It's arrived now" must work, and a
   confirm moves the balance against its author, which the reversal rule always allows.
+
+## Amendment — 2026-12-10: phones in the barrier, and an order for lists
+
+History places every entry against the settlement lines, including the line that says a
+new phone joined (ADR-0007). A join drawn above every line read as if it came after a
+settlement it preceded.
+
+- `barrierOf` answers for whatever events it is asked about. `Replica.barrier(paymentId)`
+  asks about expense versions and phone binds, so a join whose bind the payer had seen is
+  inside, as an expense version would be. Nothing else changes: it is still read on demand
+  and moves no number.
+- The view gives each payment and each phone `added`, the lamport of its opening record
+  (the claim or record) or its bind, as expenses already have. Lists order by it within a
+  day and never show it (DESIGN §4). A payment's `added` does not move when it is
+  confirmed, as an expense's does not move when it is edited.
+
+Alternatives that lost:
+
+- **A separate read for phones** (`Replica.phoneInside`). Two reads for one question,
+  "had the payer seen this event", asked about two kinds of event. Lost.
+- **Placing joins by wall clock.** Ordering by a clock is what the barrier exists to avoid
+  (ADR-0002). Lost.
+- **A payment ordered by its confirm**, so a long-unanswered claim rises in Recent when it
+  is answered. Closer to "when it counted", but it would order payments by a different
+  rule from expenses, whose `added` is their first version. Lost; revisit if Recent reads
+  wrong.

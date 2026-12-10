@@ -314,13 +314,13 @@ export function foldPayments(records: readonly FoldRecord[], members?: ReadonlyS
   })
 }
 
-// The barrier: the expense versions (event ids) in the claim's or record's causal past. Everything else
-// is after it. It moves no number. Asked for one payment at a time: listed on every payment
-// in the view, it would grow with payments times versions.
-export function barrierOf(records: readonly FoldRecord[], expenses: readonly ExpenseView[], paymentId: PaymentId): string[] | undefined {
+// The barrier: of the events asked about (expense versions, phone binds), those in the claim's
+// or record's causal past. Everything else is after it. It moves no number. Asked for one
+// payment at a time: listed on every payment in the view, it would grow with payments times versions.
+export function barrierOf(records: readonly FoldRecord[], events: readonly string[], paymentId: PaymentId): string[] | undefined {
   const opening = foldEach(records).find((f) => f.opening.body.paymentId === paymentId)?.opening
   if (opening === undefined) return undefined
-  return expenses.flatMap((e) => e.history.map((event) => event.id)).filter((id) => inPast(keyDot(id), opening))
+  return events.filter((id) => inPast(keyDot(id), opening))
 }
 
 // After a payment: the expense versions whose authors had seen it settled, by its confirm, or

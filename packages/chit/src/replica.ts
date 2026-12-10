@@ -526,10 +526,12 @@ export class Replica {
     await this.#commit(() => [draftAnswerReopen(this.#records(), this.member, requestId, accept)])
   }
 
-  // The expense versions (event ids) inside a payment: those its payer had seen when they
-  // claimed it. Every other version is after it (ADR-0004). Writes nothing.
+  // The expense versions and phone binds (event ids) inside a payment: those its payer had
+  // seen when they claimed it. Every other one is after it (ADR-0004). Writes nothing.
   barrier(id: PaymentId): readonly string[] {
-    const inside = barrierOf(this.#records(), this.#view.expenses, id)
+    const { expenses, people } = this.#view
+    const events = [...expenses.flatMap((e) => e.history.map((event) => event.id)), ...people.flatMap((p) => p.phones.map((phone) => phone.event))]
+    const inside = barrierOf(this.#records(), events, id)
     if (inside === undefined) throw new PaymentError('unknown-payment')
     return inside
   }

@@ -61,7 +61,7 @@ export type {
   RequestId,
 } from './fold/payments.ts'
 export { PaymentError } from './fold/payments.ts'
-export type { CountedExpenseView, View } from './fold/index.ts'
+export type { CountedExpenseView, CountedPaymentView, View } from './fold/index.ts'
 export type { Plan } from './fold/simplify.ts'
 export { EXACT_LIMIT, SIMPLIFY_VERSION, simplify } from './fold/simplify.ts'
 export type { GroupView, MemberView } from './fold/members.ts'

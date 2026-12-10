@@ -13,6 +13,8 @@ import { type Plan, simplify } from './simplify.ts'
 // `added`: the lamport of its first version. For ordering lists, never shown: sync
 // order is not a time (DESIGN §4). Concurrent expenses may tie.
 export type CountedExpenseView = ExpenseView & { readonly uncounted: Uncounted | undefined; readonly added: number }
+// `added`: the lamport of its claim or record, as for an expense.
+export type CountedPaymentView = PaymentView & { readonly added: number }
 
 const dotOf = (event: string): Dot => {
   const at = event.lastIndexOf(':')
@@ -25,12 +27,13 @@ export type View = {
   // In member order: who added each, their invites and their phones (ADR-0021).
   readonly people: readonly PersonView[]
   readonly expenses: readonly CountedExpenseView[]
-  readonly payments: readonly PaymentView[]
+  readonly payments: readonly CountedPaymentView[]
   readonly balances: Balances
   readonly plan: Plan
 }
 
 export function fold(set: RecordSet): View {
+  const lamport = (event: string): number => set.lamportOf(dotOf(event)) ?? 0
   const records: Ordered[] = set.records().map((record) => ({ ...forFold(record), lamport: set.lamportOf(record.dot) ?? 0 }))
   const group = foldGroup(records)
   const members = foldMembers(records)
@@ -45,9 +48,9 @@ export function fold(set: RecordSet): View {
     expenses: expenses.map((e) => ({
       ...e,
       uncounted: uncounted(e, known, group),
-      added: Math.min(...e.history.map((event) => set.lamportOf(dotOf(event.id)) ?? 0)),
+      added: Math.min(...e.history.map((event) => lamport(event.id))),
     })),
-    payments,
+    payments: payments.map((p) => ({ ...p, added: Math.min(...p.history.map((event) => lamport(event.id))) })),
     balances,
     plan: simplify(balances.net, balances.pairwise),
   }

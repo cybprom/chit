@@ -203,7 +203,7 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
     if (p.notArrived) tally.shapes.add('a claim the payee says has not arrived, still in flight')
     if (notYets.length > 0 && p.status === 'confirmed') tally.shapes.add('a claim confirmed after the payee said not yet')
     if (notYets.length > 0 && retracts.length > 0) tally.shapes.add('a claim put back after the payee said not yet')
-    const inside = barrierOf(peer.set.records(), view.expenses, p.id) ?? []
+    const inside = barrierOf(peer.set.records(), versions, p.id) ?? []
     must(sameContent(inside, versions.filter((id) => inPast(dotOf(id), claim))), `${p.id}: inside is the claim's causal past`)
     // After: the versions that had seen it settled, by a confirm or by the record itself.
     const after = afterOf(peer.set.records(), view.expenses, p.id) ?? []

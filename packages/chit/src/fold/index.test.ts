@@ -141,3 +141,35 @@ describe('the view carries the settlement plan (ADR-0005)', () => {
     expect(group().view().plan).toEqual({ version: 1, transfers: [], direct: 0, exact: true })
   })
 })
+
+describe('a payment carries where it was written in causal order, for lists only', () => {
+  const claim = (paymentId: string): Body => ({ type: 'payment.claim', paymentId, from: 'maya', to: 'sam', amountMinor: 300, note: '' })
+  const findPayment = (view: View, id: string) => view.payments.find((p) => p.id === id)
+
+  it('is later for a payment written having seen an expense, and does not move when answered', () => {
+    const p = group()
+    p.write(expense('e1', 'sam', ['maya', 'sam']))
+    p.write(claim('p1'))
+    const view = p.view()
+    const added = findPayment(view, 'p1')?.added ?? 0
+    expect(added).toBeGreaterThan(find(view, 'e1')?.added ?? Infinity)
+    p.write({ type: 'payment.retract', paymentId: 'p1' })
+    expect(findPayment(p.view(), 'p1')?.status).toBe('void')
+    expect(findPayment(p.view(), 'p1')?.added).toBe(added)
+  })
+
+  it('is the same on a peer that received the records in another order', () => {
+    const a = group()
+    const b = new Peer('r-b')
+    b.set.merge(a.set)
+    a.write(claim('p1'))
+    b.write(claim('p2'))
+    const ab = new RecordSet()
+    ab.merge(a.set)
+    ab.merge(b.set)
+    const ba = new RecordSet()
+    ba.merge(b.set)
+    ba.merge(a.set)
+    expect(fold(ab).payments.map((x) => [x.id, x.added])).toEqual(fold(ba).payments.map((x) => [x.id, x.added]))
+  })
+})

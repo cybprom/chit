@@ -27,6 +27,8 @@ export type PhoneView = {
   readonly was: string | null
   // The first `device.revoke` for its key from its own member.
   readonly removed: string | null
+  // The bind's lamport. For ordering lists, never shown (DESIGN §4).
+  readonly added: number
 }
 
 export type PersonView = {
@@ -120,6 +122,7 @@ export function foldPeople(records: readonly Ordered[]): PersonView[] {
             invite: through === undefined ? null : view(through),
             was: wasOf(b, records),
             removed: removed === undefined ? null : eventOf(removed),
+            added: b.record.lamport,
           }
         }),
     }

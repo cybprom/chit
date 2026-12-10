@@ -64,7 +64,11 @@ class Peer {
   }
 
   inside(id: string): string[] | undefined {
-    return barrierOf(this.set.records(), this.view().expenses, id)
+    return barrierOf(
+      this.set.records(),
+      this.view().expenses.flatMap((e) => e.history.map((event) => event.id)),
+      id,
+    )
   }
 
   after(id: string): string[] | undefined {
@@ -455,6 +459,17 @@ describe('the barrier: inside iff in the claim’s causal past, whatever the clo
     )
     expect(maya.after('r1')).toEqual([key(lunch)])
     expect(maya.after('nope')).toBeUndefined()
+  })
+
+  it('answers for any event asked about: a phone bound before the claim is inside, one bound without seeing it is not', () => {
+    const { maya, sam, theo } = lisbon()
+    const bind = (key: string): Body => ({ type: 'device.bind', memberId: 'theo', devicePublicKey: key })
+    const early = theo.write(bind('key-early'))
+    sync(maya, sam, theo)
+    const late = theo.write(bind('key-late'))
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    sync(maya, sam, theo)
+    expect(barrierOf(maya.set.records(), [key(early), key(late)], 'p1')).toEqual([key(early)])
   })
 
   it('is the same on every peer, and is not part of the view', () => {

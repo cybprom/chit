@@ -67,9 +67,22 @@ describe('people (ADR-0021)', () => {
   it("lists the creator's phone with no invite, and an invite with who wrote it", () => {
     const { ade, adeBind, inv } = group()
     const [me, theo] = foldPeople(ade.ordered())
-    expect(me?.phones).toEqual([{ event: adeBind, member: 'ade', device: 'key-ade', invite: null, was: null, removed: null }])
+    expect(me?.phones).toEqual([{ event: adeBind, member: 'ade', device: 'key-ade', invite: null, was: null, removed: null, added: 3 }])
     expect(theo?.phones).toEqual([])
     expect(theo?.invites).toEqual([{ event: inv, member: 'theo', by: 'ade', hash: HASH, revoked: null }])
+  })
+
+  it('carries where each phone was bound in causal order, the same on every peer', () => {
+    const { ade } = group()
+    const theo = new Peer('r-theo')
+    sync(ade, theo)
+    theo.write('theo', bind('theo', 'key-theo', HASH))
+    sync(ade, theo)
+    for (const peer of [ade, theo]) {
+      const [a, t] = foldPeople(peer.ordered()).map((p) => p.phones[0]?.added ?? 0)
+      expect(t).toBeGreaterThan(a ?? Infinity)
+    }
+    expect(foldPeople(ade.ordered())).toEqual(foldPeople(theo.ordered()))
   })
 
   it('links a joining phone to the invite it came through, and says what the member was called before its rename', () => {
@@ -80,7 +93,7 @@ describe('people (ADR-0021)', () => {
     sync(ade, theo)
     for (const peer of [ade, theo]) {
       const person = foldPeople(peer.ordered()).find((p) => p.member === 'theo')
-      expect(person?.phones).toEqual([{ event: joined, member: 'theo', device: 'key-theo', invite: { event: inv, member: 'theo', by: 'ade', hash: HASH, revoked: null }, was: 'Theo B.', removed: null }])
+      expect(person?.phones).toEqual([{ event: joined, member: 'theo', device: 'key-theo', invite: { event: inv, member: 'theo', by: 'ade', hash: HASH, revoked: null }, was: 'Theo B.', removed: null, added: expect.any(Number) }])
     }
   })
 

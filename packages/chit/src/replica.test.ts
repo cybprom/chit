@@ -664,14 +664,16 @@ describe('payments (ADR-0004)', () => {
     expect(netOf(r.getSnapshot(), sam)).toBe(-3000)
   })
 
-  it('tells which expense versions are inside a payment, writing nothing', async () => {
+  it('tells which expense versions and phones are inside a payment, writing nothing', async () => {
     const { o, r, sam, input } = await setup()
     const dinner = await r.addExpense(input(9000))
     const id = await r.claimPayment({ to: sam, amountMinor: 500 })
     await r.addExpense(input(1200, 'Taxi'))
     const before = (await stored(o.storage, r.group)).length
     const versions = expense(r.getSnapshot(), dinner).history.map((e) => e.id)
-    expect(r.barrier(id)).toEqual(versions)
+    const phones = r.getSnapshot().people.flatMap((p) => p.phones.map((phone) => phone.event))
+    expect(phones).toHaveLength(1)
+    expect(r.barrier(id)).toEqual([...versions, ...phones])
     expect((await stored(o.storage, r.group)).length).toBe(before)
     expect(await reasonOf(async () => r.barrier('nope'))).toBe('unknown-payment')
   })
