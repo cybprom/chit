@@ -52,6 +52,8 @@ export const SHAPES = [
   'a reopen request still unanswered',
   'a reopen accepted',
   'a reopen declined',
+  'a reopen request taken back',
+  'a reopen request taken back concurrently with an accept: still settled',
   'a forged payment record, ignored',
   'an expense version inside a confirmed payment',
   'a late arrival: a version written without seeing a payment settle',
@@ -186,6 +188,15 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
       if (e.kind === 'reopen-accepted' || e.kind === 'reopen-declined') {
         const asked = p.reopen.find((q) => q.id === record(e.id).body.requestId)
         must(asked !== undefined && asked.by !== e.author && (e.author === p.from || e.author === p.to), `${p.id}: answered by the asker or a stranger`)
+        // An answer written having seen the request taken back counts for nothing.
+        const takenBack = peer.set.records().filter((r) => r.body.type === 'reopen.withdraw' && r.body.requestId === asked?.id && r.author === asked?.by)
+        must(!takenBack.some((w) => inPast(w.dot, record(e.id))), `${p.id}: an answer counted after its request was taken back`)
+      }
+      if (e.kind === 'reopen-withdrawn') {
+        const asked = p.reopen.find((q) => q.id === record(e.id).body.requestId)
+        must(asked !== undefined && asked.by === e.author && asked.answer === 'withdrawn', `${p.id}: taken back by someone who did not ask, or not read as withdrawn`)
+        const requested = p.history.find((x) => x.kind === 'reopen-requested' && record(x.id).body.requestId === asked?.id)
+        must(requested !== undefined && inPast(dotOf(requested.id), record(e.id)), `${p.id}: taken back before its request was seen`)
       }
     }
     const confirms = p.history.filter((e) => e.kind === 'confirmed')
@@ -220,6 +231,13 @@ function expectPaymentRules(peer: Peer, view: View, tally: Tally, forged: Readon
     if (p.reopen.some((q) => q.answer === 'pending')) tally.shapes.add('a reopen request still unanswered')
     if (reopened) tally.shapes.add('a reopen accepted')
     if (p.reopen.some((q) => q.answer === 'declined')) tally.shapes.add('a reopen declined')
+    for (const q of p.reopen) {
+      const withdrawn = p.history.filter((e) => e.kind === 'reopen-withdrawn' && record(e.id).body.requestId === q.id)
+      must((q.answer === 'withdrawn') === (withdrawn.length > 0), `${p.id}: ${q.id} reads ${q.answer} against its events`)
+      if (withdrawn.length > 0) tally.shapes.add('a reopen request taken back')
+      const raced = p.history.filter((e) => e.kind === 'reopen-accepted' && record(e.id).body.requestId === q.id && withdrawn.some((w) => w.unseen.includes(e.id)))
+      if (raced.length > 0 && p.status !== 'void') tally.shapes.add('a reopen request taken back concurrently with an accept: still settled')
+    }
     if (p.status === 'confirmed' && inside.length > 0) tally.shapes.add('an expense version inside a confirmed payment')
     if (p.status === 'confirmed' && versions.some((id) => !inside.includes(id) && record(id).wall < claim.wall)) tally.shapes.add('an expense version after a confirmed payment, older by its clock than the claim')
 

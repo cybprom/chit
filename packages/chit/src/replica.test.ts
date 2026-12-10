@@ -664,6 +664,23 @@ describe('payments (ADR-0004)', () => {
     expect(netOf(r.getSnapshot(), sam)).toBe(-3000)
   })
 
+  it('the asker takes a reopen request back; the other side can no longer answer it', async () => {
+    const { o, r, sam, input } = await setup()
+    await r.addExpense(input(9000))
+    const phone = await samsPhone(o, r, sam)
+    const id = await phone.claimPayment({ to: r.member, amountMinor: 3000 })
+    await exchange(phone, r)
+    await r.confirmPayment(id)
+    await exchange(phone, r)
+    const request = await phone.requestReopen(id, 'Wrong account')
+    await exchange(phone, r)
+    expect(await reasonOf(() => r.withdrawReopen(request))).toBe('not-yours')
+    await phone.withdrawReopen(request)
+    await exchange(phone, r)
+    expect(payment(r, id)).toMatchObject({ status: 'confirmed', reopen: [{ id: request, answer: 'withdrawn' }] })
+    expect(await reasonOf(() => r.answerReopen(request, true))).toBe('withdrawn')
+  })
+
   it('tells which expense versions and phones are inside a payment, writing nothing', async () => {
     const { o, r, sam, input } = await setup()
     const dinner = await r.addExpense(input(9000))
@@ -1296,6 +1313,7 @@ describe('the public surface', () => {
         'revokeInvites',
         'sharesOf',
         'subscribe',
+        'withdrawReopen',
         'written',
       ].sort(),
     )

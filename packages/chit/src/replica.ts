@@ -19,6 +19,7 @@ import {
   barrierOf,
   remainderOf,
   draftAnswerReopen,
+  draftWithdrawReopen,
   draftClaim,
   draftConfirm,
   draftDecideDuplicate,
@@ -524,6 +525,11 @@ export class Replica {
 
   async answerReopen(requestId: RequestId, accept: boolean): Promise<void> {
     await this.#commit(() => [draftAnswerReopen(this.#records(), this.member, requestId, accept)])
+  }
+
+  // The asker takes the request back while it waits; it moves nothing (ADR-0004, 2026-12-10).
+  async withdrawReopen(requestId: RequestId): Promise<void> {
+    await this.#commit(() => [draftWithdrawReopen(this.#records(), this.member, requestId)])
   }
 
   // The expense versions and phone binds (event ids) inside a payment: those its payer had

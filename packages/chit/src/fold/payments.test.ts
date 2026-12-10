@@ -16,6 +16,7 @@ import {
   draftNotYet,
   draftRecord,
   draftRequestReopen,
+  draftWithdrawReopen,
   draftRetract,
   type DuplicateView,
   PaymentError,
@@ -110,6 +111,7 @@ const retract = (paymentId: string): Body => ({ type: 'payment.retract', payment
 const notYet = (paymentId: string): Body => ({ type: 'payment.notyet', paymentId })
 const request = (paymentId: string, requestId: string, note = ''): Body => ({ type: 'reopen.request', paymentId, requestId, note })
 const answer = (requestId: string, accept: boolean): Body => ({ type: 'reopen.answer', requestId, accept })
+const withdraw = (requestId: string): Body => ({ type: 'reopen.withdraw', requestId })
 const received = (paymentId: string, from: string, to: string, amountMinor: number, note = ''): Body => ({ type: 'payment.record', paymentId, from, to, amountMinor, note })
 const decide = (claimId: string, recordId: string, same: boolean): Body => ({ type: 'payment.duplicate', claim: claimId, record: recordId, same })
 
@@ -346,6 +348,102 @@ describe('the reversal rule, case by case (DESIGN §4, ADR-0004)', () => {
     // Both had seen the same five records; the lower dot comes first.
     expect(maya.view().payments).toHaveLength(1)
     expect(maya.payment('p1')).toMatchObject({ from: 'sam', amountMinor: 3000 })
+  })
+})
+
+describe('taking a reopen request back (ADR-0004, 2026-12-10)', () => {
+  // Sam paid Maya 30.00, she confirmed, and Sam asked to reopen it: everyone has seen it all.
+  const asked = () => {
+    const peers = lisbon()
+    const { maya, sam, theo } = peers
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    maya.write(confirm('p1'))
+    sam.from(maya)
+    sam.write(request('p1', 'q1', 'Wrong account'))
+    sync(maya, sam, theo)
+    return peers
+  }
+
+  it('the asker takes it back: the payment stays confirmed, an answer written after seeing it counts for nothing, and they may ask again', () => {
+    const { maya, sam } = asked()
+    sam.write(withdraw('q1'))
+    maya.from(sam)
+    expect(maya.payment('p1')).toMatchObject({ status: 'confirmed', reopen: [{ id: 'q1', by: 'sam', note: 'Wrong account', answer: 'withdrawn' }] })
+    maya.write(answer('q1', true))
+    sam.from(maya)
+    for (const peer of [maya, sam]) {
+      expect(peer.payment('p1').status).toBe('confirmed')
+      expect(peer.payment('p1').reopen[0]?.answer).toBe('withdrawn')
+      expect(peer.payment('p1').history.map((e) => e.kind)).toEqual(['claimed', 'confirmed', 'reopen-requested', 'reopen-withdrawn'])
+    }
+    sam.draft((r) => draftRequestReopen(r, 'sam', 'p1', 'q2', ''))
+    expect(sam.payment('p1').reopen.map((q) => q.answer)).toEqual(['withdrawn', 'pending'])
+  })
+
+  it('a withdraw concurrent with an accept wins: nothing moves, as with a retract and a confirm', () => {
+    const { maya, sam, theo } = asked()
+    sam.write(withdraw('q1'))
+    maya.write(answer('q1', true))
+    sync(maya, sam, theo)
+    for (const peer of [maya, sam, theo]) {
+      expect(peer.payment('p1').status).toBe('confirmed')
+      expect(peer.payment('p1').reopen[0]?.answer).toBe('withdrawn')
+      expect(nets(peer.view())).toEqual([3000, 0, -3000])
+    }
+    expect(maya.payment('p1').history.find((e) => e.kind === 'reopen-withdrawn')?.unseen).toHaveLength(1)
+  })
+
+  it('a withdraw written after seeing an accept counts for nothing: the payment stays void', () => {
+    const { maya, sam } = asked()
+    maya.write(answer('q1', true))
+    sam.from(maya)
+    sam.write(withdraw('q1'))
+    maya.from(sam)
+    expect(maya.payment('p1').status).toBe('void')
+    expect(maya.payment('p1').reopen[0]?.answer).toBe('accepted')
+    expect(maya.payment('p1').history.map((e) => e.kind)).not.toContain('reopen-withdrawn')
+  })
+
+  it('after a decline the asker may still take it back, and a later acceptance that had seen that counts for nothing', () => {
+    const { maya, sam } = asked()
+    maya.write(answer('q1', false))
+    sam.from(maya)
+    sam.write(withdraw('q1'))
+    maya.from(sam)
+    maya.write(answer('q1', true))
+    expect(maya.payment('p1').status).toBe('confirmed')
+    expect(maya.payment('p1').reopen[0]?.answer).toBe('withdrawn')
+  })
+
+  it('a withdraw by anyone but the asker, or unseen by its request, is ignored', () => {
+    const { maya, sam, theo } = lisbon()
+    sam.write(claim('p1', 'sam', 'maya', 3000))
+    maya.from(sam)
+    maya.write(confirm('p1'))
+    maya.write(withdraw('q1'))
+    sam.from(maya)
+    // The asker's own withdraw, written before the request it names.
+    sam.write(withdraw('q1'))
+    sam.write(request('p1', 'q1'))
+    sync(maya, sam, theo)
+    maya.write(withdraw('q1'))
+    theo.write(withdraw('q1'))
+    sync(maya, sam, theo)
+    expect(maya.payment('p1').reopen[0]?.answer).toBe('pending')
+    maya.write(answer('q1', true))
+    expect(maya.payment('p1').status).toBe('void')
+  })
+
+  it('the draft: only the asker, only while it waits for an answer', () => {
+    const { maya, sam, theo } = asked()
+    refused('unknown-request', () => draftWithdrawReopen(sam.set.records(), 'sam', 'nope'))
+    refused('not-yours', () => draftWithdrawReopen(maya.set.records(), 'maya', 'q1'))
+    refused('not-yours', () => draftWithdrawReopen(theo.set.records(), 'theo', 'q1'))
+    sam.draft((r) => draftWithdrawReopen(r, 'sam', 'q1'))
+    refused('answered', () => draftWithdrawReopen(sam.set.records(), 'sam', 'q1'))
+    maya.from(sam)
+    refused('withdrawn', () => draftAnswerReopen(maya.set.records(), 'maya', 'q1', true))
   })
 })
 

@@ -19,17 +19,19 @@ export type PaymentRetract = { readonly type: 'payment.retract'; readonly paymen
 export type PaymentNotYet = { readonly type: 'payment.notyet'; readonly paymentId: PaymentId }
 export type ReopenRequest = { readonly type: 'reopen.request'; readonly paymentId: PaymentId; readonly requestId: RequestId; readonly note: string }
 export type ReopenAnswer = { readonly type: 'reopen.answer'; readonly requestId: RequestId; readonly accept: boolean }
+export type ReopenWithdraw = { readonly type: 'reopen.withdraw'; readonly requestId: RequestId }
 
 export type PaymentStatus = 'in-flight' | 'confirmed' | 'void'
 export type PaymentKind = 'claim' | 'record'
-export type PaymentEventKind = 'claimed' | 'recorded' | 'not-yet' | 'confirmed' | 'retracted' | 'reopen-requested' | 'reopen-accepted' | 'reopen-declined' | 'same-payment' | 'two-payments'
+export type PaymentEventKind = 'claimed' | 'recorded' | 'not-yet' | 'confirmed' | 'retracted' | 'reopen-requested' | 'reopen-accepted' | 'reopen-declined' | 'reopen-withdrawn' | 'same-payment' | 'two-payments'
 
 // One per counted record, each after everything its author had seen. `unseen`: events of
 // this payment its author had not seen and whose authors had not seen it.
 export type PaymentEvent = { readonly id: string; readonly kind: PaymentEventKind; readonly author: MemberId; readonly unseen: readonly string[] }
 
 // 'declined' while any current answer declines: undoing an agreement needs a clear yes.
-export type ReopenView = { readonly id: RequestId; readonly by: MemberId; readonly note: string; readonly answer: 'pending' | 'accepted' | 'declined' }
+// 'withdrawn': the asker took it back before any accept they had seen (2026-12-10).
+export type ReopenView = { readonly id: RequestId; readonly by: MemberId; readonly note: string; readonly answer: 'pending' | 'accepted' | 'declined' | 'withdrawn' }
 
 declare const duplicateBrand: unique symbol
 // Names the question and the decisions it was shown with. Opaque: nothing may be read out of it.
@@ -63,7 +65,7 @@ export type PaymentView = {
   readonly history: readonly PaymentEvent[]
 }
 
-export type PaymentErrorReason = 'values' | 'unknown-payment' | 'not-yours' | 'confirmed' | 'void' | 'not-confirmed' | 'pending' | 'unknown-request' | 'answered' | 'duplicate' | 'stale-view'
+export type PaymentErrorReason = 'values' | 'unknown-payment' | 'not-yours' | 'confirmed' | 'void' | 'not-confirmed' | 'pending' | 'unknown-request' | 'answered' | 'withdrawn' | 'duplicate' | 'stale-view'
 
 export class PaymentError extends Error {
   readonly reason: PaymentErrorReason
@@ -127,6 +129,12 @@ const readAnswer = (r: FoldRecord): Read<ReopenAnswer> | undefined => {
   return { ...r, body: { type: 'reopen.answer', requestId, accept } }
 }
 
+const readWithdraw = (r: FoldRecord): Read<ReopenWithdraw> | undefined => {
+  const { body } = r
+  if (body.type !== 'reopen.withdraw' || !hasExactly(body, ['type', 'requestId']) || !isName(body.requestId)) return undefined
+  return { ...r, body: { type: 'reopen.withdraw', requestId: body.requestId } }
+}
+
 const defined = <T>(x: T | undefined): x is T => x !== undefined
 
 // Records in the causal past of a record are fewer than its own: the sum of a vector is a
@@ -160,7 +168,7 @@ type Folded = {
   readonly confirms: readonly Read<PaymentConfirm>[]
   readonly retracts: readonly Read<PaymentRetract>[]
   readonly notYets: readonly Read<PaymentNotYet>[]
-  readonly requests: readonly { readonly request: Read<ReopenRequest>; readonly answers: readonly Read<ReopenAnswer>[] }[]
+  readonly requests: readonly { readonly request: Read<ReopenRequest>; readonly answers: readonly Read<ReopenAnswer>[]; readonly withdraws: readonly Read<ReopenWithdraw>[] }[]
 }
 
 function foldEach(records: readonly FoldRecord[]): Folded[] {
@@ -173,6 +181,7 @@ function foldEach(records: readonly FoldRecord[]): Folded[] {
   const notYets = groupBy(records.map((r) => readById(r, 'payment.notyet')).filter(defined), (n) => n.body.paymentId)
   const requests = groupBy(records.map(readRequest).filter(defined), (q) => q.body.paymentId)
   const answers = groupBy(records.map(readAnswer).filter(defined), (a) => a.body.requestId)
+  const withdraws = groupBy(records.map(readWithdraw).filter(defined), (w) => w.body.requestId)
 
   const each = [...openings.values()].sort(causalOrder).map((opening) => {
     const { paymentId, from, to } = opening.body
@@ -198,26 +207,35 @@ function foldEach(records: readonly FoldRecord[]): Folded[] {
       confirms: confirmed,
       retracts: retracted,
       notYets: waiting,
-      // Answered by the other party, having seen the request.
       requests: asked
         .filter((q) => firstRequests.has(q))
         .sort(causalOrder)
-        .map((request) => ({
-          request,
-          answers: (answers.get(request.body.requestId) ?? []).filter((a) => a.author !== request.author && (a.author === from || a.author === to) && inPast(request.dot, a)),
-        })),
+        .map((request) => {
+          const { requestId } = request.body
+          // Taken back by the asker, having seen the request.
+          const takenBack = (withdraws.get(requestId) ?? []).filter((w) => w.author === request.author && inPast(request.dot, w))
+          // Answered by the other party, having seen the request and not its withdrawal.
+          const answered = (answers.get(requestId) ?? []).filter(
+            (a) => a.author !== request.author && (a.author === from || a.author === to) && inPast(request.dot, a) && !takenBack.some((w) => inPast(w.dot, a)),
+          )
+          // A withdraw stands unless it had seen the request accepted; concurrent with an accept,
+          // it wins, so nothing moves (owner, 2026-12-10).
+          const stands = takenBack.filter((w) => answerOf(answered.filter((a) => inPast(a.dot, w)), []) !== 'accepted')
+          return { request, answers: answered, withdraws: stands }
+        }),
     }
   })
 }
 
-const answerOf = (answers: readonly Read<ReopenAnswer>[]): ReopenView['answer'] => {
+function answerOf(answers: readonly Read<ReopenAnswer>[], withdrawn: readonly Read<ReopenWithdraw>[]): ReopenView['answer'] {
+  if (withdrawn.length > 0) return 'withdrawn'
   const current = currentOf(answers)
   if (current.length === 0) return 'pending'
   return current.every((a) => a.body.accept) ? 'accepted' : 'declined'
 }
 
 const statusOf = (f: Folded): PaymentStatus => {
-  if (f.retracts.length > 0 || f.requests.some((q) => answerOf(q.answers) === 'accepted')) return 'void'
+  if (f.retracts.length > 0 || f.requests.some((q) => answerOf(q.answers, q.withdraws) === 'accepted')) return 'void'
   return f.opening.body.type === 'payment.record' || f.confirms.length > 0 ? 'confirmed' : 'in-flight'
 }
 
@@ -273,9 +291,10 @@ const historyOf = (f: Folded, decisions: readonly Read<DuplicateDecision>[]): Pa
     ...f.notYets.map((n) => ({ ...n, kind: 'not-yet' as const })),
     ...f.confirms.map((c) => ({ ...c, kind: 'confirmed' as const })),
     ...f.retracts.map((r) => ({ ...r, kind: 'retracted' as const })),
-    ...f.requests.flatMap(({ request, answers }) => [
+    ...f.requests.flatMap(({ request, answers, withdraws }) => [
       { ...request, kind: 'reopen-requested' as const },
       ...answers.map((a) => ({ ...a, kind: a.body.accept ? ('reopen-accepted' as const) : ('reopen-declined' as const) })),
+      ...withdraws.map((w) => ({ ...w, kind: 'reopen-withdrawn' as const })),
     ]),
   ]
   return events
@@ -305,7 +324,7 @@ export function foldPayments(records: readonly FoldRecord[], members?: ReadonlyS
       held: kind === 'claim' && duplicates.some((d) => d.decision !== 'two'),
       duplicates,
       uncounted: members === undefined || (members.has(from) && members.has(to)) ? undefined : 'unknown-member',
-      reopen: f.requests.map(({ request, answers }) => ({ id: request.body.requestId, by: request.author, note: request.body.note, answer: answerOf(answers) })),
+      reopen: f.requests.map(({ request, answers, withdraws }) => ({ id: request.body.requestId, by: request.author, note: request.body.note, answer: answerOf(answers, withdraws) })),
       history: historyOf(
         f,
         mine.flatMap((q) => q.decisions),
@@ -424,8 +443,20 @@ export function draftAnswerReopen(records: readonly FoldRecord[], member: Member
   if (p === undefined || q === undefined) throw new PaymentError('unknown-request')
   if ((member !== p.from && member !== p.to) || member === q.by) throw new PaymentError('not-yours')
   if (p.status === 'void') throw new PaymentError('void')
+  if (q.answer === 'withdrawn') throw new PaymentError('withdrawn')
   if (q.answer === (accept ? 'accepted' : 'declined')) throw new PaymentError('answered')
   return { type: 'reopen.answer', requestId, accept }
+}
+
+// Only the asker, only while it waits for an answer: it moves nothing (2026-12-10).
+export function draftWithdrawReopen(records: readonly FoldRecord[], member: MemberId, requestId: RequestId): ReopenWithdraw {
+  const q = foldPayments(records)
+    .flatMap((p) => p.reopen)
+    .find((x) => x.id === requestId)
+  if (q === undefined) throw new PaymentError('unknown-request')
+  if (member !== q.by) throw new PaymentError('not-yours')
+  if (q.answer !== 'pending') throw new PaymentError('answered')
+  return { type: 'reopen.withdraw', requestId }
 }
 
 const readChoice = (choice: string): { claim: PaymentId; record: PaymentId; same: boolean } | undefined => {

@@ -283,3 +283,30 @@ Alternatives that lost:
   is answered. Closer to "when it counted", but it would order payments by a different
   rule from expenses, whose `added` is their first version. Lost; revisit if Recent reads
   wrong.
+
+## Amendment — 2026-12-10: taking a reopen request back
+
+The pending request (`09-reopen-4-pending`) says "You can take the request back". A request
+stands until answered, so taking it back needs a record.
+
+- `reopen.withdraw { requestId }`, valid only from the request's author, having seen the
+  request.
+- An answer written having seen the withdraw counts for nothing.
+- A withdraw written having seen the request accepted counts for nothing: the payment is
+  void, and void is final.
+- **A withdraw concurrent with an accept wins** (owner, 2026-12-10). The payment stays
+  confirmed. It is the retract-and-confirm shape again: when two people act without seeing
+  each other, the outcome that moves no money stands.
+- The request reads `withdrawn`; history kind `reopen-withdrawn`. Either party may ask
+  again, since only a pending request blocks a new one.
+- The draft allows it only while the request is pending. The fold also accepts one after
+  a decline, which stops a later change of answer from reopening the payment.
+
+Alternatives that lost:
+
+- **An accept concurrent with a withdraw wins.** The answerer agreed to what was asked, so
+  it has a claim to stand. But it moves money on a request its author had already taken
+  back, and the asker would see a reopened payment they had cancelled. Lost.
+- **Withdraw as a decline by the asker** (`reopen.answer` from the author). One record
+  type fewer, but an answer by the asker is exactly what the rules already forbid, and the
+  history would read as a refusal. Lost.
