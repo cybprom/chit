@@ -30,7 +30,8 @@ export type OweSection = {
 }
 export type OwedSection = { readonly aside: string | null; readonly compact: boolean; readonly rows: readonly MoneyRow[] }
 export type Settled = { readonly faces: readonly Face[]; readonly more: number; readonly words: string }
-export type RecentRow = { readonly id: string; readonly face: Face; readonly title: string; readonly line: string | null; readonly amount: string }
+// `payment`: a payment that counts, a quiet row with no screen of its own, as in History.
+export type RecentRow = { readonly id: string; readonly face: Face; readonly title: string; readonly line: string | null; readonly amount: string; readonly payment: boolean }
 export type Move = { readonly words: string; readonly amount: string; readonly signal: ActionSignal }
 export type BalanceState = 'empty' | 'square' | 'open'
 
@@ -159,18 +160,24 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
         ? { label: 'Everyone is square', glyph, amount: money(0), note: 'Nothing owed either way.' }
         : { label: net < 0 ? 'Overall, you owe' : 'Overall, you’re owed', glyph, amount: money(net), note: heroNote(view, me) }
 
-  const recent: RecentRow[] = counted(view)
-    .sort((a, b) => b.added - a.added || compareText(b.id, a.id))
+  const expenseRows = counted(view).flatMap((e) => {
+    // Several payers are all named, in member order; the face is the first's.
+    const payers = e.money?.payers.map((p) => p.member) ?? []
+    const [payer] = payers
+    if (e.money === null || e.words === null || payer === undefined) return []
+    const paid = `${listOf(payers.map((p, i) => (i > 0 && p === me ? 'you' : first(p))))} paid`
+    const described = e.words.description.trim() !== ''
+    return [{ added: e.added, row: { id: e.id, face: faceOf(payer), title: described ? e.words.description : paid, line: described ? paid : null, amount: money(e.money.amountMinor), payment: false } }]
+  })
+  // A payment that counts moved the balance as an expense does, so Recent shows it too (owner,
+  // 2026-12-10); one in flight has its card.
+  const paymentRows = view.payments
+    .filter((p) => p.status === 'confirmed' && !p.held && p.uncounted === undefined)
+    .map((p) => ({ added: p.added, row: { id: p.id, face: faceOf(p.from), title: `${first(p.from)} paid ${p.to === me ? 'you' : first(p.to)}`, line: null, amount: money(p.amountMinor), payment: true } }))
+  const recent: RecentRow[] = [...expenseRows, ...paymentRows]
+    .sort((a, b) => b.added - a.added || compareText(b.row.id, a.row.id))
     .slice(0, RECENT)
-    .flatMap((e) => {
-      // Several payers are all named, in member order; the face is the first's.
-      const payers = e.money?.payers.map((p) => p.member) ?? []
-      const [payer] = payers
-      if (e.money === null || e.words === null || payer === undefined) return []
-      const paid = `${listOf(payers.map((p, i) => (i > 0 && p === me ? 'you' : first(p))))} paid`
-      const described = e.words.description.trim() !== ''
-      return [{ id: e.id, face: faceOf(payer), title: described ? e.words.description : paid, line: described ? paid : null, amount: money(e.money.amountMinor) }]
-    })
+    .map((x) => x.row)
 
   const contested = contestedCards(view, me, (e) =>
     e.money === null

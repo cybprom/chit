@@ -18,7 +18,7 @@ import { TopBar, trails } from '../ui/TopBar.tsx'
 import { isoDate } from '../when.ts'
 import { firstName } from '../format.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
-import { type JoinLine, historyScreen, notThemSheet, type SettlementLine } from './history-model.ts'
+import { type HistoryEntry, type HistoryRow, type JoinLine, historyScreen, notThemSheet, type SettlementLine } from './history-model.ts'
 import { dayOfIn, Pending, thisPhoneIn } from './People.tsx'
 import { useShortUndo } from '../ui/short-undo.ts'
 
@@ -31,7 +31,7 @@ export function Joined({ line, onNot }: { line: JoinLine; onNot: (event: { curre
     <div data-joined className="flex items-center gap-12 rounded-row border border-line bg-surface p-16">
       <Initials face={line.face} size="dense" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="type-card-title text-ink">{line.title}</span>
+        <span className={`type-card-title ${line.before ? 'text-ink-secondary' : 'text-ink'}`}>{line.title}</span>
         <span className="type-secondary text-ink-secondary">{line.line}</span>
       </div>
       {line.not !== null && (
@@ -105,6 +105,16 @@ function Barrier({ line }: { line: SettlementLine }) {
   )
 }
 
+// Entries in order: a join is a card between the list sheets that hold the rows around it.
+const runsOf = (entries: readonly HistoryEntry[]): (JoinLine | HistoryRow[])[] =>
+  entries.reduce<(JoinLine | HistoryRow[])[]>((runs, entry) => {
+    const last = runs[runs.length - 1]
+    if ('join' in entry) runs.push(entry.join)
+    else if (Array.isArray(last)) last.push(entry.row)
+    else runs.push([entry.row])
+    return runs
+  }, [])
+
 function HistoryOf({ ledger }: { ledger: Ledger }) {
   const view = useView(ledger)
   const sync = useSync(ledger)
@@ -132,35 +142,36 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
           <Fragment key={`${section.band}:${section.date}`}>
             {line !== undefined && <Barrier line={line} />}
             <ListSection label={section.label}>
-          {section.joins.map((line) => (
-            <Joined
-              key={line.event}
-              line={line}
-              onNot={(event) => {
-                opener.current = event.currentTarget
-                setNot(line)
-              }}
-            />
-          ))}
-          {section.rows.length > 0 && (
-            <ListSheet>
-              <ul>
-                {section.rows.map((row) => (
-                  <PersonRow
-                    key={row.id}
-                    face={row.face}
-                    name={row.title}
-                    line={row.line}
-                    amount={row.amount}
-                    size="dense"
-                    href={row.payment ? undefined : expensePath(replica.group, row.id)}
-                    removed={row.removed || row.before}
-                    note={row.late}
+              {runsOf(section.entries).map((run) =>
+                Array.isArray(run) ? (
+                  <ListSheet key={run[0]?.id}>
+                    <ul>
+                      {run.map((row) => (
+                        <PersonRow
+                          key={row.id}
+                          face={row.face}
+                          name={row.title}
+                          line={row.line}
+                          amount={row.amount}
+                          size="dense"
+                          href={row.payment ? undefined : expensePath(replica.group, row.id)}
+                          removed={row.removed || row.before}
+                          note={row.late}
+                        />
+                      ))}
+                    </ul>
+                  </ListSheet>
+                ) : (
+                  <Joined
+                    key={run.event}
+                    line={run}
+                    onNot={(event) => {
+                      opener.current = event.currentTarget
+                      setNot(run)
+                    }}
                   />
-                ))}
-              </ul>
-            </ListSheet>
-          )}
+                ),
+              )}
             </ListSection>
           </Fragment>
         )

@@ -275,6 +275,22 @@ describe('balanceScreen: Recent', () => {
     ])
   })
 
+  it('lists a payment that counts among the expenses, in the order written, with no screen of its own; not one in flight', async () => {
+    const g = await lisbon()
+    const theo = g.id('Theo B.')
+    await g.replica.claimPayment({ to: theo, amountMinor: 500 })
+    expect(screenOf(g).recent.map((r) => r.title)).toEqual(['Taxi to Alfama', 'Cleaning', 'Groceries'])
+    await g.replica.recordPayment({ from: theo, amountMinor: 1000 })
+    expect(screenOf(g).recent[0]).toMatchObject({ title: 'Theo paid you', line: null, amount: '10.00', payment: true })
+    expect(screenOf(g).recent[0]?.face.initial).toBe('T')
+    await g.spend('Maya O.', 1100, [ME, 'Maya O.'], 'Tram')
+    expect(screenOf(g).recent.map((r) => [r.title, r.payment])).toEqual([
+      ['Tram', false],
+      ['Theo paid you', true],
+      ['Taxi to Alfama', false],
+    ])
+  })
+
   it('leaves out a removed expense', async () => {
     const g = await lisbon()
     const last = g.replica.getSnapshot().expenses.find((e) => e.words?.description === 'Taxi to Alfama')

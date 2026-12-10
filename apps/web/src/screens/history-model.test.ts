@@ -7,10 +7,10 @@ const TODAY = '2026-11-26'
 const never = () => false
 
 // A phone bound to `member` through `by`'s invite, as the fold would show it.
-const withPhone = (view: View, member: MemberId, by: MemberId, was: string | null, event = 'r-theo:1', removed: string | null = null): View => ({
+const withPhone = (view: View, member: MemberId, by: MemberId, was: string | null, event = 'r-theo:1', removed: string | null = null, added = 0): View => ({
   ...view,
   people: view.people.map((p) =>
-    p.member === member ? { ...p, phones: [...p.phones, { event, member, device: 'k', invite: { event: 'x:1', member, by, hash: 'h', revoked: null }, was, removed } satisfies PhoneView] } : p,
+    p.member === member ? { ...p, phones: [...p.phones, { event, member, device: 'k', invite: { event: 'x:1', member, by, hash: 'h', revoked: null }, was, removed, added } satisfies PhoneView] } : p,
   ),
 })
 
@@ -46,6 +46,34 @@ describe('a new phone in the history (04-join-7, ADR-0007)', () => {
     const view = withPhone(g.replica.getSnapshot(), g.id('Theo Brandt'), g.me, null)
     const s = historyScreen(view, g.me, TODAY, never, { dayOf: (event) => (event === 'r-theo:1' ? '2026-03-07' : undefined), thisPhone: never })
     expect(s.sections.map((x) => [x.label, x.joins.map((j) => j.line), x.rows.length])).toEqual([['Sat 7 Mar', ['joined from your invite while you were away'], 1]])
+  })
+})
+
+describe('a join in the history’s order (owner, 2026-12-10)', () => {
+  it('within a day, newest first among the expenses, by causal order', async () => {
+    const g = await group()
+    const fuel = g.replica.getSnapshot().expenses[0]?.added ?? 0
+    const onFuelsDay = { dayOf: () => '2026-03-07', thisPhone: never }
+    const kinds = (added: number) =>
+      historyScreen(withPhone(g.replica.getSnapshot(), g.id('Theo Brandt'), g.me, null, 'r-theo:1', null, added), g.me, TODAY, never, onFuelsDay).sections.map((x) => x.entries.map((e) => ('join' in e ? 'join' : e.row.title)))
+    expect(kinds(fuel - 1)).toEqual([['Fuel', 'join']])
+    expect(kinds(fuel + 1)).toEqual([['join', 'Fuel']])
+  })
+
+  it('below a settlement whose payer had seen it, dropped as its rows are; above one that had not', async () => {
+    const g = await group()
+    const id = await g.replica.recordPayment({ from: g.id('Theo Brandt'), amountMinor: 1500 })
+    const view = withPhone(g.replica.getSnapshot(), g.id('Theo Brandt'), g.me, null)
+    const settled = (seen: boolean) => ({
+      inside: (x: string) => [...g.replica.barrier(x), ...(seen ? ['r-theo:1'] : [])],
+      after: (x: string) => g.replica.after(x),
+      remainder: (x: string) => g.replica.remainder(x),
+    })
+    const joins = (seen: boolean) =>
+      historyScreen(view, g.me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, settled(seen)).sections.flatMap((x) => x.joins.map((j) => [x.band, j.before ?? false]))
+    expect(g.replica.barrier(id)).not.toContain('r-theo:1')
+    expect(joins(false)).toEqual([[0, false]])
+    expect(joins(true)).toEqual([[1, true]])
   })
 })
 
@@ -145,7 +173,9 @@ describe('the settlement barrier in the history (09-settle-4, DESIGN §10.18, as
     const g = await group()
     const id = await g.replica.recordPayment({ from: g.id('Theo Brandt'), amountMinor: 1500 })
     const s = historyScreen(g.replica.getSnapshot(), g.me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (x) => g.replica.barrier(x), after: (x) => g.replica.after(x), remainder: (x) => g.replica.remainder(x) })
-    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['You recorded ', { figure: '15.00' }, ' from Theo'] }])
+    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['You said Theo paid you ', { figure: '15.00' }] }])
+    const theo = await otherPhone(phoneOf(g), g.id('Theo Brandt'), 960)
+    expect(screenOf(theo, g.id('Theo Brandt')).lines[0]?.line).toEqual(['Ade said you paid ', { figure: '15.00' }])
   })
 
   it('a payment that does not clear the balance says what it paid and what is still between you', async () => {

@@ -235,7 +235,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
           <ListSheet>
             <ul>
               {screen.recent.map((row) => (
-                <PersonRow key={row.id} face={row.face} name={row.title} line={row.line} amount={row.amount} size="dense" href={expensePath(ledger.replica.group, row.id)} />
+                <PersonRow key={row.id} face={row.face} name={row.title} line={row.line} amount={row.amount} size="dense" href={row.payment ? undefined : expensePath(ledger.replica.group, row.id)} />
               ))}
             </ul>
           </ListSheet>

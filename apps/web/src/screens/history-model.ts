@@ -26,9 +26,19 @@ export type HistoryRow = {
 }
 // A phone that joined through an invite (04-join-7): the safeguard ADR-0007 promises for a
 // link that still works after it is used. `not`: "Not Theo?", absent on the phone itself.
-export type JoinLine = { readonly event: string; readonly member: MemberId; readonly face: Face; readonly title: string; readonly line: string; readonly not: string | null }
+// `before`: below the newest settlement line, as a row's.
+export type JoinLine = { readonly event: string; readonly member: MemberId; readonly face: Face; readonly title: string; readonly line: string; readonly not: string | null; readonly before?: boolean }
+export type HistoryEntry = { readonly join: JoinLine } | { readonly row: HistoryRow }
 // `band`: how many settlement lines are above the section; lines[band - 1] heads it.
-export type HistorySection = { readonly date: string; readonly label: string; readonly band: number; readonly joins: readonly JoinLine[]; readonly rows: readonly HistoryRow[] }
+// `entries`: its joins and rows together, newest first, as drawn.
+export type HistorySection = {
+  readonly date: string
+  readonly label: string
+  readonly band: number
+  readonly joins: readonly JoinLine[]
+  readonly rows: readonly HistoryRow[]
+  readonly entries: readonly HistoryEntry[]
+}
 export type SettlementLine = { readonly payment: string; readonly title: readonly Segment[]; readonly line: readonly Segment[] }
 export type HistoryScreen = { readonly group: string; readonly sections: readonly HistorySection[]; readonly lines: readonly SettlementLine[] }
 
@@ -96,7 +106,9 @@ function settlementsOf(view: View, me: MemberId, remainder: (payment: string) =>
     .map((p) => {
       const other = p.from === me ? p.to : p.from
       const fig = { figure: amount(p.amountMinor, digits) }
-      const line: Segment[] = p.kind === 'record' ? [`${name(p.to)} recorded `, fig, ` from ${obj(p.from)}`] : [`${name(p.from)} sent ${obj(p.to)} `, fig, ` and ${obj(p.to)} said it arrived`]
+      // A record in the words of its button, "Theo paid me" (owner, 2026-12-10).
+      const recorded: Segment[] = p.to === me ? [`You said ${name(p.from)} paid you `, fig] : [`${name(p.to)} said ${obj(p.from)} paid `, fig]
+      const line: Segment[] = p.kind === 'record' ? recorded : [`${name(p.from)} sent ${obj(p.to)} `, fig, ` and ${obj(p.to)} said it arrived`]
       const left = remainder(p.id)
       const title: Segment[] = left === 0 ? [`You and ${name(other)} settled`] : [`${name(p.from)} paid ${obj(p.to)} `, fig, ' · ', { figure: amount(left, digits) }, ' still between you']
       return { payment: p, line: { payment: p.id, title, line } }
@@ -109,10 +121,11 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
   const settlements = settlementsOf(view, me, settled.remainder)
   const insides = settlements.map((s) => settled.inside(s.payment.id))
   const afters = settlements.map((s) => settled.after(s.payment.id))
-  // Below as many lines, from the newest down, as hold the expense's current version.
-  const bandOf = (version: string): number => {
+  // Below as many lines, from the newest down, as hold the event: an expense's current
+  // version, or a phone's bind.
+  const bandOf = (event: string): number => {
     let k = 0
-    while (k < insides.length && insides[k]?.includes(version)) k += 1
+    while (k < insides.length && insides[k]?.includes(event)) k += 1
     return k
   }
   const ctx = historyContext(view, me, unsent)
@@ -124,11 +137,12 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       return values === null ? [] : [{ e, values }]
     })
     .sort((a, b) => compareText(b.values.words.date, a.values.words.date) || b.e.added - a.e.added || compareText(b.e.id, a.e.id))
-  const sections: { date: string; label: string; band: number; joins: JoinLine[]; rows: HistoryRow[] }[] = []
+  // `added`: causal order, which places entries within a day and is never shown (DESIGN §4).
+  const sections: { date: string; label: string; band: number; items: { added: number; entry: HistoryEntry }[] }[] = []
   const sectionOf = (date: string, band: number) => {
     let section = sections.find((x) => x.date === date && x.band === band)
     if (section === undefined) {
-      section = { date, label: dateWords(date, today), band, joins: [], rows: [] }
+      section = { date, label: dateWords(date, today), band, items: [] }
       sections.push(section)
     }
     return section
@@ -144,8 +158,7 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       version !== undefined && under !== undefined && !afters[band]?.includes(version.id)
         ? `${short(version.author) || 'Someone'} added it before seeing the settlement, so it starts the next round rather than reopening it.`
         : null
-    const section = sectionOf(values.words.date, band)
-    section.rows.push({
+    const row: HistoryRow = {
       id: e.id,
       face: face(values.money.payers[0]?.member ?? ''),
       title: titleOf(values, short),
@@ -155,7 +168,8 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       before: band > 0,
       late,
       payment: false,
-    })
+    }
+    sectionOf(values.words.date, band).items.push({ added: e.added, entry: { row } })
   }
   // Payments I am not part of: quiet rows under the day they were written (display only,
   // ADR-0002), placed among my settlement lines by the payments' causal order (owner,
@@ -167,7 +181,7 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
     let band = 0
     while (band < mine.length && (mine[band] ?? -1) > at) band += 1
     const first = p.history[0]
-    sectionOf((first && phones.dayOf(first.id)) ?? today, band).rows.push({
+    const row: HistoryRow = {
       id: p.id,
       face: face(p.from),
       title: `${short(p.from)} paid ${short(p.to)}`,
@@ -177,18 +191,34 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       before: band > 0,
       late: null,
       payment: true,
-    })
+    }
+    sectionOf((first && phones.dayOf(first.id)) ?? today, band).items.push({ added: p.added, entry: { row } })
   }
-  // A join sits under the day its phone wrote it; within a day, before the expenses.
+  // A join sits under the day its phone wrote it, below the settlements whose payer had seen
+  // it, in causal order among the rest (owner, 2026-12-10).
   for (const person of view.people) {
     for (const phone of person.phones) {
       const line = joinLine(view, me, phone, phones.thisPhone(phone.event), face(phone.member))
-      // Joins are news about phones, not money: above the lines (a local choice, DESIGN §10).
-      if (line !== null) sectionOf(phones.dayOf(phone.event) ?? today, 0).joins.push(line)
+      if (line === null) continue
+      const band = bandOf(phone.event)
+      sectionOf(phones.dayOf(phone.event) ?? today, band).items.push({ added: phone.added, entry: { join: band > 0 ? { ...line, before: true } : line } })
     }
   }
   sections.sort((a, b) => a.band - b.band || compareText(b.date, a.date))
-  return { group: view.group?.name ?? '', sections, lines: settlements.map((s) => s.line) }
+  return {
+    group: view.group?.name ?? '',
+    sections: sections.map(({ items, ...section }) => {
+      // Stable: entries that tie keep the order above.
+      const entries = [...items].sort((a, b) => b.added - a.added).map((item) => item.entry)
+      return {
+        ...section,
+        entries,
+        joins: entries.flatMap((x) => ('join' in x ? [x.join] : [])),
+        rows: entries.flatMap((x) => ('row' in x ? [x.row] : [])),
+      }
+    }),
+    lines: settlements.map((s) => s.line),
+  }
 }
 
 // The join lines alone, newest day first: the balance shows them while it has no Recent list

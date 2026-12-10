@@ -160,7 +160,7 @@ const joinedAs = new Map<GroupId, string>()
 const waitedOn = new Map<GroupId, string[]>()
 const putBackUntold = new Map<GroupId, string[]>()
 
-const saveList = (group: GroupId, key: string, list: readonly string[]): void => {
+const saveList = (key: string, list: readonly string[]): void => {
   void device().then(({ storage }) => saveMeta(storage, key, JSON.stringify(list)))
 }
 
@@ -169,20 +169,20 @@ export const waited = (group: GroupId): readonly string[] => waitedOn.get(group)
 export function keepWaiting(group: GroupId, payment: string): void {
   const list = [...waited(group).filter((id) => id !== payment), payment]
   waitedOn.set(group, list)
-  saveList(group, waitedKey(group), list)
+  saveList(waitedKey(group), list)
 }
 
 // "Put it back": the balance says so once (09-never-arrived-4), wherever it was tapped.
 export function rememberPutBack(group: GroupId, payment: string): void {
   const list = [...(putBackUntold.get(group) ?? []).filter((id) => id !== payment), payment]
   putBackUntold.set(group, list)
-  saveList(group, putBackKey(group), list)
+  saveList(putBackKey(group), list)
 }
 export function takePutBack(group: GroupId): readonly string[] {
   const taken = putBackUntold.get(group) ?? []
   if (taken.length === 0) return []
   putBackUntold.set(group, [])
-  saveList(group, putBackKey(group), [])
+  saveList(putBackKey(group), [])
   return taken
 }
 

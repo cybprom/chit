@@ -28,14 +28,14 @@ describe('a payment that may have been written twice (DESIGN §10.35, ADR-0004 s
       {
         id: `${claim}/${record}`,
         title: 'One payment or two?',
-        body: ['Theo said they sent you ', { figure: '18.00' }, ' and you recorded it, neither seeing the other. It counts once until someone chooses.'],
+        body: ['Theo said they sent you ', { figure: '18.00' }, ' and you said Theo paid you, neither seeing the other. It counts once until someone chooses.'],
         action: 'Choose',
         claim,
         record,
       },
     ])
-    expect(duplicateCards(view(his), theo)[0]?.body).toEqual(['You said you sent Aleks ', { figure: '18.00' }, ' and Aleks recorded it, neither seeing the other. It counts once until someone chooses.'])
-    expect(duplicateCards(view(his), maya)[0]?.body).toEqual(['Theo said they sent Aleks ', { figure: '18.00' }, ' and Aleks recorded it, neither seeing the other. It counts once until someone chooses.'])
+    expect(duplicateCards(view(his), theo)[0]?.body).toEqual(['You said you sent Aleks ', { figure: '18.00' }, ' and Aleks said you paid, neither seeing the other. It counts once until someone chooses.'])
+    expect(duplicateCards(view(his), maya)[0]?.body).toEqual(['Theo said they sent Aleks ', { figure: '18.00' }, ' and Aleks said Theo paid, neither seeing the other. It counts once until someone chooses.'])
   })
 
   it('the payer’s claim is never plainly on its way while held', async () => {
@@ -51,7 +51,7 @@ describe('a payment that may have been written twice (DESIGN §10.35, ADR-0004 s
       title: 'One payment or two?',
       versions: [
         { name: 'Theo', did: 'said they sent it', changes: [[{ figure: '18.00' }, ' to you']] },
-        { name: 'You', did: 'recorded it', changes: [[{ figure: '18.00' }, ' from Theo']] },
+        { name: 'You', did: 'said you were paid', changes: [[{ figure: '18.00' }, ' from Theo']] },
       ],
       same: { button: { words: 'Same payment: count it once', ready: true }, pending: 'Counting it once' },
       two: { button: { words: 'Two payments: count both', ready: true }, pending: 'Counting both' },

@@ -43,6 +43,21 @@ async function claimed(browser: import('@playwright/test').Browser) {
   return phones
 }
 
+test('a confirmed payment is in Recent with no screen of its own; in History the join it had seen sits below its line', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const { a, close } = await claimed(browser)
+  await button(a, 'Yes, it arrived').click({ timeout: 45_000 })
+  const recent = a.locator('section', { has: a.getByRole('heading', { name: 'Recent' }) }).locator('li')
+  await expect(recent.first()).toHaveText(/^TTheo paid you18\.00$/, { timeout: 15_000 })
+  await expect(recent.first().getByRole('link')).toHaveCount(0)
+  await a.getByRole('link', { name: 'See all' }).click()
+  await expect(a.locator('h1')).toHaveText('History')
+  const order = await a.locator('[data-joined], section[aria-label="You and Theo settled"]').evaluateAll((els) => els.map((el) => (el.hasAttribute('data-joined') ? 'join' : 'line')))
+  expect(order).toEqual(['line', 'join'])
+  await expect(a.locator('main')).toContainText('Theo sent you 18.00 and you said it arrived')
+  await close()
+})
+
 test('one record: a quiet card on the payer’s phone, the washed question on the payee’s; confirming settles both (01–05, §10.36)', async ({ browser }) => {
   test.setTimeout(120_000)
   const { a, t, close } = await claimed(browser)
@@ -201,7 +216,7 @@ test('a payment written twice, offline: the dark card on both phones, the questi
 
   aNet.restore()
   tNet.restore()
-  const body = (who: string, them: string) => `${who} said ${who === 'You' ? 'you' : 'they'} sent ${them} 18.00 and ${them} recorded it, neither seeing the other. It counts once until someone chooses.`
+  const body = (who: string, them: string) => `${who} said ${who === 'You' ? 'you' : 'they'} sent ${them} 18.00 and ${them} said ${who === 'You' ? 'you paid' : `${who} paid you`}, neither seeing the other. It counts once until someone chooses.`
   await expect(t.locator('[data-attend]')).toContainText(body('You', 'Aleks'), { timeout: 45_000 })
   // Never plainly on its way while the question is open.
   await expect(card(t, '18.00 on its way to Aleks')).toHaveCount(0)
@@ -210,7 +225,7 @@ test('a payment written twice, offline: the dark card on both phones, the questi
 
   await a.locator('[data-attend]').getByRole('button', { name: 'Choose' }).click()
   await expect(a.locator('h1')).toHaveText('One payment or two?')
-  await expect(a.getByRole('list', { name: 'Payments' }).locator('li')).toHaveText(['TTheosaid they sent it18.00 to you', 'YYourecorded it18.00 from Theo'])
+  await expect(a.getByRole('list', { name: 'Payments' }).locator('li')).toHaveText(['TTheosaid they sent it18.00 to you', 'YYousaid you were paid18.00 from Theo'])
   expect(await darkCards(a)).toHaveLength(1)
   expect(await movePixels(a)).toBe(0)
   await expectScreenAssertions(a)

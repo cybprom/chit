@@ -27,7 +27,7 @@ function wordsOf(view: View, me: MemberId, q: DuplicateView) {
   const body: Segment[] = [
     `${subject(claim.from)} said ${claim.from === me ? 'you' : 'they'} sent ${object(claim.to)} `,
     figure,
-    ` and ${object(claim.to)} recorded it, neither seeing the other. It counts once until someone chooses.`,
+    ` and ${object(claim.to)} said ${claim.to === me ? `${name(claim.from)} paid you` : `${object(claim.from)} paid`}, neither seeing the other. It counts once until someone chooses.`,
   ]
   return { claim, figure, name, subject, object, body }
 }
@@ -65,7 +65,7 @@ export function duplicateScreen(view: View, me: MemberId, claim: PaymentId, reco
     body: w.body,
     versions: [
       { event: q.claim, face: face(from), name: w.subject(from), did: from === me ? 'said you sent it' : 'said they sent it', changes: [[w.figure, ` to ${w.object(to)}`]] },
-      { event: q.record, face: face(to), name: w.subject(to), did: 'recorded it', changes: [[w.figure, ` from ${w.object(from)}`]] },
+      { event: q.record, face: face(to), name: w.subject(to), did: to === me ? 'said you were paid' : 'said they were paid', changes: [[w.figure, ` from ${w.object(from)}`]] },
     ],
     same: { button: { words: 'Same payment: count it once', ready: true }, pending: 'Counting it once', choice: q.same },
     two: { button: { words: 'Two payments: count both', ready: true }, pending: 'Counting both', choice: q.two },
