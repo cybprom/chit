@@ -3,7 +3,7 @@
 // data (ADR-0015, DESIGN §10.1).
 import type { GroupId } from 'chit-ledger'
 import { useEffect, useRef, useState } from 'react'
-import { forgetJoined, justJoined, type Ledger, takeMerges, takePutBack } from '../ledger/device.ts'
+import { forgetJoined, justJoined, type Ledger, takeMerges, takePutBack, takeReopened } from '../ledger/device.ts'
 import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { screenObligation } from '../obligation.ts'
 import { addPath, choosePath, duplicatePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
@@ -23,6 +23,8 @@ import { TopBar, trails } from '../ui/TopBar.tsx'
 import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
 import { ClaimCards } from './Claim.tsx'
 import { claimCards } from './claim-model.ts'
+import { ReopenCards } from './Reopen.tsx'
+import { reopenCards } from './reopen-model.ts'
 import { mergeScreen } from './conflict-model.ts'
 import { duplicateCards } from './duplicate-model.ts'
 import { joinedNote } from './join-model.ts'
@@ -184,6 +186,16 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
     return ledger.replica.subscribe(take)
   }, [ledger])
   const claims = claimCards(view, me, obligation.confirm, putBack)
+  // A request of mine accepted on the other phone, told once (09-reopen-6a), as merges are.
+  const [reopened, setReopened] = useState<readonly string[]>([])
+  useEffect(() => {
+    const take = () => {
+      const taken = takeReopened(ledger.replica.group)
+      if (taken.length > 0) setReopened((before) => [...before, ...taken.filter((id) => !before.includes(id))])
+    }
+    take()
+    return ledger.replica.subscribe(take)
+  }, [ledger])
   const add = () => navigate(addPath(ledger.replica.group))
   // Said once, on the balance this phone lands on after joining (04-join-4).
   const [joinedAs] = useState(() => justJoined(ledger.replica.group))
@@ -227,6 +239,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
           setPutBack((ids) => [...ids, ...taken.filter((id) => !ids.includes(id))])
         }}
       />
+      <ReopenCards cards={reopenCards(view, me, reopened)} replica={ledger.replica} />
       {screen.owe && <Owe owe={screen.owe} plan={planPath(ledger.replica.group)} />}
       {screen.owed && <Owed owed={screen.owed} />}
       {screen.settled && <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />}

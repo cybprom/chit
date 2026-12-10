@@ -76,8 +76,16 @@ const mergesKey = (group: GroupId): string => `merges:${group}`
 // payments the balance has not yet told.
 const waitedKey = (group: GroupId): string => `waited:${group}`
 const putBackKey = (group: GroupId): string => `putback:${group}`
+// My reopen requests the other side accepted, told once (09-reopen-6a).
+const reopenedKey = (group: GroupId): string => `reopened:${group}`
 type Told = { readonly told: readonly string[]; readonly pending: readonly string[] }
-type Notes = { readonly joined: string | undefined; readonly merges: Told | undefined; readonly waited: readonly string[]; readonly putBack: readonly string[] }
+type Notes = {
+  readonly joined: string | undefined
+  readonly merges: Told | undefined
+  readonly waited: readonly string[]
+  readonly putBack: readonly string[]
+  readonly reopened: Told | undefined
+}
 
 const readStrings = (text: string | undefined): string[] => {
   if (text === undefined || text === '') return []
@@ -103,13 +111,14 @@ const readTold = (text: string | undefined): Told | undefined => {
 }
 
 async function readNotes(storage: StorageAdapter, group: GroupId): Promise<Notes> {
-  const [joined, merges, waited, putBack] = await Promise.all([
+  const [joined, merges, waited, putBack, reopened] = await Promise.all([
     storage.getMeta(joinedKey(group)),
     storage.getMeta(mergesKey(group)),
     storage.getMeta(waitedKey(group)),
     storage.getMeta(putBackKey(group)),
+    storage.getMeta(reopenedKey(group)),
   ])
-  return { joined: joined === '' ? undefined : joined, merges: readTold(merges), waited: readStrings(waited), putBack: readStrings(putBack) }
+  return { joined: joined === '' ? undefined : joined, merges: readTold(merges), waited: readStrings(waited), putBack: readStrings(putBack), reopened: readTold(reopened) }
 }
 
 // Meta writes for one key, in order.
@@ -144,6 +153,42 @@ function watchMerges(replica: Replica, storage: StorageAdapter, stored: Told | u
   }
   look(true)
   replica.subscribe(() => look(false))
+}
+
+// As merges: only a request this phone had seen waiting is told accepted, so joining, or the
+// first open with nothing stored, tells nothing of the past.
+const untoldReopens = new Map<GroupId, { readonly pending: Set<string>; readonly save: () => void }>()
+
+function watchReopens(replica: Replica, storage: StorageAdapter, stored: Told | undefined): void {
+  const told = new Set(stored?.told ?? [])
+  const pending = new Set(stored?.pending ?? [])
+  const mine = () => replica.getSnapshot().payments.flatMap((p) => p.reopen.filter((q) => q.by === replica.member))
+  const seen = new Set(stored === undefined ? [] : mine().map((q) => q.id))
+  const save = () => saveMeta(storage, reopenedKey(replica.group), JSON.stringify({ told: [...told], pending: [...pending] }))
+  untoldReopens.set(replica.group, { pending, save })
+  const look = (first: boolean) => {
+    let changed = first && stored === undefined
+    for (const q of mine()) {
+      if (q.answer === 'accepted' && !told.has(q.id)) {
+        told.add(q.id)
+        if (seen.has(q.id)) pending.add(q.id)
+        changed = true
+      }
+      seen.add(q.id)
+    }
+    if (changed) save()
+  }
+  look(true)
+  replica.subscribe(() => look(false))
+}
+
+export function takeReopened(group: GroupId): readonly string[] {
+  const entry = untoldReopens.get(group)
+  if (entry === undefined || entry.pending.size === 0) return []
+  const taken = [...entry.pending]
+  entry.pending.clear()
+  entry.save()
+  return taken
 }
 
 // Takes the merges not yet told for a group, so each is told once.
@@ -191,6 +236,7 @@ const started = (replica: Replica, storage: StorageAdapter, notes: Notes): Ledge
   waitedOn.set(replica.group, [...notes.waited])
   putBackUntold.set(replica.group, [...notes.putBack])
   watchMerges(replica, storage, notes.merges)
+  watchReopens(replica, storage, notes.reopened)
   const driver = new SyncDriver(replica, { transport: transport(), runtime, url: urlOf(replica.group) })
   const ledger = { replica, sync: new SyncStore(replica, driver, runtime), driver }
   driver.start()
@@ -199,7 +245,7 @@ const started = (replica: Replica, storage: StorageAdapter, notes: Notes): Ledge
   return ledger
 }
 
-const NO_NOTES: Notes = { joined: undefined, merges: undefined, waited: [], putBack: [] }
+const NO_NOTES: Notes = { joined: undefined, merges: undefined, waited: [], putBack: [], reopened: undefined }
 
 // Rejects when this device holds no identity in the group (ReplicaError 'no-identity').
 export function openLedger(group: GroupId): Promise<Ledger> {

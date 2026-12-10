@@ -9,6 +9,7 @@ import type { Face } from '../people.ts'
 import type { Segment } from '../ui/Words.tsx'
 import { dateWords } from '../when.ts'
 import { historyContext, peopleOf, titleOf } from './expense-model.ts'
+import { reopenLine } from './reopen-model.ts'
 
 // `before`: below the newest settlement line, so in --ink-secondary (DESIGN §3 Surface, BARRIER).
 // `late`: written without seeing the settlement below it, and why it is not inside (§10.18).
@@ -39,7 +40,9 @@ export type HistorySection = {
   readonly rows: readonly HistoryRow[]
   readonly entries: readonly HistoryEntry[]
 }
-export type SettlementLine = { readonly payment: string; readonly title: readonly Segment[]; readonly line: readonly Segment[] }
+// `asked`: my request to reopen it waits, so the pill says that (09-reopen-4). `settled`: the
+// line before any request, which the settlement sheet restates.
+export type SettlementLine = { readonly payment: string; readonly title: readonly Segment[]; readonly line: readonly Segment[]; readonly asked: boolean; readonly settled: readonly Segment[] }
 export type HistoryScreen = { readonly group: string; readonly sections: readonly HistorySection[]; readonly lines: readonly SettlementLine[] }
 
 // The barrier, what had seen it settle, and what it left between the two, read on demand (ADR-0004).
@@ -111,7 +114,11 @@ function settlementsOf(view: View, me: MemberId, remainder: (payment: string) =>
       const line: Segment[] = p.kind === 'record' ? recorded : [`${name(p.from)} sent ${obj(p.to)} `, fig, ` and ${obj(p.to)} said it arrived`]
       const left = remainder(p.id)
       const title: Segment[] = left === 0 ? [`You and ${name(other)} settled`] : [`${name(p.from)} paid ${obj(p.to)} `, fig, ' · ', { figure: amount(left, digits) }, ' still between you']
-      return { payment: p, line: { payment: p.id, title, line } }
+      const reopening = reopenLine(p, me, view)
+      return {
+        payment: p,
+        line: { payment: p.id, title: reopening?.title ?? title, line: reopening?.line ?? line, asked: reopening !== null && reopening.title !== null, settled: line },
+      }
     })
     .reverse()
 }

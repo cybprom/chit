@@ -138,7 +138,7 @@ describe('the settlement barrier in the history (09-settle-4, DESIGN §10.18, as
     const { g, id, mine } = await settled()
     await mine.replica.confirmPayment(id)
     const s = screenOf(mine, g.me)
-    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['Theo sent you ', { figure: '15.00' }, ' and you said it arrived'] }])
+    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['Theo sent you ', { figure: '15.00' }, ' and you said it arrived'], asked: false, settled: ['Theo sent you ', { figure: '15.00' }, ' and you said it arrived'] }])
     expect(s.sections.map((x) => [x.band, x.rows.map((r) => [r.title, r.before])])).toEqual([[1, [['Fuel', true]]]])
   })
 
@@ -166,14 +166,14 @@ describe('the settlement barrier in the history (09-settle-4, DESIGN §10.18, as
     expect(screenOf(his, g.id('Theo Brandt')).lines).toEqual([])
     await mine.replica.confirmPayment(id)
     const [, theo] = await next()
-    expect(screenOf(theo, g.id('Theo Brandt')).lines).toEqual([{ payment: id, title: ['You and Ade settled'], line: ['You sent Ade ', { figure: '15.00' }, ' and Ade said it arrived'] }])
+    expect(screenOf(theo, g.id('Theo Brandt')).lines).toEqual([{ payment: id, title: ['You and Ade settled'], line: ['You sent Ade ', { figure: '15.00' }, ' and Ade said it arrived'], asked: false, settled: ['You sent Ade ', { figure: '15.00' }, ' and Ade said it arrived'] }])
   })
 
   it('a record draws the line too, in its own words', async () => {
     const g = await group()
     const id = await g.replica.recordPayment({ from: g.id('Theo Brandt'), amountMinor: 1500 })
     const s = historyScreen(g.replica.getSnapshot(), g.me, TODAY, never, { dayOf: () => TODAY, thisPhone: never }, { inside: (x) => g.replica.barrier(x), after: (x) => g.replica.after(x), remainder: (x) => g.replica.remainder(x) })
-    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['You said Theo paid you ', { figure: '15.00' }] }])
+    expect(s.lines).toEqual([{ payment: id, title: ['You and Theo settled'], line: ['You said Theo paid you ', { figure: '15.00' }], asked: false, settled: ['You said Theo paid you ', { figure: '15.00' }] }])
     const theo = await otherPhone(phoneOf(g), g.id('Theo Brandt'), 960)
     expect(screenOf(theo, g.id('Theo Brandt')).lines[0]?.line).toEqual(['Ade said you paid ', { figure: '15.00' }])
   })

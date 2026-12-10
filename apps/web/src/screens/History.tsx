@@ -9,7 +9,7 @@ import { expensePath, groupPath } from '../route.ts'
 import { ListSection, ListSheet } from '../ui/ListSection.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { PersonRow } from '../ui/MoneyRow.tsx'
-import { Check } from '../ui/icons.tsx'
+import { Check, Clock } from '../ui/icons.tsx'
 import { Sentence } from '../ui/Words.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SheetFrame } from '../ui/Sheet.tsx'
@@ -20,6 +20,7 @@ import { firstName } from '../format.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
 import { type HistoryEntry, type HistoryRow, type JoinLine, historyScreen, notThemSheet, type SettlementLine } from './history-model.ts'
 import { dayOfIn, Pending, thisPhoneIn } from './People.tsx'
+import { SettlementSheet } from './Reopen.tsx'
 import { useShortUndo } from '../ui/short-undo.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
@@ -84,18 +85,22 @@ export function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; l
 
 // The settlement barrier (09-settle-4; DESIGN §3 Surface): 1px --ink-secondary rules either
 // side of a pill that names it, the causal sentence under it. The pill's 13/600 is the section
-// label role, the nearest on the board (DESIGN §2).
-function Barrier({ line }: { line: SettlementLine }) {
+// label role, the nearest on the board (DESIGN §2). Tapping the pill opens the settlement
+// (09-reopen-1); while my request to reopen it waits, the pill carries the clock (09-reopen-4).
+function Barrier({ line, onOpen }: { line: SettlementLine; onOpen: (event: { currentTarget: HTMLElement }) => void }) {
   return (
     <section aria-label={line.title.map((part) => (typeof part === 'string' ? part : part.figure)).join('')} className="flex flex-col items-center gap-8">
       <div className="flex w-full items-center gap-8">
         <span aria-hidden="true" className="rule-barrier flex-1" />
-        <span className="flex shrink-0 items-center gap-6 rounded-pill border-barrier bg-page px-12 py-6 type-section-label text-ink">
-          <Check size={14} />
-          <span>
-            <Sentence parts={line.title} />
+        {/* The pill as drawn, in a button the height of a tap. */}
+        <button type="button" onClick={onOpen} className="group focus-ring flex min-h-tap shrink-0 items-center rounded-pill">
+          <span className={`flex items-center gap-6 rounded-pill border-barrier bg-page px-12 py-6 type-section-label text-ink ${RELEASE} group-hover:bg-field group-active:bg-selected`}>
+            {line.asked ? <Clock size={14} /> : <Check size={14} />}
+            <span>
+              <Sentence parts={line.title} />
+            </span>
           </span>
-        </span>
+        </button>
         <span aria-hidden="true" className="rule-barrier flex-1" />
       </div>
       <p className="text-center type-secondary text-ink-secondary">
@@ -122,13 +127,19 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
   const [today] = useState(() => isoDate(new Date()))
   const device = useThisDevice()
   const [not, setNot] = useState<JoinLine | null>(null)
+  const [settlement, setSettlement] = useState<string | null>(null)
   const opener = useRef<HTMLElement | null>(null)
+  const open = (payment: string) => (event: { currentTarget: HTMLElement }) => {
+    opener.current = event.currentTarget
+    setSettlement(payment)
+  }
   const phones = { dayOf: dayOfIn(ledger), thisPhone: thisPhoneIn(device) }
   const screen = historyScreen(view, replica.member, today, (event) => sync.status.state !== 'live' && replica.held(event), phones, {
     inside: (id) => replica.barrier(id),
     after: (id) => replica.after(id),
     remainder: (id) => replica.remainder(id),
   })
+  const settlementLine = screen.lines.find((l) => l.payment === settlement)
   // Until this phone knows its own id, its own join would read "A new phone joined as you".
   if (device === undefined) return null
 
@@ -140,7 +151,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
         const line = section.band > 0 && screen.sections[i - 1]?.band !== section.band ? screen.lines[section.band - 1] : undefined
         return (
           <Fragment key={`${section.band}:${section.date}`}>
-            {line !== undefined && <Barrier line={line} />}
+            {line !== undefined && <Barrier line={line} onOpen={open(line.payment)} />}
             <ListSection label={section.label}>
               {runsOf(section.entries).map((run) =>
                 Array.isArray(run) ? (
@@ -177,8 +188,9 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
         )
       })}
       {/* A line with nothing under it still marks the settlement. */}
-      {screen.lines.map((line, k) => (screen.sections.some((s) => s.band === k + 1) ? null : <Barrier key={line.payment} line={line} />))}
+      {screen.lines.map((line, k) => (screen.sections.some((s) => s.band === k + 1) ? null : <Barrier key={line.payment} line={line} onOpen={open(line.payment)} />))}
       {not !== null && <NotThem ledger={ledger} line={not} onClose={() => setNot(null)} returnTo={opener} />}
+      {settlementLine !== undefined && <SettlementSheet ledger={ledger} line={settlementLine} onClose={() => setSettlement(null)} returnTo={opener} />}
     </Page>
   )
 }
