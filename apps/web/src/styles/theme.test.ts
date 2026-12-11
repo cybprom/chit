@@ -19,7 +19,7 @@ export const FIGURE_TYPES = ['entry', 'display', 'move', 'share', 'keypad', 'row
 export const WORD_TYPES = ['title', 'group-name', 'sheet-title', 'card-title-lg', 'card-title', 'row-name', 'row-name-move', 'button', 'body', 'section-label', 'secondary', 'caption']
 const SURFACES = ['page', 'surface', 'field', 'selected', 'inactive', 'field-inactive', 'key-pressed', 'chip-hover', 'line', 'progress-track', 'scrim']
 const RADII = ['pill', 'sheet', 'move-card', 'list', 'card', 'row', 'field', 'tile', 'key', 'input-sm', 'toggle', 'check', 'grabber', 'caret']
-const SPACING = ['0', '4', '6', '8', '10', '12', '14', '15', '16', '18', '20', '24', '28', 'tap', 'key', 'button', 'initials-row', 'initials-dense', 'initials-header', 'initials-inline', 'initials-value']
+const SPACING = ['0', '4', '6', '8', '10', '12', '14', '15', '16', '18', '20', '24', '28', 'tap', 'key', 'button', 'initials-row', 'initials-dense', 'initials-header', 'initials-inline', 'initials-value', 'initials-footer']
 
 describe('theme', () => {
   it.each([

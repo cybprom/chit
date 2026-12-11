@@ -329,6 +329,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
   --spacing-initials-header: 30px;  /* header circles, 12px initials */
   --spacing-initials-inline: 24px;
   --spacing-initials-value: 22px;
+  --spacing-initials-footer: 18px; /* state 05's face (owner, 2026-12-12) */
   --spacing-sync-dot: 7px;         /* the sync footer's dot (owner, 2026-11-25) */
   --spacing-sync-bar: 48px;        /* the catching-up bar's width */
   --spacing-sync-bar-height: 4px;  /* and its height */
@@ -552,6 +553,7 @@ Header circles                               30 with 12px initials, overlapping 
                                              four then +N at 12px
 Minimum tap target                           44  (carried rule, assertion 20)
 Sync footer: dot / catching-up bar           7 / 48 × 4  (owner, 2026-11-25)
+Sync footer: 05's initials                   18 with 12px initials (owner, 2026-12-12)
 ```
 
 ### Radius (px)
@@ -1405,7 +1407,8 @@ For each: what is missing, and the principle that should guide the choice.
     `type-body` sentence where the result would have appeared; the dark card only if
     something can be lost.
 12. **Footer precedence, and where the footer shows.** Several states can be true at once.
-    Proposed until ruled: 06, 03, 02, 05, 04, 01. The frames show the footer on groups,
+    **Decided (owner, 2026-12-12):** 07 above all, then 06, 03, 02, 05, 04, 01. 05 shows on
+    a group's screens only, not on the group list. The frames show the footer on groups,
     balance, add expense, detail and history, and not on the plan, People, sheets or join
     after the first screen. Principle: the footer shows on every screen that shows group
     money.
@@ -1455,6 +1458,10 @@ For each: what is missing, and the principle that should guide the choice.
 21. **Presence.** "Inés is adding something" with three dots at full, 60% and 30%. Pulsing
     dots are banned (§3 Motion) and dimming at rest is banned (§3 Motion, Opacity). Principle: three
     static dots in `--ink-secondary`, or none.
+    **Decided (owner, 2026-12-12):** three static dots; the first person's face at 18px
+    (`--spacing-initials-footer`). Two people: "Inés and Theo are adding something"; more:
+    "Inés and 2 others are adding something". Only the new-expense form counts as adding;
+    editing does not.
 
 ### Layout
 

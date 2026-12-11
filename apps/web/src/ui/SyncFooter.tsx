@@ -39,7 +39,7 @@ function MarkIcon({ mark }: { mark: Mark }) {
       </svg>
     )
   }
-  if ('presence' in mark) return <Initials face={mark.presence} size="value" />
+  if ('presence' in mark) return <Initials face={mark.presence} size="footer" />
   const { width, height, radius } = BAR
   const shift = (Math.min(mark.done, mark.total) / mark.total - 1) * width
   return (

@@ -14,13 +14,14 @@ const FILL: Record<PersonColour, string> = {
   9: 'initials-9',
 }
 
-// DESIGN §3 Spacing: row 32, dense 28, header 30, inline 24, value 22.
+// DESIGN §3 Spacing: row 32, dense 28, header 30, inline 24, value 22, footer 18.
 const SIZE = {
   row: 'size-initials-row',
   dense: 'size-initials-dense',
   header: 'size-initials-header',
   inline: 'size-initials-inline',
   value: 'size-initials-value',
+  footer: 'size-initials-footer',
 } as const
 export type InitialsSize = keyof typeof SIZE
 

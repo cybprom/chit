@@ -239,8 +239,8 @@ test('the specimen shows every built sync footer state with sample data, at the 
   await expect(state('05')).toHaveText('IInés is adding something')
   for (const n of ['01', '02', '04']) expect(await state(n).locator('svg').boundingBox()).toMatchObject({ width: 7, height: 7 })
   expect(await state('03').locator('svg').boundingBox()).toMatchObject({ width: 48, height: 4 })
-  // 05: the person's initials, then three static dots at full opacity (DESIGN §10.21).
-  await expect(state('05').locator('[data-initials]')).toHaveCSS('width', '22px')
+  // 05: the person's initials at 18px, then three static dots at full opacity (DESIGN §10.21).
+  await expect(state('05').locator('[data-initials]')).toHaveCSS('width', '18px')
   const dots = state('05').locator('[aria-hidden="true"]').last().locator('span')
   await expect(dots).toHaveCount(3)
   for (const dot of await dots.all()) {
