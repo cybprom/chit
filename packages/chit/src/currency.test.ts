@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CURRENCIES, exponentOf } from './currency.ts'
+import { CURRENCIES, exponentOf, rateText } from './currency.ts'
 
 describe('the ISO 4217 exponent table', () => {
   it('gives the minor-unit exponent of a currency', () => {
@@ -33,5 +33,19 @@ describe('the ISO 4217 exponent table', () => {
       expect(code).toMatch(/^[A-Z]{3}$/)
       expect([0, 2, 3, 4]).toContain(exponentOf(code))
     }
+  })
+})
+
+describe('rateText: a stored rate as a person reads it (ADR-0006)', () => {
+  it('turns the minor-unit rate back through the table into "1 CHF = 1.0654 EUR"', () => {
+    expect(rateText({ to: 'EUR', numerator: 5327, denominator: 5000 }, 'CHF')).toEqual({ from: 'CHF', to: 'EUR', value: '1.0654' })
+    // One yen is 0.61 cents: 1 JPY = 0.0061 EUR.
+    expect(rateText({ to: 'EUR', numerator: 61, denominator: 100 }, 'JPY')).toEqual({ from: 'JPY', to: 'EUR', value: '0.0061' })
+    expect(rateText({ to: 'NGN', numerator: 1650, denominator: 1 }, 'EUR')).toEqual({ from: 'EUR', to: 'NGN', value: '1650' })
+  })
+
+  it('is undefined for a code outside the table', () => {
+    expect(rateText({ to: 'EUR', numerator: 1, denominator: 1 }, 'XXQ')).toBeUndefined()
+    expect(rateText({ to: 'XXQ', numerator: 1, denominator: 1 }, 'EUR')).toBeUndefined()
   })
 })

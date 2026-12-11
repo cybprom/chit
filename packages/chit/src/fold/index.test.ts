@@ -173,3 +173,24 @@ describe('a payment carries where it was written in causal order, for lists only
     expect(fold(ab).payments.map((x) => [x.id, x.added])).toEqual(fold(ba).payments.map((x) => [x.id, x.added]))
   })
 })
+
+describe('an expense carries its amount in the group currency, as the balances count it (ADR-0006)', () => {
+  const inChf = (id: string, rate?: { to: string; numerator: number; denominator: number }): Body =>
+    draftAdd(id, {
+      money: { amountMinor: 4502, currency: 'CHF', payers: [{ member: 'maya', amountMinor: 4502 }], split: splitEqually(4502, ['maya', 'sam']), ...(rate === undefined ? {} : { rate }) },
+      words: { description: id, date: '2026-11-20' },
+    })
+
+  it('converted at its frozen rate; at face value in the group currency; undefined when it does not count', () => {
+    const p = group()
+    p.write(expense('eur', 'maya', ['maya', 'sam']))
+    p.write(inChf('chf', { to: 'EUR', numerator: 5327, denominator: 5000 }))
+    p.write(inChf('gbp-rate', { to: 'GBP', numerator: 1, denominator: 1 }))
+    const view = p.view()
+    expect(find(view, 'eur')?.converted).toBe(900)
+    // 4502 × 1.0654 = 4796.43…
+    expect(find(view, 'chf')?.converted).toBe(4796)
+    expect(find(view, 'gbp-rate')?.converted).toBeUndefined()
+    expect(netOf(view, 'sam')).toBe(-450 - 2398)
+  })
+})

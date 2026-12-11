@@ -224,3 +224,16 @@ export function minorRate(rate: Ratio, from: number, to: number): Ratio {
   if (numerator > SAFE || denominator > SAFE) throw new MoneyError('rate')
   return { numerator: Number(numerator), denominator: Number(denominator) }
 }
+
+// The inverse of minorRate: a rate between minor units as the rate between major units a
+// person reads, in lowest terms. For pre-filling an edit (ADR-0006).
+export function majorRate(rate: Ratio, from: number, to: number): Ratio {
+  if (!isRatio(rate) || !isWhole(from) || !isWhole(to)) throw new MoneyError('rate')
+  const n = BigInt(rate.numerator) * powerOfTen(from)
+  const d = BigInt(rate.denominator) * powerOfTen(to)
+  const g = gcd(n, d)
+  const numerator = bigQuotient(n, g)
+  const denominator = bigQuotient(d, g)
+  if (numerator > SAFE || denominator > SAFE) throw new MoneyError('rate')
+  return { numerator: Number(numerator), denominator: Number(denominator) }
+}

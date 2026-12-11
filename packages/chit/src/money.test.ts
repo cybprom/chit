@@ -2,7 +2,8 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { compareText } from './clock.ts'
 import type { Owed, Part, Ratio, Share, Split } from './money.ts'
-import { convert, divideShares, isPaidBy, isSplitOf, MoneyError, minorRate, payersOf, scale, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
+import { decimalOf, ratioOf } from './decimal.ts'
+import { convert, divideShares, isPaidBy, isSplitOf, MoneyError, majorRate, minorRate, payersOf, scale, splitByBasisPoints, splitEqually, splitExactly } from './money.ts'
 
 const RUNS = { numRuns: 1000 }
 const MAX = Number.MAX_SAFE_INTEGER
@@ -830,6 +831,68 @@ describe('minorRate', () => {
         expect(convert(a, m)).toBe(want <= big(MAX) ? Number(want) : undefined)
       }),
       RUNS,
+    )
+  })
+})
+
+describe('majorRate: a stored rate back into the one a person reads', () => {
+  it('undoes minorRate, in lowest terms', () => {
+    expect(majorRate({ numerator: 5327, denominator: 5000 }, 2, 2)).toEqual({ numerator: 5327, denominator: 5000 })
+    expect(majorRate({ numerator: 61, denominator: 100 }, 0, 2)).toEqual({ numerator: 61, denominator: 10_000 })
+    expect(majorRate({ numerator: 29, denominator: 100 }, 3, 2)).toEqual({ numerator: 29, denominator: 10 })
+    expect(majorRate({ numerator: 1639, denominator: 1000 }, 2, 0)).toEqual({ numerator: 1639, denominator: 10 })
+  })
+
+  it('is the inverse of minorRate for any rate and exponents', () => {
+    const exponent = fc.constantFrom(0, 2, 3, 4)
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 1e6 }), fc.integer({ min: 1, max: 1e6 }), exponent, exponent, (numerator, denominator, from, to) => {
+        const g = (a: number, b: number): number => (b === 0 ? a : g(b, a % b))
+        const k = g(numerator, denominator)
+        expect(majorRate(minorRate({ numerator, denominator }, from, to), from, to)).toEqual({ numerator: numerator / k, denominator: denominator / k })
+      }),
+    )
+  })
+
+  it('refuses what minorRate refuses', () => {
+    expect(reasonOf(() => majorRate({ numerator: 0, denominator: 1 }, 2, 2))).toBe('rate')
+    expect(reasonOf(() => majorRate({ numerator: 1, denominator: 1 }, 2, -1))).toBe('rate')
+    expect(reasonOf(() => majorRate({ numerator: MAX, denominator: 1 }, 4, 0))).toBe('rate')
+  })
+})
+
+describe('decimals and ratios, exactly: a rate typed or fetched, and a rate shown', () => {
+  it('reads a decimal as an exact ratio in lowest terms; refuses anything else', () => {
+    expect(ratioOf('1.0654')).toEqual({ numerator: 5327, denominator: 5000 })
+    expect(ratioOf('1650')).toEqual({ numerator: 1650, denominator: 1 })
+    expect(ratioOf('0.0061')).toEqual({ numerator: 61, denominator: 10_000 })
+    expect(ratioOf(' 1,650.5 ')).toEqual({ numerator: 3301, denominator: 2 })
+    expect(ratioOf('.5')).toEqual({ numerator: 1, denominator: 2 })
+    expect(ratioOf('1.2e-7')).toEqual({ numerator: 3, denominator: 25_000_000 })
+    for (const bad of ['', '0', '0.000', '-1', 'abc', '1.2.3', '1e400', 'Infinity', '1.5x']) expect([bad, ratioOf(bad)]).toEqual([bad, undefined])
+  })
+
+  it('writes a ratio as a decimal to six significant digits, rounded half-even, trailing zeros dropped, integer digits kept', () => {
+    expect(decimalOf({ numerator: 2_469_135, denominator: 2 })).toBe('1234568')
+    expect(decimalOf({ numerator: 553, denominator: 1_000_000 })).toBe('0.000553')
+    expect(decimalOf({ numerator: 5327, denominator: 5000 })).toBe('1.0654')
+    expect(decimalOf({ numerator: 1650, denominator: 1 })).toBe('1650')
+    expect(decimalOf({ numerator: 1, denominator: 3 })).toBe('0.333333')
+    expect(decimalOf({ numerator: 2, denominator: 3 })).toBe('0.666667')
+    expect(decimalOf({ numerator: 1, denominator: 3 }, 2)).toBe('0.33')
+    expect(decimalOf({ numerator: 3, denominator: 25_000_000 })).toBe('0.00000012')
+    expect(decimalOf({ numerator: 1, denominator: 8 }, 2)).toBe('0.12')
+    expect(decimalOf({ numerator: 3, denominator: 8 }, 2)).toBe('0.38')
+  })
+
+  it('round-trips any decimal of up to six significant digits, wherever its point', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 999_999 }), fc.integer({ min: 0, max: 12 }), (units, places) => {
+        const digits = String(units).padStart(places + 1, '0')
+        const text = places === 0 ? digits : `${digits.slice(0, -places)}.${digits.slice(-places)}`
+        const r = ratioOf(text)
+        expect(r === undefined ? undefined : ratioOf(decimalOf(r))).toEqual(r)
+      }),
     )
   })
 })

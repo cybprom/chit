@@ -28,6 +28,13 @@ const inGroupCurrency = (money: Money, group: GroupView | null, rotation: number
   return to === undefined ? undefined : { payers: scale(payers, amountMinor, to, rotation), shares: scale(split.shares, amountMinor, to, rotation) }
 }
 
+// Its amount in the group's currency, as the balances count it; undefined if it cannot be.
+export function convertedOf(money: Money | null, group: GroupView | null): number | undefined {
+  if (group === null || money === null) return undefined
+  if (money.currency === group.currency) return money.amountMinor
+  return money.rate?.to === group.currency ? convert(money.amountMinor, money.rate) : undefined
+}
+
 // Why a live expense counts for nothing: money the fold cannot fully interpret is not
 // counted rather than counted wrongly. With no group there is no currency to match.
 export function uncounted(e: ExpenseView, members: ReadonlySet<MemberId>, group: GroupView | null): Uncounted | undefined {
