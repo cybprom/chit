@@ -5,6 +5,7 @@ import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, 
 import { createPortal } from 'react-dom'
 import { Check, ChevronLeft, Search } from './icons.tsx'
 import { listItem } from './ListSection.tsx'
+import { TEXT_FIELD, trackVisibleArea } from './visible-area.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 
@@ -117,6 +118,13 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
   const titleId = useId()
   const { dismiss, drag, offset, closing } = useDismiss(dialog)
   useBehind()
+  useLayoutEffect(trackVisibleArea, [])
+  // Any sheet a keyboard can open over takes the fixed height (DESIGN §3, SHEET FIELD).
+  const [typed, setTyped] = useState(false)
+  useLayoutEffect(() => {
+    const has = dialog.current?.querySelector(TEXT_FIELD) != null
+    if (has !== typed) setTyped(has)
+  })
   useLayoutEffect(() => {
     const element = dialog.current
     if (element === null) return
@@ -147,10 +155,10 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
       data-dragging={offset !== null || undefined}
       data-closing={closing || undefined}
       style={offset === null ? undefined : { translate: `0 ${offset}px` }}
-      className={`sheet-motion inset-x-0 top-auto bottom-0 m-0 mx-auto ${tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col rounded-t-sheet bg-surface text-ink`}
+      className={`sheet-motion sheet-above-keyboard inset-x-0 top-auto m-0 mx-auto ${typed ? 'sheet-typed' : tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col rounded-t-sheet bg-surface text-ink`}
     >
       <Close.Provider value={dismiss}>
-        <div className="flex min-h-0 flex-col gap-14 px-20 pt-10 pb-28">
+        <div className="flex min-h-0 flex-1 flex-col gap-14 px-20 pt-10 pb-28">
           {/* The grabber and the title row are the handle: dragged down, the sheet follows. */}
           <div data-sheet-handle onPointerDown={drag} className="-mx-20 -mt-10 flex touch-none flex-col gap-14 px-20 pt-10">
             {/* The grabber, 36 × 5 --line radius 3; no spacing token for either (DESIGN §10.28). */}
@@ -175,7 +183,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
           </div>
           {head}
           {/* Inset 4, so a control's ring is not clipped by the scroll. */}
-          <div className="-m-4 flex min-h-0 flex-col gap-14 overflow-y-auto p-4">{children}</div>
+          <div className="-m-4 flex min-h-0 flex-1 flex-col gap-14 overflow-y-auto p-4">{children}</div>
           {footer}
         </div>
       </Close.Provider>

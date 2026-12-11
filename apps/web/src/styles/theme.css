@@ -259,6 +259,14 @@
   &[data-closing] { translate: 0 100%; transition: translate var(--duration-sheet-close) var(--ease-close); }
 }
 
+/* Every sheet sits on the area above the keyboard: --keyboard-inset is the part of the
+   page the keyboard covers where only the visual viewport shrinks (iOS Safari); Android
+   Chrome resizes the page instead (interactive-widget=resizes-content), and it stays 0.
+   A sheet with a text field is a fixed 11/12 of that area, so filtering never shrinks it
+   (DESIGN §3 Surface, SHEET FIELD). Set by ui/visible-area.ts. */
+@utility sheet-above-keyboard { bottom: var(--keyboard-inset, 0px); }
+@utility sheet-typed { height: calc(var(--visible-height, 100dvh) * 11 / 12); max-height: none; }
+
 /* The catching-up bar fills as records arrive, the one thing in the sync footer that may
    move (DESIGN §3 Motion). Its duration is not specified: --duration-arrive, as content
    arriving (DESIGN §10, local choice). Under reduced motion it steps and the words carry it. */

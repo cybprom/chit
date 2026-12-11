@@ -623,6 +623,16 @@ SHEET SEARCH  a search field stays at the top of its sheet while the list scroll
               under it; the current choice is listed first, directly under the
               search, then the rest; the sheet opens scrolled to the top
               (owner, 2026-11-25; 03-create-group-currency)
+SHEET FIELD   a sheet with a search or text field opens at a fixed 11/12 of the
+              area above the keyboard and keeps that height while a search
+              filters; its rows scroll inside, the search pinned at the top. No
+              sheet sits under the keyboard: Android Chrome resizes the page
+              (viewport interactive-widget=resizes-content); elsewhere, as iOS
+              Safari, the VisualViewport API sets --visible-height and
+              --keyboard-inset while a sheet is open. Tested at phone size with
+              the visible area reduced by 336, as a keyboard would: the search
+              and the first result row stay in view (owner, 2026-12-11;
+              e2e/sheet-keyboard.spec.ts)
 CALENDAR      today's date is ringed with the 1.5px --ink border; the picked
               date is also filled --selected (owner, 2026-11-25)
 SCRIM         --scrim fills the screen; the screen behind sits at 45%
