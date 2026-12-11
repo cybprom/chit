@@ -9,6 +9,11 @@ test.use({ serviceWorkers: 'block' })
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 const rateLine = (page: Page) => page.locator('[data-rate]')
+// The on-screen keypad, as a phone types, once the sheet that was open has gone.
+const typeAmount = async (page: Page, text: string) => {
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  for (const key of text) await page.getByRole('button', { name: key === '.' ? 'Decimal point' : key, exact: true }).click()
+}
 
 const iso = (days: number): string => {
   const d = new Date()
@@ -29,7 +34,7 @@ async function chf(page: Page) {
   await sheet.getByRole('searchbox').fill('Swiss')
   await sheet.getByRole('button', { name: /^CHF/ }).click()
   await expect(page.getByRole('button', { name: 'Currency, CHF' })).toBeVisible()
-  for (const key of '45.02') await page.keyboard.press(key)
+  await typeAmount(page, '45.02')
 }
 
 test('today’s rate fills in as a suggestion; the button names the currency; the expense shows the amount typed and its rate under the group figure', async ({ page, context }) => {
@@ -69,7 +74,7 @@ test('offline, the cached rate of any age is used and its age said', async ({ pa
   await page.getByRole('dialog', { name: 'Currency' }).getByRole('searchbox').fill('CHF')
   await page.getByRole('dialog', { name: 'Currency' }).getByRole('button', { name: /^CHF/ }).click()
   await expect(page.getByRole('button', { name: 'Currency, CHF' })).toBeVisible()
-  for (const key of '45.02') await page.keyboard.press(key)
+  await typeAmount(page, '45.02')
   await expect(rateLine(page)).toHaveText('About €47.95 at the rate from 3 days ago, fixed when you add it')
   await expect(button(page, 'Add CHF 45.02')).toBeEnabled()
 })
