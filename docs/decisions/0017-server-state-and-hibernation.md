@@ -1,6 +1,6 @@
 # 0017 — The relay rebuilds its set from SQLite; a session survives hibernation as a saved lower bound
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-11 (hibernation observed; see the Amendment at the end)
 **Date:** 2026-11-20
 
 ## Context
@@ -103,3 +103,23 @@ Details:
 - A per-connection state appears that cannot be recovered from a lower bound (device
   authentication will add some). It goes in the attachment too, within the
   remaining 8 KiB.
+
+## Amendment 2026-12-11 — a real hibernation, observed
+
+`bench/wake.ts`, run from GitHub Actions (ubuntu-latest) against the deployed benchmarks'
+Worker (the production relay in a separate namespace, `wrangler.bench.jsonc`), commit
+15fc0db. One device uploaded 10,000 records (~400 B each) over one socket in 3.3 s, then
+left the socket idle for 70 s, three times, writing once after each idle.
+
+- **The object slept and woke.** The account's rows read for the day went from 118 to
+  30,250: three rebuilds of the 10,000-row table, one per idle, and none while busy.
+- **Resume from the attachment.** The socket stayed open across every sleep; the client
+  connected once in all; each write after a wake was acknowledged without a new hello.
+- **Wake cost at 10,000 records.** First ack after the idle 136, 166, 112 ms against
+  58–68 ms warm (the round trip from the runner): about 50–100 ms to rebuild the set
+  from SQLite and resume. Rows read per wake: 10,000, as predicted above.
+
+The earlier "Not observed" consequence no longer holds for production; `wrangler dev`
+still never evicts. The object's constructor now logs one `start` line with the record
+and socket counts, for `wrangler tail`.
+

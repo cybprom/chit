@@ -192,13 +192,16 @@ async function main(): Promise<void> {
   step('the binding and the records survive the server restarting; writes held offline go through after')
 
   const as = { key: aKey, member: aReplica.member }
-  // Held open past the timeout while the device writes. The server's close after the
-  // timeout is sent from a timer, and is not seen by this client under wrangler dev.
-  const silent = raw(group, () => undefined, { ms: 12_000 })
+  // Held open past the timeout while the device writes. The server closes at 10 s; Node's
+  // WebSocket reports a close only once TCP closes, which here is ~10 s later (browsers
+  // report it at 10–12 s).
+  const silent = raw(group, () => undefined, { ms: 30_000 })
   for (let i = 0; i < 3; i++) await a.replica.addExpense(expense(a, 4000 + i))
   await until('a to sync while a socket waits unauthenticated', synced(a))
-  assert.deepEqual(kinds((await silent).frames), ['challenge'], 'an unauthenticated socket hears only the challenge')
-  step('an unauthenticated socket receives only the challenge, while the group is written to and past the timeout')
+  const heard = await silent
+  assert.deepEqual(kinds(heard.frames), ['challenge'], 'an unauthenticated socket hears only the challenge')
+  assert.deepEqual(heard.close, { code: 4000, reason: 'stalled' }, 'and is closed as stalled')
+  step('an unauthenticated socket receives only the challenge while the group is written to, then is closed as stalled')
 
   const stranger = await signer()
   const unbound = await raw(group, () => undefined, { as: { key: stranger, member: aReplica.member } })

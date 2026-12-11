@@ -367,7 +367,7 @@ async function main(): Promise<void> {
   const commit = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim()
   const dirty = execSync('git status --porcelain -- packages apps bench', { encoding: 'utf8' }).trim() === '' ? '' : ' (uncommitted changes)'
   console.log(`machine ${cpus()[0]?.model ?? '?'} ×${cpus().length}, node ${process.version} ${process.platform}-${process.arch}`)
-  console.log(`server ${local === undefined ? url.replace(/^wss?:\/\/([^/]+).*/, '$1 (deployed)') : 'wrangler dev (local)'}; commit ${commit}${dirty}`)
+  console.log(`server ${local === undefined ? 'deployed (--url)' : 'wrangler dev (local)'}; commit ${commit}${dirty}`)
   console.log(`${clients} phones + 1 live observer; ${writes} expenses each written offline (one a minute for an hour); connect within 1 s; ${values.light ? 'phones sync as bare protocol clients (no fold)' : 'phones are full Replicas'}; the observer is bare`)
   console.log(`client chunk ${CHUNK}, backoff base ${BACKOFF.base} cap ${BACKOFF.cap}; seed ${seed}\n`)
   console.log('run   converge  first  records  frames in/out   bytes in/out        max in/phone  connects  fold/phone  ack before p95  ack during p95/max')
