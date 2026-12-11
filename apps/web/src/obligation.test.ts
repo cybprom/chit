@@ -67,7 +67,7 @@ describe('balanceObligation: the balance screen’s one next money move (asserti
   })
 })
 
-describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34, ADR-0005 2026-12-07)', () => {
+describe('balanceObligation: my move is what the plan asks of me, its rows the plan’s payments (DESIGN §10.34, ADR-0005 2026-12-11)', () => {
   it('is nothing when I owe someone directly but am owed overall: the plan asks nothing of me', async () => {
     const g = await testGroup(ME)
     for (const name of ['Inés R.', 'Theo B.']) await g.member(name)
@@ -78,11 +78,11 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     expect(balanceObligation(view, g.me)).toBeNull()
   })
 
-  it('is the plan’s payment to someone I owe nothing directly, summarising every balance it replaces', async () => {
+  it('is the plan’s payment to someone I owe nothing directly: one washed row, Pay Nkem', async () => {
     const g = await skiHouse(ME)
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    // Five balances (Theo, Priya, Inés, Maya, Jonas); one payment of 22.20 to Nkem.
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 5 balances', amount: '22.20', balances: 5 })
+    // Five direct balances (Theo, Priya, Inés, Maya, Jonas); the plan's one payment of 22.20 to Nkem.
+    expect(obligation).toMatchObject({ region: [g.id('Nkem A.')], words: 'Pay Nkem', amount: '22.20', balances: 1 })
     expect(obligation?.pays.map((d) => [d.to, d.amountMinor])).toEqual([[g.id('Nkem A.'), 2220]])
   })
 
@@ -92,7 +92,7 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     await g.spend('Nkem A.', 3600, ['Theo B.', 'Nkem A.'])
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 1 balance', amount: '18.00', balances: 1 })
+    expect(obligation).toMatchObject({ region: [g.id('Nkem A.')], words: 'Pay Nkem', amount: '18.00', balances: 1 })
     expect(obligation?.pays.map((d) => d.to)).toEqual([g.id('Nkem A.')])
   })
 
@@ -102,8 +102,8 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
     await g.spend(ME, 1000, [ME, 'Inés R.'])
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
-    // I owe Theo 18.00 and Inés owes me 5.00: the plan has me pay 13.00.
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 balances', amount: '13.00' })
+    // I owe Theo 18.00 and Inés owes me 5.00: the plan has me pay 13.00, one payment.
+    expect(obligation).toMatchObject({ words: 'Pay Theo', amount: '13.00', balances: 1 })
   })
 
   it('is the plan’s amounts when it pays the same people as I owe, but not what I owe each', async () => {
@@ -115,7 +115,7 @@ describe('balanceObligation: my move is what the plan asks of me (DESIGN §10.34
     const obligation = balanceObligation(g.replica.getSnapshot(), g.me)
     // I owe Priya 64.20 and Theo 18.00; the plan has me pay Priya 52.20 and Theo 30.00.
     expect(obligation?.pays.map((d) => d.amountMinor)).toEqual([5220, 3000])
-    expect(obligation).toMatchObject({ region: 'summary', words: 'Settle 2 balances', amount: '82.20' })
+    expect(obligation).toMatchObject({ region: [g.id('Priya N.'), g.id('Theo B.')], words: 'Settle 2 balances', amount: '82.20' })
   })
 
   it('stays with the plan after a plan payment: square overall, nothing to do', async () => {
@@ -149,7 +149,7 @@ describe('claims in flight: what I have said I sent is not still my move (ADR-00
     const g = await skiHouse(ME)
     const id = await g.replica.claimPayment({ to: g.id('Nkem A.'), amountMinor: 2220 })
     await g.replica.retractPayment(id)
-    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toMatchObject({ words: 'Settle 5 balances', amount: '22.20' })
+    expect(balanceObligation(g.replica.getSnapshot(), g.me)).toMatchObject({ words: 'Pay Nkem', amount: '22.20' })
   })
 })
 

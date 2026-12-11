@@ -135,6 +135,39 @@ Consequences:
   to do; the rows say how the balance is made up.
 - DESIGN §10.34 records the decision; the settlement plan screens build it.
 
+## Amendment 2026-12-11 — the rows are the plan's payments
+
+This replaces the 2026-12-07 rule that "rows always show direct balances". The 2026-12-07
+Consequences accepted that "a person can be square overall and still see direct rows". In
+use it was worse than that. Once everyone had paid as the plan said, every net was zero, but
+the direct balances were not. The person everyone paid saw a row saying they owed each of
+them, and the others saw rows saying people owed them. The balance did not read as square,
+because "square" was tested on direct balances. Rows that say people owe each other after
+everyone has paid are false.
+
+- **The balance's rows are the plan's payments to and from me:** "You pay Nkem 22.20",
+  "Inés pays you 35.00". The plan is built from net balances, so a person is only ever a
+  payer or only a payee in it. My rows are therefore all "You pay" or all "pays you".
+- **The terracotta region is unchanged:** my payments in the plan, less any I have said I
+  sent. Up to three are washed rows (one is "Pay Nkem", several "Settle N balances", N the
+  number of payments); from four, one summary row (assertion 03). "Owe you" lists the plan's
+  payments to me, quiet.
+- **Square means every net is zero**, not that no direct balance remains. Then no row shows a
+  debt anywhere and the group reads as square, on the balance, the group list and the person
+  sheet (whose "Remind" also follows the plan).
+- **Direct balances stay on the every-position screen** (`09-settle-audit-2`), where the
+  plan's "Why Nkem?" explains how the plan replaces them.
+- A property test over random groups checks it: after every payment in the plan is
+  confirmed, every net is zero and every member's rows are empty, on every phone.
+
+Options:
+
+- **Keep direct rows; only fix "square".** The hero would read square while rows still said
+  "You owe Theo". Lost: two parts of one screen would contradict each other.
+- **Rows from the plan (chosen).** The 2026-12-07 objection to plan rows was that they
+  switched meaning once a plan payment existed. These rows never switch: they are always the
+  plan's payments, from the first expense on.
+
 ## Revisit if
 
 - A user-reported plan is visibly worse than one they can find by hand.

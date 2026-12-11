@@ -2,7 +2,7 @@
 // obligation passed in (DESIGN §10.1).
 import { compareText, type GroupId, type PaymentId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
-import { type ActionSignal, byAmount, byGroupName, confirmObligation, type GroupEntry, type GroupsObligation, groupNeed, paysAsOwed, planPays, planPaysMe, reopenAsked, sentBy } from '../obligation.ts'
+import { type ActionSignal, byGroupName, confirmObligation, type GroupEntry, type GroupsObligation, groupNeed, planPays, planPaysMe, reopenAsked, sentBy } from '../obligation.ts'
 import { type Face, faceOf, stack } from '../people.ts'
 import { type ContestedCard, contestedCards, inWords, listOf } from './balance-model.ts'
 import { duplicateCards } from './duplicate-model.ts'
@@ -50,7 +50,6 @@ const firstOf = (view: View, id: string): string => firstName(view.members.find(
 // pays them as they stand.
 const owes = (e: GroupEntry) => planPays(e.view, e.me)
 const owedTo = (e: GroupEntry) => planPaysMe(e.view, e.me)
-const directlyOwedTo = (e: GroupEntry) => e.view.balances.pairwise.filter((d) => d.to === e.me).sort(byAmount)
 const sum = (debts: readonly { amountMinor: number }[]): number => debts.reduce((total, d) => total + d.amountMinor, 0)
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
@@ -59,13 +58,11 @@ function rowOf(e: GroupEntry, line: string, minor: number | null, signal: Action
   return { group: e.group, name: nameOf(e), ...stack(others), line, amount: minor === null ? null : money(e, minor), signal }
 }
 
-// Local copy choices (owner, 2026-11-23): a third creditor is counted, not named. Where the
-// plan routes the money, the frame's "one payment settles it" (02-groups-list-default).
+// The plan's payments, as the balance's rows say them (owner, 2026-12-11; DESIGN §10.34). A
+// third payee is counted, not named (owner, 2026-11-23).
 function oweLine(e: GroupEntry): string {
-  const pays = owes(e)
-  if (!paysAsOwed(e.view, e.me)) return pays.length === 1 ? 'One payment settles it' : `${pays.length} payments settle it`
-  const names = pays.map((d) => firstOf(e.view, d.to))
-  return names.length > 2 ? `You owe ${names.length} people` : `You owe ${listOf(names)}`
+  const names = owes(e).map((d) => firstOf(e.view, d.to))
+  return names.length > 2 ? `You pay ${names.length} people` : `You pay ${listOf(names)}`
 }
 
 // The claim waiting for my answer, and its amount (DESIGN §4: the payee's move).
@@ -76,12 +73,9 @@ function asked(e: GroupEntry): { line: string; minor: number } | null {
 }
 
 function owedLine(e: GroupEntry): string {
-  const debts = directlyOwedTo(e)
-  const net = sum(owedTo(e))
-  // Owing someone too, the figure is less than what they owe me: say it is overall.
-  if (sum(debts) !== net) return 'You’re owed overall'
-  const [only] = debts
-  return debts.length === 1 && only !== undefined ? `${firstOf(e.view, only.from)} owes you` : `Owed to you, ${debts.length} people`
+  const payers = owedTo(e)
+  const [only] = payers
+  return payers.length === 1 && only !== undefined ? `${firstOf(e.view, only.from)} pays you` : `${payers.length} people pay you`
 }
 
 // One card per group, however many of its questions are open (DESIGN §10.19). With one, its
@@ -146,12 +140,14 @@ export function groupsScreen(entries: readonly GroupEntry[], obligation: GroupsO
   const owed = need('owed')
     .sort((a, b) => sum(owedTo(b)) - sum(owedTo(a)) || byGroupName(a, b))
     .map((e) => rowOf(e, owedLine(e), sum(owedTo(e)), undefined))
-  // Square for me while others still owe each other: ticking along, with no figure.
-  const squareHere = square.filter((e) => e.view.balances.pairwise.length > 0).map((e) => rowOf(e, 'You’re square here', null, undefined))
+  // Square for me while others still owe each other: ticking along, with no figure. Everyone
+  // square is every net zero: direct balances can outlive a plan everyone followed.
+  const allSquare = (e: GroupEntry) => e.view.balances.net.every((b) => b.amountMinor === 0)
+  const squareHere = square.filter((e) => !allSquare(e)).map((e) => rowOf(e, 'You’re square here', null, undefined))
   const empty = need('empty')
     .sort(byGroupName)
     .map((e) => rowOf(e, 'Nothing added yet', null, undefined))
-  const settled = square.filter((e) => e.view.balances.pairwise.length === 0).map((e) => rowOf(e, 'Everyone is square', null, undefined))
+  const settled = square.filter(allSquare).map((e) => rowOf(e, 'Everyone is square', null, undefined))
 
   return {
     needs: rows.length === 0 ? null : { aside: summary === null ? plural(rows.length, 'group', 'groups') : null, rows, summary },

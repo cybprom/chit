@@ -65,8 +65,8 @@ export function ageWords(day: string, today: string): string {
   return 'over a year ago'
 }
 
-// What they owe me, as a figure, or null.
-const owesMe = (view: View, me: MemberId, id: MemberId): number | null => view.balances.pairwise.find((d) => d.from === id && d.to === me)?.amountMinor ?? null
+// What the settlement plan has them pay me, as a figure, or null (ADR-0005, 2026-12-11).
+const owesMe = (view: View, me: MemberId, id: MemberId): number | null => view.plan.transfers.find((d) => d.from === id && d.to === me)?.amountMinor ?? null
 
 export function peopleScreen(view: View, me: MemberId, today: string, dayOf: DayOf): PeopleScreen {
   const rows = view.members.map((m): PersonRow => {

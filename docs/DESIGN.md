@@ -1513,7 +1513,14 @@ For each: what is missing, and the principle that should guide the choice.
     direct balances; they no longer switch once a plan payment exists. **The count reads
     "Settle N balances" (owner, 2026-12-07)**, singular "Settle 1 balance", on the summary
     row and its button: N counts everyone I have a direct balance with, including people
-    who owe me, so "debts" was wrong.
+    who owe me, so "debts" was wrong. **Replaced (owner, 2026-12-11; ADR-0005
+    amendment):** the rows are the settlement plan's payments, not direct balances. Once
+    everyone had paid as the plan said, direct rows still showed people owing each other.
+    Now my rows read "You pay Nkem 22.20" (my moves, washed as before: up to three rows,
+    then one summary row) or "Inés pays you 35.00" (under "Owe you", quiet). "Settle N
+    balances" counts my payments in the plan. When every net is zero, no row shows a debt
+    anywhere and the group reads as square, on the balance, the group list and the person
+    sheet. Direct balances are on the every-position screen (`09-settle-audit-2`).
 35. **A payment that may have been written twice. Not yet drawn (owner, 2026-11-25).**
     The payee can record money received, and a payer's claim of the same amount written
     without seeing it may be the same money (ADR-0004, second amendment). Two things are

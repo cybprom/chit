@@ -25,7 +25,7 @@ export type BalanceObligation = {
   readonly region: readonly MemberId[] | 'summary'
   // The plan's payments from me, largest first: what the tap leads me to pay.
   readonly pays: readonly Debt[]
-  // How many people I have a direct balance with, either way: what the summary settles.
+  // How many payments the plan asks of me: what the summary settles.
   readonly balances: number
 }
 
@@ -57,10 +57,10 @@ export function paysAsOwed(view: View, me: MemberId): boolean {
   return pays.length === owe.length && pays.every((d, i) => d.to === owe[i]?.to && d.amountMinor === owe[i]?.amountMinor)
 }
 
-// My move is what the settlement plan asks of me (DESIGN §10.34, ADR-0005 2026-12-07). What
-// I am owed needs the other person (assertion 05); adding an expense is never a money move
-// (DESIGN §4). Where the plan pays my debts as they stand, their rows carry the wash; where
-// it routes the money otherwise, one summary row does, and the rows stay plain.
+// My move is what the settlement plan asks of me (DESIGN §10.34, ADR-0005). What I am owed
+// needs the other person (assertion 05); adding an expense is never a money move (DESIGN §4).
+// The rows are the plan's payments (owner, 2026-12-11), so they carry the wash: up to three,
+// then one summary row (assertion 03).
 export function balanceObligation(view: View, me: MemberId): BalanceObligation | null {
   if (view.group === null) return null
   const pays = planPays(view, me)
@@ -70,19 +70,13 @@ export function balanceObligation(view: View, me: MemberId): BalanceObligation |
     pays.reduce((sum, d) => sum + d.amountMinor, 0),
     digits,
   )
-  const balances = view.balances.pairwise.filter((d) => d.from === me || d.to === me).length
   const [only] = pays
-  if (paysAsOwed(view, me)) {
-    if (pays.length === 1 && only !== undefined) {
-      const name = view.members.find((m) => m.id === only.to)?.name ?? ''
-      return { signal: ACTION, words: `Pay ${firstName(name)}`, amount: total, region: [only.to], pays, balances }
-    }
-    const region = pays.length <= REGION_CAP ? pays.map((d) => d.to) : 'summary'
-    return { signal: ACTION, words: `Settle ${pays.length} balances`, amount: total, region, pays, balances }
+  if (pays.length === 1 && only !== undefined) {
+    const name = view.members.find((m) => m.id === only.to)?.name ?? ''
+    return { signal: ACTION, words: `Pay ${firstName(name)}`, amount: total, region: [only.to], pays, balances: 1 }
   }
-  // It counts people who owe me too, so balances, not debts (owner, 2026-12-07; DESIGN §4).
-  const words = `Settle ${balances} ${balances === 1 ? 'balance' : 'balances'}`
-  return { signal: ACTION, words, amount: total, region: 'summary', pays, balances }
+  const region = pays.length <= REGION_CAP ? pays.map((d) => d.to) : 'summary'
+  return { signal: ACTION, words: `Settle ${pays.length} balances`, amount: total, region, pays, balances: pays.length }
 }
 
 export type ConfirmObligation = { readonly signal: ActionSignal; readonly payment: PaymentId }

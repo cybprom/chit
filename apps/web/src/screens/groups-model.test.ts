@@ -81,8 +81,8 @@ describe('groupsScreen: 02-groups-list-default', () => {
     expect(s.needs?.aside).toBe('2 groups')
     expect(s.needs?.summary).toBeNull()
     expect(rowsOf(s.needs?.rows ?? [])).toEqual([
-      ['Ski house, Jan', 'You owe Nkem', '22.20', 'action'],
-      ['Flat 4B', 'You owe Maya', '12.40', 'action'],
+      ['Ski house, Jan', 'You pay Nkem', '22.20', 'action'],
+      ['Flat 4B', 'You pay Maya', '12.40', 'action'],
     ])
   })
 
@@ -112,8 +112,8 @@ describe('groupsScreen: 02-groups-list-default', () => {
   it('ticking along: owed to me largest first, then square for me, then nothing added; never washed (assertion 05)', async () => {
     const s = screenOf(await listDefault())
     expect(rowsOf(s.ticking)).toEqual([
-      ['Film crew, Porto', 'Owed to you, 3 people', '145.50', undefined],
-      ['Book club', 'Hanna owes you', '8.00', undefined],
+      ['Film crew, Porto', '3 people pay you', '145.50', undefined],
+      ['Book club', 'Hanna pays you', '8.00', undefined],
       ['Allotment', 'You’re square here', null, undefined],
       ['New flat', 'Nothing added yet', null, undefined],
     ])
@@ -136,12 +136,12 @@ describe('groupsScreen: lines and counts', () => {
       await g.spend('Sam W.', 2000, [ME, 'Sam W.'])
       await g.spend('Nkem A.', 1000, [ME, 'Nkem A.'])
     })
-    expect(screenOf([two]).needs?.rows[0]?.line).toBe('You owe Sam and Nkem')
+    expect(screenOf([two]).needs?.rows[0]?.line).toBe('You pay Sam and Nkem')
     const three = await entry('Three', async (g) => {
       await crowd(g, ['Sam W.', 'Nkem A.', 'Theo B.'])
       for (const n of ['Sam W.', 'Nkem A.', 'Theo B.']) await g.spend(n, 2000, [ME, n])
     })
-    expect(screenOf([three]).needs?.rows[0]?.line).toBe('You owe 3 people')
+    expect(screenOf([three]).needs?.rows[0]?.line).toBe('You pay 3 people')
   })
 
   it('one group needing me says "1 group"; one settled group says "1 settled group"', async () => {
@@ -192,10 +192,10 @@ describe('groupsScreen: four groups need you (02-groups-four-need-you-*, asserti
       showAll: 'Show all 4',
     })
     expect(rowsOf(s.needs?.rows ?? [])).toEqual([
-      ['Film crew, Porto', 'You owe Nkem', '31.00', undefined],
-      ['Ski house, Jan', 'You owe Nkem', '22.20', undefined],
-      ['Flat 4B', 'You owe Nkem', '12.40', undefined],
-      ['Sunday football', 'You owe Nkem', '6.00', undefined],
+      ['Film crew, Porto', 'You pay Nkem', '31.00', undefined],
+      ['Ski house, Jan', 'You pay Nkem', '22.20', undefined],
+      ['Flat 4B', 'You pay Nkem', '12.40', undefined],
+      ['Sunday football', 'You pay Nkem', '6.00', undefined],
     ])
   })
 
@@ -216,10 +216,10 @@ describe('groupsScreen: what the plan asks of me (DESIGN §10.34)', () => {
   it('a group whose plan routes my money elsewhere needs me for the plan’s payment, not my direct debts', async () => {
     const g = await skiHouse(ME)
     const e: GroupEntry = { group: g.replica.group, view: g.replica.getSnapshot(), me: g.me }
-    expect(rowsOf(screenOf([e]).needs?.rows ?? [])).toEqual([['Ski house, Jan', 'One payment settles it', '22.20', 'action']])
+    expect(rowsOf(screenOf([e]).needs?.rows ?? [])).toEqual([['Ski house, Jan', 'You pay Nkem', '22.20', 'action']])
   })
 
-  it('a group where I owe someone but am owed overall ticks along, quiet, with my net figure', async () => {
+  it('a group where I owe someone but am owed overall ticks along, quiet, with the plan’s payment to me', async () => {
     const e = await entry('Porto', async (g) => {
       await crowd(g, ['Inés R.', 'Theo B.'])
       await g.spend(ME, 20780, [ME, 'Inés R.'])
@@ -227,7 +227,7 @@ describe('groupsScreen: what the plan asks of me (DESIGN §10.34)', () => {
     })
     const s = screenOf([e])
     expect(s.needs).toBeNull()
-    expect(rowsOf(s.ticking)).toEqual([['Porto', 'You’re owed overall', '85.90', undefined]])
+    expect(rowsOf(s.ticking)).toEqual([['Porto', 'Inés pays you', '85.90', undefined]])
   })
 })
 
@@ -272,7 +272,7 @@ describe('groupsScreen: a reopen request waiting on me (owner, 2026-12-10)', () 
     const entries = [{ group: g.replica.group, view: mine.replica.getSnapshot(), me: g.me }, await owing('Flat 4B', 1240)]
     const s = screenOf(entries)
     expect(rowsOf(s.needs?.rows ?? [])).toEqual([
-      ['Flat 4B', 'You owe Nkem', '12.40', 'action'],
+      ['Flat 4B', 'You pay Nkem', '12.40', 'action'],
       ['Ski house, Jan', 'Theo asks to reopen', '18.00', undefined],
     ])
     expect(s.needs?.aside).toBe('2 groups')
@@ -282,7 +282,7 @@ describe('groupsScreen: a reopen request waiting on me (owner, 2026-12-10)', () 
 
   it('a group where I owe keeps its washed money row: one signal per group (DESIGN §10.19)', async () => {
     const { g, mine } = await asked(true)
-    expect(rowsOf(screenOf([{ group: g.replica.group, view: mine.replica.getSnapshot(), me: g.me }]).needs?.rows ?? [])).toEqual([['Ski house, Jan', 'You owe Nkem', '10.00', 'action']])
+    expect(rowsOf(screenOf([{ group: g.replica.group, view: mine.replica.getSnapshot(), me: g.me }]).needs?.rows ?? [])).toEqual([['Ski house, Jan', 'You pay Nkem', '10.00', 'action']])
   })
 })
 
