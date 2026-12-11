@@ -72,7 +72,7 @@ export const FOUR_DEBTS = {
 
 // 05-balance-nine-people and 09-settle-1-action-view: I owe Theo 18.00 and Priya 64.20; Inés
 // owes me 35.00, Maya 15.00, Jonas 10.00; Jonas owes Nkem 22.20. The plan has me pay Nkem
-// 22.20, whom I share nothing with. Sam, Nkem and Hanna are settled with me.
+// 22.20, whom I share nothing with. Sam and Hanna are settled with me.
 export const SKI_HOUSE = {
   name: 'Ski house, Jan',
   you: 'Aleks R.',

@@ -1594,6 +1594,20 @@ For each: what is missing, and the principle that should guide the choice.
     signal colour, after the rows that move money. Terracotta and the dark card keep their
     rules: a payment to confirm keeps its wash, a duplicate question is the dark card, and
     one signal per group still holds (§10.19), so a group where I owe shows its money row.
+44. **The rate, on the add form. Decided (owner, 2026-12-11); not drawn.** In another
+    currency the rate is a row like When, Paid by and Split, first in that list, with the
+    same chevron: "Rate · About €47.95 at today's rate ›" (or "yesterday's rate", "the rate
+    from 3 days ago", "your rate", "the rate it was added at"; with no amount typed yet,
+    "1 CHF = 1.065 EUR"). It opens the Rate sheet. Its value wraps rather than being cut
+    (§3 Long content). With no rate on the phone the row reads "Rate · Add one ›" in
+    placeholder, and the button reads "Add a rate" (assertion 24). It replaces the frame's
+    line under the amount, which did not look tappable.
+45. **Adding Tally to the Home Screen. Decided (owner, 2026-12-11); not yet drawn: needs
+    pen.dev frames first.** After the first expense is saved, a quiet card that can be
+    dismissed offers adding Tally to the Home Screen. On iOS it shows the steps (Share, then
+    Add to Home Screen). On Android it uses the browser's install prompt. The storage-risk
+    card (`10-sync-5`) points to it. Principle until drawn: a quiet card, never the dark
+    card, never terracotta; dismissed, it stays dismissed on this phone.
 
 ### Old item numbers
 

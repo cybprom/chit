@@ -8,7 +8,8 @@ import { EMPTY, seed } from './seed.ts'
 test.use({ serviceWorkers: 'block' })
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
-const rateLine = (page: Page) => page.locator('[data-rate]')
+// The Rate row, like When / Paid by / Split (DESIGN §10.44).
+const rateLine = (page: Page) => page.locator('main li button', { hasText: /^Rate/ })
 // The on-screen keypad, as a phone types, once the sheet that was open has gone.
 const typeAmount = async (page: Page, text: string) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -41,7 +42,7 @@ test('today’s rate fills in as a suggestion; the button names the currency; th
   await feed(context, 0)
   await seed(page, EMPTY)
   await chf(page)
-  await expect(rateLine(page)).toHaveText('About €47.95 at today’s rate, fixed when you add it')
+  await expect(rateLine(page)).toHaveText('RateAbout €47.95 at today’s rate')
   await expect(button(page, 'Add CHF 45.02')).toBeEnabled()
   await expectScreenAssertions(page)
   await page.getByLabel('What was it for?').fill('Lift lockers')
@@ -58,14 +59,14 @@ test('today’s rate fills in as a suggestion; the button names the currency; th
   // Its own rate on Edit, as the line says, and the edit keeps it.
   await button(page, 'Edit').click()
   await expect(page.getByRole('button', { name: 'Currency, CHF' })).toBeVisible()
-  await expect(rateLine(page)).toHaveText('About €47.95 at the rate it was added at, fixed when you add it')
+  await expect(rateLine(page)).toHaveText('RateAbout €47.95 at the rate it was added at')
 })
 
 test('offline, the cached rate of any age is used and its age said', async ({ page, context }) => {
   await feed(context, 3)
   await seed(page, EMPTY)
   await chf(page)
-  await expect(rateLine(page)).toHaveText('About €47.95 at the rate from 3 days ago, fixed when you add it')
+  await expect(rateLine(page)).toHaveText('RateAbout €47.95 at the rate from 3 days ago')
   // The table is kept on the phone: with the feed gone, a fresh form still has it.
   await context.unroute('**/rates/EUR')
   await noFeed(context)
@@ -75,7 +76,7 @@ test('offline, the cached rate of any age is used and its age said', async ({ pa
   await page.getByRole('dialog', { name: 'Currency' }).getByRole('button', { name: /^CHF/ }).click()
   await expect(page.getByRole('button', { name: 'Currency, CHF' })).toBeVisible()
   await typeAmount(page, '45.02')
-  await expect(rateLine(page)).toHaveText('About €47.95 at the rate from 3 days ago, fixed when you add it')
+  await expect(rateLine(page)).toHaveText('RateAbout €47.95 at the rate from 3 days ago')
   await expect(button(page, 'Add CHF 45.02')).toBeEnabled()
 })
 
@@ -83,8 +84,8 @@ test('with no rate on the phone, nothing saves until one is typed; the typed rat
   await noFeed(context)
   await seed(page, EMPTY)
   await chf(page)
-  await expect(rateLine(page)).toHaveText('No CHF rate on this phone yet. Type one to add it.')
-  await expect(button(page, 'Type a rate')).toBeDisabled()
+  await expect(rateLine(page)).toHaveText('RateAdd one')
+  await expect(button(page, 'Add a rate')).toBeDisabled()
   await expectScreenAssertions(page)
 
   await rateLine(page).click()
@@ -95,7 +96,7 @@ test('with no rate on the phone, nothing saves until one is typed; the typed rat
   await sheet.getByRole('button', { name: 'Use this rate' }).click()
   await expect(sheet).toHaveCount(0)
   // 45.02 × 1.1 = 49.522.
-  await expect(rateLine(page)).toHaveText('About €49.52 at your rate, fixed when you add it')
+  await expect(rateLine(page)).toHaveText('RateAbout €49.52 at your rate')
   await button(page, 'Add CHF 45.02').click()
   await expect(page.locator('h1')).toHaveText('Ski house, Jan')
   await expect(page.locator('main li', { hasText: 'CHF 45.02' })).toContainText('49.52')

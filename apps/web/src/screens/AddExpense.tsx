@@ -67,7 +67,8 @@ function Caret() {
 }
 
 // A row of the details list (06-add-expense-*): its label, the value, a chevron; it opens a sheet.
-function DetailRow({ label, children, onOpen, last = false }: { label: string; children: ReactNode; onOpen: (from: HTMLElement) => void; last?: boolean }) {
+// `wrap`: a value that is a sentence wraps rather than being cut (DESIGN §3 Long content).
+function DetailRow({ label, children, onOpen, last = false, wrap = false }: { label: string; children: ReactNode; onOpen: (from: HTMLElement) => void; last?: boolean; wrap?: boolean }) {
   return (
     <li className={listItem(last)}>
       <button
@@ -76,7 +77,7 @@ function DetailRow({ label, children, onOpen, last = false }: { label: string; c
         className={`focus-ring flex min-h-tap w-full items-center gap-10 rounded-tile px-12 py-6 text-left ${RELEASE} hover:bg-field active:bg-selected`}
       >
         <span className="shrink-0 type-body text-ink-secondary">{label}</span>
-        <span className="flex min-w-0 flex-1 items-center justify-end gap-8">{children}</span>
+        <span className={`flex min-w-0 flex-1 items-center justify-end gap-8 ${wrap ? 'text-right' : ''}`}>{children}</span>
         <span className="text-ink-secondary">
           <ChevronRight size={16} />
         </span>
@@ -253,14 +254,15 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
   const groupMoney = currencyOf(groupCode)
   const inGroup = foreign && rate !== undefined && amountMinor > 0 ? converted(amountMinor, code, groupCode, rate) : undefined
   const at = source === 'typed' ? 'your rate' : source === 'saved' ? 'the rate it was added at' : ageWords(age ?? 0)
-  // Under the amount (06-add-expense-other-currency); tapping it opens the rate.
-  const rateLine: readonly Segment[] | null = !foreign
+  // A row like When, Paid by and Split, with their chevron (owner, 2026-12-11; DESIGN §10.44).
+  // Null: no rate yet, which the row says in placeholder, where the command points (assertion 24).
+  const rateValue: readonly Segment[] | null = !foreign
     ? null
     : ratio === undefined
-      ? [`No ${code} rate on this phone yet. Type one to add it.`]
+      ? null
       : inGroup === undefined
-        ? [`1 ${code} = `, { figure: rate ?? '' }, ` ${groupCode} at ${at}`]
-        : ['About ', { figure: `${groupMoney.glyph}${amount(inGroup, groupMoney.digits)}` }, ` at ${at}, fixed when you add it`]
+        ? [`1 ${code} = `, { figure: rate ?? '' }, ` ${groupCode}`]
+        : ['About ', { figure: `${groupMoney.glyph}${amount(inGroup, groupMoney.digits)}` }, ` at ${at}`]
   const rateNote =
     source === 'saved'
       ? 'The rate it was added at. Change it if it was wrong.'
@@ -323,11 +325,7 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
             <Sentence parts={['Was ', { figure: amount(was.amountMinor, digitsOf(was.currency)) }]} />
           </p>
         )}
-        {rateLine !== null && (
-          <button type="button" data-rate onClick={(event) => open('rate')(event.currentTarget)} className={`focus-ring min-h-tap rounded-tile px-8 text-center type-secondary text-ink-secondary ${RELEASE} hover:bg-field active:bg-selected`}>
-            <Sentence parts={rateLine} />
-          </button>
-        )}
+
       </section>
       <Field label="What was it for?" htmlFor={descriptionId}>
         <FieldBox>
@@ -335,6 +333,11 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
         </FieldBox>
       </Field>
       <ul className="rounded-card bg-surface px-4">
+        {foreign && (
+          <DetailRow label="Rate" onOpen={open('rate')} wrap>
+            <span className={`min-w-0 type-row-name-move ${rateValue === null ? 'text-placeholder' : 'text-ink'}`}>{rateValue === null ? 'Add one' : <Sentence parts={rateValue} />}</span>
+          </DetailRow>
+        )}
         <DetailRow label="When" onOpen={open('when')}>
           <span className="truncate type-row-name-move text-ink">
             <Words text={dateWords(date, today)} />

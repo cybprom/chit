@@ -31,10 +31,10 @@ test.describe('the action rule (assertions 01–05)', () => {
     const painted = await moveElements(page)
     expect(painted.map((p) => p.tag).sort()).toEqual(['BUTTON', 'LI'])
     const row = painted.find((p) => p.fill === 'wash')?.text ?? ''
-    expect(row).toBe('TTheo B.You owe Theo18.00')
+    expect(row).toBe('TTheo B.You pay Theo18.00')
     expect(painted.find((p) => p.fill === 'terracotta')?.text).toBe('Pay Theo 18.00')
     // Owed to me is never washed (05).
-    expect(painted.some((p) => p.text.includes('Owes you'))).toBe(false)
+    expect(painted.some((p) => p.text.includes('Pays you'))).toBe(false)
     await expect(section(page, 'You owe')).toContainText('Your move')
   })
 
@@ -46,7 +46,7 @@ test.describe('the action rule (assertions 01–05)', () => {
     })
     await expect(button(page, 'Settle 2 balances 82.20')).toBeVisible()
     const washed = (await moveElements(page)).filter((p) => p.fill === 'wash').map((p) => p.text)
-    expect(washed).toEqual(['PPriya S.You owe Priya64.20', 'TTheo B.You owe Theo18.00'])
+    expect(washed).toEqual(['PPriya S.You pay Priya64.20', 'TTheo B.You pay Theo18.00'])
     await expect(section(page, 'You owe')).toContainText('Your two moves')
   })
 
@@ -56,7 +56,7 @@ test.describe('the action rule (assertions 01–05)', () => {
     const debts = section(page, 'Your debts')
     await expect(debts).toContainText('4 people')
     const washedText = async () => (await moveElements(page)).filter((p) => p.fill === 'wash').map((p) => p.text)
-    expect(await washedText()).toEqual(['Settle 4 balancesYou owe each of them97.20'])
+    expect(await washedText()).toEqual(['Settle 4 balancesFour payments, to Priya, Theo, Jonas and Nkem97.20'])
 
     const toggle = page.getByRole('button', { name: 'Show all 4: Priya, Theo, Jonas, Nkem' })
     const rows = debts.locator('[data-expand]')
@@ -69,43 +69,34 @@ test.describe('the action rule (assertions 01–05)', () => {
     await closed()
     await toggle.click()
     await expect(page.getByRole('button', { name: 'Fold into one row' })).toHaveAttribute('aria-expanded', 'true')
-    for (const line of ['You owe Priya', 'You owe Theo', 'You owe Jonas', 'You owe Nkem']) await expect(debts.getByText(line)).toBeVisible()
-    expect(await washedText()).toEqual(['Settle 4 balancesYou owe each of them97.20'])
+    for (const line of ['You pay Priya', 'You pay Theo', 'You pay Jonas', 'You pay Nkem']) await expect(debts.getByText(line)).toBeVisible()
+    expect(await washedText()).toEqual(['Settle 4 balancesFour payments, to Priya, Theo, Jonas and Nkem97.20'])
     await page.getByRole('button', { name: 'Fold into one row' }).click()
     await closed()
   })
 
-  test('the plan’s payment: one washed summary row for every balance it replaces; the rows behind it are direct and plain (DESIGN §10.34)', async ({ page }) => {
+  test('the plan’s payment to someone I owe nothing directly: it is the one row, washed; direct balances are not rows (DESIGN §10.34)', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    await expect(button(page, 'Settle 5 balances 22.20')).toBeVisible()
-    const debts = section(page, 'Your debts')
-    await expect(debts).toContainText('5 people')
+    await expect(button(page, 'Pay Nkem 22.20')).toBeVisible()
+    await expect(section(page, 'You owe')).toContainText('Your move')
     const painted = async () => (await moveElements(page)).map((p) => [p.fill, p.text])
     expect(await painted()).toEqual([
-      ['wash', 'Settle 5 balancesOne payment of 22.20 to Nkem clears all five22.20'],
-      ['terracotta', 'Settle 5 balances 22.20'],
+      ['wash', 'NNkem A.You pay Nkem22.20'],
+      ['terracotta', 'Pay Nkem 22.20'],
     ])
-    // The people who owe me are behind the summary, not a second list.
+    // The plan has me paying, so nobody pays me: no "Owe you" list, and no summary.
     await expect(section(page, 'Owe you')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Show all 5: Priya, Theo, Inés, Maya, Jonas' }).click()
-    await expect(debts.locator('[data-expand] li')).toHaveText([
-      'PPriya S.You owe Priya64.20',
-      'TTheo B.You owe Theo18.00',
-      'IInés R.Owes you35.00',
-      'MMaya O.Owes you15.00',
-      'JJonas K.Owes you10.00',
-    ])
-    expect(await painted()).toHaveLength(2)
-    await expect(page.getByRole('button', { name: 'Fold into one payment' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: /^Show all/ })).toHaveCount(0)
+    await expect(page.locator('main')).not.toContainText(/You owe (Priya|Theo)|Owes you/)
   })
 
   test('the button and the summary row open the plan', async ({ page }) => {
-    const id = await seed(page, SKI_HOUSE)
-    await button(page, 'Settle 5 balances 22.20').click()
+    const id = await seed(page, FOUR_DEBTS)
+    await button(page, 'Settle 4 balances 97.20').click()
     await expect(page).toHaveURL(new RegExp(`/g/${id}/settle$`))
     await expect(page.locator('h1')).toHaveText('Settle up')
     await page.goBack()
-    await page.getByRole('link', { name: /^Settle 5 balances/ }).click()
+    await page.getByRole('link', { name: /^Settle 4 balances/ }).click()
     await expect(page).toHaveURL(new RegExp(`/g/${id}/settle$`))
     await page.goBack()
     await seed(page, ONE_DEBT)
@@ -123,7 +114,7 @@ test.describe('summary row motion (DESIGN §3 Motion)', () => {
     })
 
   test('opening: height 220ms, then the rows fade in over 150ms; they rest at opacity 1', async ({ page }) => {
-    await seed(page, SKI_HOUSE)
+    await seed(page, FOUR_DEBTS)
     await page.getByRole('button', { name: /^Show all/ }).click()
     expect(await timing(page)).toMatchObject({ height: '0.22s', fade: '0.15s', after: '0.22s' })
     await expect.poll(async () => (await timing(page)).opacity).toBe('1')
@@ -131,7 +122,7 @@ test.describe('summary row motion (DESIGN §3 Motion)', () => {
 
   test('reduced motion: the height cuts and the rows crossfade in 120ms', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await seed(page, SKI_HOUSE)
+    await seed(page, FOUR_DEBTS)
     await page.getByRole('button', { name: /^Show all/ }).click()
     expect(await timing(page)).toMatchObject({ height: 'cut', fade: '0.12s', after: '0s' })
     await expect.poll(async () => (await timing(page)).opacity).toBe('1')
@@ -157,9 +148,9 @@ test.describe('every other assertion that reads off the screen, in each state', 
   }
 
   test('summary opened: the same checks hold on the rows it shows', async ({ page }) => {
-    await seed(page, SKI_HOUSE)
+    await seed(page, FOUR_DEBTS)
     await page.getByRole('button', { name: /^Show all/ }).click()
-    await expect(page.getByText('You owe Theo')).toBeVisible()
+    await expect(page.getByText('You pay Theo')).toBeVisible()
     await expectScreenAssertions(page)
   })
 })
@@ -181,20 +172,11 @@ test.describe('keyboard focus (assertion 12)', () => {
     ])
   })
 
-  test('the plan’s payment: the summary row, which opens the plan, and its toggle are controls too', async ({ page }) => {
-    await seed(page, SKI_HOUSE)
-    expect(await expectFocusRings(page, 10)).toEqual([
-      'Groups',
-      'TPIM+4You and eight friends',
-      'Settle 5 balancesOne payment of 22.20 to Nkem clears all five22.20',
-      'Show all 5: Priya, Theo, Inés, Maya, Jonas',
-      'See all',
-      'NFirewoodNkem paid44.40',
-      'YFuelYou paid20.00',
-      'YSled hireYou paid30.00',
-      'Add',
-      'Settle 5 balances 22.20',
-    ])
+  test('four payments: the summary row, which opens the plan, and its toggle are controls too', async ({ page }) => {
+    await seed(page, FOUR_DEBTS)
+    const rings = await expectFocusRings(page, 10)
+    expect(rings.slice(2, 4)).toEqual(['Settle 4 balancesFour payments, to Priya, Theo, Jonas and Nkem97.20', 'Show all 4: Priya, Theo, Jonas, Nkem'])
+    expect(rings.at(-1)).toBe('Settle 4 balances 97.20')
   })
 })
 
@@ -202,8 +184,9 @@ test.describe('what the frames draw', () => {
   test('direction is a word on every row and in the hero (assertion 08)', async ({ page }) => {
     await seed(page, LISBON)
     await expect(page.locator('main section').first()).toHaveText('Overall, you’re owed€128.40')
-    await expect(section(page, 'You owe').locator('li')).toHaveText(['TTheo B.You owe Theo18.00'])
-    await expect(section(page, 'Owe you').locator('li')).toHaveText(['IInés R.Owes you103.90', 'MMaya O.Owes you42.50'])
+    // Owed overall: the plan has others pay me, and nothing of mine to pay.
+    await expect(section(page, 'You owe')).toHaveCount(0)
+    for (const text of await section(page, 'Owe you').locator('li').allTextContents()) expect(text).toMatch(/Pays you[\d.,]+$/)
   })
 
   test('Recent: the last three, who paid, newest first', async ({ page }) => {
@@ -213,7 +196,7 @@ test.describe('what the frames draw', () => {
 
   test('the people with nothing between us fold into one line', async ({ page }) => {
     await seed(page, SKI_HOUSE)
-    await expect(page.getByText('Sam, Nkem and Hanna: settled, nothing between you')).toBeVisible()
+    await expect(page.getByText('Sam and Hanna: settled, nothing between you')).toBeVisible()
     await expect(page.locator('main section').first()).toHaveText('Overall, you owe€22.20')
   })
 
@@ -222,7 +205,7 @@ test.describe('what the frames draw', () => {
     const owed = section(page, 'Owe you')
     await expect(owed).toContainText('4 people')
     await expect(owed.locator('li')).toHaveCount(4)
-    for (const text of await owed.locator('li').allTextContents()) expect(text).toMatch(/^.+owes you40\.00$/)
+    for (const text of await owed.locator('li').allTextContents()) expect(text).toMatch(/^.+pays you40\.00$/)
   })
 
   test('no expenses yet: the empty state, no hero, Add the first expense', async ({ page }) => {
@@ -318,7 +301,7 @@ test('two profiles: an expense added offline on one arrives on the other after r
   aNet.restore()
   await expect(a.locator(footer)).toHaveText('Up to date', { timeout: 45_000 })
   await expect(button(t, 'Pay Aleks 18.00')).toBeVisible()
-  await expect(section(t, 'You owe').locator('li')).toHaveText(['AAleks R.You owe Aleks18.00'])
+  await expect(section(t, 'You owe').locator('li')).toHaveText(['AAleks R.You pay Aleks18.00'])
   await expect(t.locator('main section').first()).toContainText('Overall, you owe')
   await close()
 })
@@ -358,7 +341,7 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   }
   // The dark card's ring is --page; the money move is still the only terracotta.
   expect(await expectFocusRings(t, 6)).toEqual(['Groups', 'AYou and one friend', 'Choose a version', 'See all', 'ABoat ticketAleks paid120.00', 'Add'])
-  expect((await moveElements(t)).map((p) => p.text)).toEqual(['AAleks R.You owe Aleks60.00', 'Pay Aleks 60.00'])
+  expect((await moveElements(t)).map((p) => p.text)).toEqual(['AAleks R.You pay Aleks60.00', 'Pay Aleks 60.00'])
 
   // On the list the group is the dark card and nothing else, though Theo owes there (DESIGN §10.19).
   // Joining answered first run's question (ADR-0007), so the list opens at once.

@@ -319,8 +319,8 @@ test.describe('group list: the action and attend rules at group level (02-groups
     // One washed row and nothing else: the list has no money-move control (01, 02).
     const painted = await moveElements(page)
     expect(painted.map((p) => [p.tag, p.fill])).toEqual([['A', 'wash']])
-    expect(painted[0]?.text).toMatch(/Ski house, JanYou owe Nkem82\.20$/)
-    await expect(section(page, 'Ticking along').locator('li')).toHaveText([/Flat 4Jonas owes you46\.10$/])
+    expect(painted[0]?.text).toMatch(/Ski house, JanYou pay Nkem82\.20$/)
+    await expect(section(page, 'Ticking along').locator('li')).toHaveText([/Flat 4Jonas pays you46\.10$/])
 
     const settled = button(page, '1 settled group')
     await expect(settled).toHaveAttribute('aria-expanded', 'false')

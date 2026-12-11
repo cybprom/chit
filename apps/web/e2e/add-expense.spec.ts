@@ -94,7 +94,7 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
     // Whoever the line named owes the extra cent; the other owes the plain share.
     for (const name of ['Maya', 'Theo']) {
       const owes = line.includes(`${name}’s`) ? '14.17' : '14.16'
-      await expect(section(page, 'Owe you').filter({ hasText: name })).toHaveText(new RegExp(`Owes you${owes.replace('.', '\\.')}$`))
+      await expect(section(page, 'Owe you').filter({ hasText: name })).toHaveText(new RegExp(`Pays you${owes.replace('.', '\\.')}$`))
     }
   })
 
@@ -305,7 +305,7 @@ test.describe('add expense, its sheets (06-add-expense-sheet-*)', () => {
     await tap(page, split.getByRole('button', { name: 'Done' }))
     await expect(perHead(page)).toHaveText('10.00, just Theo.')
     await tap(page, button(page, 'Add 10.00'))
-    await expect(section(page, 'Owe you')).toHaveText(['TTheo B.Owes you10.00'])
+    await expect(section(page, 'Owe you')).toHaveText(['TTheo B.Pays you10.00'])
   })
 
   test('Split by amount: the button holds what is unassigned, and the blanks can take the rest (06-add-expense-exact-left-to-assign)', async ({ page }) => {
@@ -327,7 +327,7 @@ test.describe('add expense, its sheets (06-add-expense-sheet-*)', () => {
     await expect(row(page, 'Split')).toHaveText('SplitBy amount')
     await expect(perHead(page)).toHaveCount(0)
     await tap(page, button(page, 'Add 42.50'))
-    await expect(section(page, 'Owe you')).toHaveText(['TTheo B.Owes you22.50', 'MMaya O.Owes you8.00'])
+    await expect(section(page, 'Owe you')).toHaveText(['TTheo B.Pays you22.50', 'MMaya O.Pays you8.00'])
   })
 
   test('Split by amount: two left blank share the rest', async ({ page }) => {
@@ -358,7 +358,7 @@ test.describe('add expense, its sheets (06-add-expense-sheet-*)', () => {
     await expect(row(page, 'Split')).toHaveText('SplitBy percentage')
     await tap(page, button(page, 'Add 42.50'))
     await expect(section(page, 'Owe you')).toHaveCount(2)
-    for (const name of ['Maya O.', 'Theo B.']) await expect(section(page, 'Owe you').filter({ hasText: name })).toHaveText(/Owes you10\.6[23]$/)
+    for (const name of ['Maya O.', 'Theo B.']) await expect(section(page, 'Owe you').filter({ hasText: name })).toHaveText(/Pays you10\.6[23]$/)
   })
 
   test('Cancel on a sheet keeps what the form had', async ({ page }) => {

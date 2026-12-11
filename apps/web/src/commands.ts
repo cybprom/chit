@@ -51,7 +51,7 @@ export type AddState = {
 export function addCommand({ amountMinor, sharing, payerGap, splitGap, percent, digits, verb = 'Add', code, noRate = false }: AddState): FormCommand {
   if (amountMinor < 1) return { words: 'Type an amount', ready: false }
   if (sharing === 0) return { words: 'Pick who shared', ready: false }
-  if (noRate) return { words: 'Type a rate', ready: false }
+  if (noRate) return { words: 'Add a rate', ready: false }
   const add = { words: verb, amount: code === undefined ? amount(amountMinor, digits) : `${code} ${amount(amountMinor, digits)}`, ready: true }
   const split = assignCommand(splitGap, (n) => (percent ? `${amount(n, 2).replace(/\.?0+$/, '')}%` : amount(n, digits)), add)
   return paidCommand(payerGap, digits, split)
