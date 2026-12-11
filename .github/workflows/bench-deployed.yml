@@ -1,6 +1,6 @@
 name: Bench (deployed)
 
-# The reconnect storm and the wake benchmark against the benchmarks' Worker
+# The reconnect storm, the wake benchmark and the idle-tab check against the benchmarks' Worker
 # (apps/server/wrangler.bench.jsonc), run by hand. Every group a benchmark creates is deleted
 # after it, and the storm stops before a run that could pass `budget` SQLite rows written,
 # so a day's free allowance is never used up (ADR-0013). Results are the job's artifact.
@@ -24,6 +24,10 @@ on:
         description: Also run the wake benchmark (10,000 records; not counted in budget)
         type: boolean
         default: true
+      idle:
+        description: Also run the idle-tab check (300 records, 3 minutes idle, pinging; not counted in budget)
+        type: boolean
+        default: false
 
 jobs:
   bench:
@@ -47,7 +51,11 @@ jobs:
       - name: Wake from hibernation, 10,000 records
         if: inputs.wake
         run: node bench/wake.ts --url "$BENCH_URL" --delete | tee wake.txt
+      - name: An idle open tab, pinging
+        if: inputs.idle
+        run: node bench/idle.ts --url "$BENCH_URL" --delete | tee idle.txt
       - name: Reconnect storm, 30 phones
+        if: inputs.runs != '0'
         run: >
           node bench/storm.ts --url "$BENCH_URL" --delete --runs "${{ inputs.runs }}"
           --budget "${{ inputs.budget }}" --rows-per-record "${{ inputs.rows_per_record }}"
