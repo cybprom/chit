@@ -1,4 +1,4 @@
-// Fails if the development-only reply delay reaches production: the deployed wrangler
+// Fails if the development-only reply delay or the benchmarks' delete reaches production: the deployed wrangler
 // config, or the Worker bundle wrangler would deploy from it.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const MARKERS = ['DEV_REPLY_DELAY_MS', 'dev-worker', 'WebSocket.prototype.send']
+const MARKERS = ['DEV_REPLY_DELAY_MS', 'dev-worker', 'WebSocket.prototype.send', 'BENCH_TOKEN', 'bench-worker', 'deleteAll']
 
 export function leaks(source: string, text: string): string[] {
   return MARKERS.filter((marker) => text.includes(marker)).map((marker) => `${source} contains ${marker}`)

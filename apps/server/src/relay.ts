@@ -40,6 +40,12 @@ export const ATTACHMENT_BUDGET = 8192
 // How long a socket may stay unauthenticated (ARCHITECTURE §10).
 export const AUTH_TIMEOUT_MS = 10_000
 
+// Measured: fewer frames than 25, without the convergence tail of 100 (ADR-0013).
+export const COALESCE_MS = 50
+
+// How long a session owed a frame waits for one, as the client's watchdog does (ADR-0013).
+export const SESSION_STALL_MS = 15_000
+
 // By the server's clock, from when it first learned the invite (ADR-0007, ADR-0019).
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -47,13 +53,17 @@ export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 type Pending = { readonly nonce: string; readonly since: number; readonly group: string }
 type Bound = { readonly device: string; readonly member: string }
 // `peer: null`: the hello has not arrived, so the session is still in its handshake.
-type Attachment = { readonly auth: Pending | Bound; readonly peer: VersionVector | null }
-type Entry = { readonly session: Session; readonly auth: Bound }
+// `heard`: when the socket last sent a frame, by the server's clock.
+type Attachment = { readonly auth: Pending | Bound; readonly peer: VersionVector | null; readonly heard?: number }
+type Entry = { readonly session: Session; readonly auth: Bound; heard: number }
 
 export type RelayOptions = {
   readonly chunk?: number
   readonly now?: () => number
   readonly random?: (n: number) => Uint8Array
+  // Records ingested within this window reach each other socket together (ADR-0013).
+  readonly coalesceMs?: number
+  readonly setTimer?: (ms: number, fn: () => void) => void
 }
 
 const SCHEMA = [
@@ -91,7 +101,7 @@ const isObject = (x: unknown): x is { [k: string]: unknown } => typeof x === 'ob
 const isPending = (x: unknown): x is Pending => isObject(x) && typeof x.nonce === 'string' && typeof x.since === 'number' && typeof x.group === 'string'
 const isBound = (x: unknown): x is Bound => isObject(x) && typeof x.device === 'string' && typeof x.member === 'string'
 const isAttachment = (x: unknown): x is Attachment =>
-  isObject(x) && (isPending(x.auth) || isBound(x.auth)) && (x.peer === null || isObject(x.peer))
+  isObject(x) && (isPending(x.auth) || isBound(x.auth)) && (x.peer === null || isObject(x.peer)) && (x.heard === undefined || typeof x.heard === 'number')
 
 const isGenesis = (key: Uint8Array, salt: string | undefined, group: string): boolean => {
   const bytes = salt === undefined ? undefined : fromBase64Url(salt)
@@ -104,6 +114,10 @@ export class GroupRelay {
   readonly #chunk: number | undefined
   readonly #now: () => number
   readonly #random: (n: number) => Uint8Array
+  readonly #coalesceMs: number
+  readonly #setTimer: ((ms: number, fn: () => void) => void) | undefined
+  // Sockets owed what the set gained during the open window.
+  #due: Set<Socket> | undefined
   readonly #set = new RecordSet()
   readonly #devices = new Map<string, { readonly member: string; readonly key: string }>()
   readonly #revoked = new Set<string>()
@@ -122,6 +136,8 @@ export class GroupRelay {
     this.#chunk = options.chunk
     this.#now = options.now ?? (() => Date.now())
     this.#random = options.random ?? ((n) => crypto.getRandomValues(new Uint8Array(n)))
+    this.#setTimer = options.setTimer
+    this.#coalesceMs = options.setTimer === undefined ? 0 : (options.coalesceMs ?? 0)
     for (const statement of SCHEMA) sql.exec(statement)
     for (const row of sql.exec('SELECT id, member, key FROM devices')) this.#devices.set(String(row.id), { member: String(row.member), key: String(row.key) })
     for (const row of sql.exec('SELECT id FROM revoked_devices')) this.#revoked.add(String(row.id))
@@ -129,6 +145,10 @@ export class GroupRelay {
       const record: Record = JSON.parse(String(row.json))
       if (this.#set.ingest(record) !== 'added') throw new Error(`records: ${record.dot.replica}:${record.dot.seq} breaks the closed set`)
     }
+  }
+
+  get records(): number {
+    return this.#set.size
   }
 
   // A new socket, already accepted by the platform. It hears only the challenge until
@@ -148,6 +168,7 @@ export class GroupRelay {
     this.#check()
     const entry = this.#all().get(socket)
     if (entry !== undefined) {
+      entry.heard = this.#now()
       // A binary frame is not a frame of this protocol.
       this.#run(socket, entry, entry.session.frame(typeof data === 'string' ? data : ''))
       return
@@ -171,17 +192,18 @@ export class GroupRelay {
   }
 
 
-  // Closes every socket still unauthenticated after the timeout. Returns how long until the
-  // next one is due, if any is waiting.
+  // Closes every socket still unauthenticated after the timeout, and every session owed a
+  // frame that has heard none for the stall time. Returns how long until the next is due.
   expire(): number | undefined {
-    this.#all()
+    const sessions = this.#all()
     const now = this.#now()
     let next: number | undefined
-    for (const [socket, { since }] of [...this.#pending]) {
-      const left = since + AUTH_TIMEOUT_MS - now
+    const due = (socket: Socket, left: number) => {
       if (left <= 0) this.#close(socket, 'stalled')
       else next = Math.min(next ?? left, left)
     }
+    for (const [socket, { since }] of [...this.#pending]) due(socket, since + AUTH_TIMEOUT_MS - now)
+    for (const [socket, { session, heard }] of [...sessions]) if (session.awaiting()) due(socket, heard + SESSION_STALL_MS - now)
     return next
   }
 
@@ -232,7 +254,7 @@ export class GroupRelay {
 
   #admit(socket: Socket, auth: Bound): void {
     this.#pending.delete(socket)
-    const entry: Entry = { session: new Session('server', this.#set, this.#options()), auth }
+    const entry: Entry = { session: new Session('server', this.#set, this.#options()), auth, heard: this.#now() }
     this.#all().set(socket, entry)
     this.#run(socket, entry, entry.session.open())
   }
@@ -256,6 +278,7 @@ export class GroupRelay {
       // Not attached yet: accept() is about to take it.
       if (!isAttachment(saved)) continue
       const { auth, peer } = saved
+      const heard = saved.heard ?? this.#now()
       if (!isBound(auth)) {
         this.#pending.set(socket, auth)
         continue
@@ -265,10 +288,10 @@ export class GroupRelay {
         continue
       }
       if (peer === null) {
-        sessions.set(socket, { session: new Session('server', this.#set, this.#options()), auth })
+        sessions.set(socket, { session: new Session('server', this.#set, this.#options()), auth, heard })
         continue
       }
-      const entry: Entry = { session: Session.resume(this.#set, peer, this.#options()), auth }
+      const entry: Entry = { session: Session.resume(this.#set, peer, this.#options()), auth, heard }
       sessions.set(socket, entry)
       this.#run(socket, entry, entry.session.open())
     }
@@ -298,7 +321,7 @@ export class GroupRelay {
         if (!removed) this.#run(socket, entry, session.received(received))
         // Persist, acknowledge, then relay (ADR-0013). The platform holds outgoing frames
         // until the write is durable.
-        if (this.#set.size > before) for (const [other, theirs] of this.#all()) if (other !== socket) this.#run(other, theirs, theirs.session.grew())
+        if (this.#set.size > before) this.#relay(socket)
         if (removed) return
       } else {
         this.#close(socket, o.reason)
@@ -307,8 +330,32 @@ export class GroupRelay {
     }
     if (session.phase === 'closed') return
     const peer = session.phase === 'handshake' ? null : trimVector(session.peer(), ATTACHMENT_BUDGET - bytes({ auth, peer: null }))
-    const attachment: Attachment = { auth, peer }
+    const attachment: Attachment = { auth, peer, heard: entry.heard }
     socket.serializeAttachment(attachment)
+  }
+
+  // Every socket but the writer's is owed what the set gained: now, or when the window
+  // closes. A window lost to eviction loses nothing: a resumed session sends what it lacks.
+  #relay(from: Socket): void {
+    const setTimer = this.#setTimer
+    if (this.#coalesceMs <= 0 || setTimer === undefined) {
+      for (const [other, theirs] of this.#all()) if (other !== from) this.#run(other, theirs, theirs.session.grew())
+      return
+    }
+    const opening = this.#due === undefined
+    const due = this.#due ?? new Set<Socket>()
+    this.#due = due
+    for (const other of this.#all().keys()) if (other !== from) due.add(other)
+    if (!opening) return
+    setTimer(this.#coalesceMs, () => {
+      this.#due = undefined
+      if (this.#failed !== undefined) return
+      const sessions = this.#all()
+      for (const other of due) {
+        const theirs = sessions.get(other)
+        if (theirs !== undefined) this.#run(other, theirs, theirs.session.grew())
+      }
+    })
   }
 
   // As a Replica stores a chunk: all or nothing for a mismatch; otherwise every record

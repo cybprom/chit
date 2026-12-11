@@ -15,6 +15,7 @@
     "check:dev-only": "node scripts/check-dev-only.ts",
     "test": "vitest run",
     "bench:fold": "tsx bench/fold.ts",
+    "bench:storm": "node bench/storm.ts",
     "check:hermes": "node scripts/check-hermes.mjs",
     "test:e2e": "pnpm --filter chit-web --reporter=append-only test:e2e"
   },

@@ -94,6 +94,66 @@ describe('backoffDelay (ADR-0013)', () => {
   })
 })
 
+// Many drivers lose the server at the same instant and every attempt is refused. Times
+// are the fake clock's, in ms, of each driver's connects.
+const storm = async (drivers: number, backoff: { base: number; cap: number }, until: number) => {
+  const runtime = new ManualRuntime(11)
+  const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, signer: new MemorySigner('r0') }, { name: 'Lisbon', currency: 'EUR', member: 'Maya' })
+  const times: number[][] = []
+  for (let i = 0; i < drivers; i++) {
+    const mine: number[] = []
+    times.push(mine)
+    const transport = {
+      connect: (_url: string, on: { open(): void; message(text: string): void; close(reason: string): void }) => {
+        mine.push(runtime.now())
+        later(() => on.close('going away'))
+        return { send: () => undefined, close: () => undefined }
+      },
+    }
+    new SyncDriver(replica, { transport, runtime, url: 'x', backoff, stallMs: 10_000_000 }).start()
+  }
+  for (let t = 0; t < until; t++) {
+    runtime.advance(1)
+    for (let i = 0; i < 4; i++) await Promise.resolve()
+  }
+  return times
+}
+
+describe('reconnecting after the server goes away (ADR-0013)', () => {
+  const backoff = { base: 100, cap: 1600 }
+
+  it('waits less than the exponential cap before each retry, growing until it is reached', async () => {
+    const times = await storm(50, backoff, 12_000)
+    let attempts = 0
+    for (const mine of times) {
+      for (let k = 1; k < mine.length; k++) {
+        const gap = (mine[k] ?? 0) - (mine[k - 1] ?? 0)
+        expect(gap).toBeLessThanOrEqual(Math.min(backoff.cap, backoff.base * 2 ** (k - 1)))
+        attempts += 1
+      }
+    }
+    // Retries that reached the cap: the window grew through every attempt before it.
+    const late = times.flatMap((mine) => mine.slice(6).map((t, k) => t - (mine[k + 5] ?? 0)))
+    expect(late.length).toBeGreaterThan(100)
+    expect(Math.max(...late)).toBeGreaterThan(backoff.cap * 0.9)
+    expect(attempts).toBeGreaterThan(50 * 8)
+  })
+
+  it('spreads the first retries of a crowd across the whole window instead of a wave', async () => {
+    const n = 400
+    const times = await storm(n, backoff, 120)
+    const first = times.map((mine) => (mine[1] ?? Number.NaN) - (mine[0] ?? 0))
+    expect(first.every((gap) => gap >= 0 && gap <= backoff.base)).toBe(true)
+    const buckets = [0, 0, 0, 0]
+    for (const gap of first) buckets[Math.min(3, Math.floor(gap / 25))] = (buckets[Math.min(3, Math.floor(gap / 25))] ?? 0) + 1
+    for (const count of buckets) expect(count).toBeGreaterThan(n * 0.18)
+    // No single millisecond takes more than a small share of the crowd.
+    const perMs = new Map<number, number>()
+    for (const gap of first) perMs.set(gap, (perMs.get(gap) ?? 0) + 1)
+    expect(Math.max(...perMs.values())).toBeLessThan(n * 0.04)
+  })
+})
+
 describe('two devices through the hub', () => {
   it('converge, writing before and after connecting', async () => {
     const w = await world(2, hubWith())

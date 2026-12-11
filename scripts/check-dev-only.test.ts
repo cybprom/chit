@@ -8,6 +8,8 @@ describe('check-dev-only', () => {
   it('finds the reply delay in the development config and entry, where it belongs', () => {
     expect(leaks('dev config', read('wrangler.dev.jsonc'))).not.toEqual([])
     expect(leaks('dev entry', read('src/dev-worker.ts'))).not.toEqual([])
+    expect(leaks('bench config', read('wrangler.bench.jsonc'))).not.toEqual([])
+    expect(leaks('bench entry', read('src/bench-worker.ts'))).not.toEqual([])
   })
 
   it('passes the production config and the code it deploys', () => {

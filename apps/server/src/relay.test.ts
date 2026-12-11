@@ -20,7 +20,7 @@ import {
 } from 'chit-ledger'
 import { describe, expect, it } from 'vitest'
 import { nodeSql } from './node-sql.ts'
-import { ATTACHMENT_BUDGET, AUTH_TIMEOUT_MS, CLOSE_CODE, GroupRelay, INVITE_TTL_MS, trimVector } from './relay.ts'
+import { ATTACHMENT_BUDGET, AUTH_TIMEOUT_MS, CLOSE_CODE, GroupRelay, INVITE_TTL_MS, SESSION_STALL_MS, trimVector } from './relay.ts'
 import type { Socket, Sql } from './sql.ts'
 
 // A device: a real non-extractable P-256 key, as the web Signer holds one.
@@ -65,6 +65,9 @@ class Server {
   readonly sockets = new Set<FakeSocket>()
   readonly queue: (() => void)[] = []
   clock = 1_000_000
+  coalesceMs = 0
+  // The relay's timers, by this server's clock. A sleep loses them, as eviction would.
+  readonly timers: { at: number; fn: () => void }[] = []
   // A connected device that writes the invites later devices redeem.
   inviter: Client | undefined
   relay: GroupRelay
@@ -86,11 +89,34 @@ class Server {
   }
 
   #start(): GroupRelay {
-    return new GroupRelay(this.sql, () => [...this.sockets].filter((s) => s.closed === undefined), { chunk: 3, now: () => this.clock })
+    return new GroupRelay(this.sql, () => [...this.sockets].filter((s) => s.closed === undefined), {
+      chunk: 3,
+      now: () => this.clock,
+      coalesceMs: this.coalesceMs,
+      setTimer: (ms, fn) => this.timers.push({ at: this.clock + ms, fn }),
+    })
+  }
+
+  coalesce(ms: number): void {
+    this.coalesceMs = ms
+    this.relay = this.#start()
+  }
+
+  // Moves the clock on, firing the timers that fall due, then delivers what they sent.
+  advance(ms: number): void {
+    this.clock += ms
+    for (;;) {
+      const due = this.timers.filter((t) => t.at <= this.clock).sort((a, b) => a.at - b.at)[0]
+      if (due === undefined) break
+      this.timers.splice(this.timers.indexOf(due), 1)
+      due.fn()
+      this.flush()
+    }
   }
 
   // The object sleeps with its sockets open, and wakes as a new instance.
   hibernate(): void {
+    this.timers.length = 0
     this.relay = this.#start()
   }
 
@@ -431,6 +457,155 @@ describe('hibernation (ADR-0017)', () => {
     const r = await raw(server, vector)
     expect(r.socket.closed).toBeUndefined()
     expect(r.socket.attachmentBytes()).toBeLessThanOrEqual(ATTACHMENT_BUDGET)
+  })
+})
+
+describe('broadcast coalescing (ADR-0013)', () => {
+  const WINDOW = 25
+  const settle = (server: Server) => {
+    for (let i = 0; i < 10; i++) {
+      server.flush()
+      server.advance(WINDOW)
+    }
+  }
+  const four = async () => {
+    const server = await Server.create()
+    server.coalesce(WINDOW)
+    const clients: Client[] = []
+    for (let i = 0; i < 4; i++) {
+      clients.push(await Client.join(server, { member: `m${i + 1}` }))
+      settle(server)
+    }
+    const [a, b, c, d] = clients
+    if (a === undefined || b === undefined || c === undefined || d === undefined) throw new Error('unreachable')
+    return { server, a, b, c, d }
+  }
+  const recordFrames = (socket: FakeSocket, from: number) => socket.frames().slice(from).filter((f) => f.t === 'records')
+
+  it('relays writes from several devices within the window to a live device in one frame', async () => {
+    const { server, a, b, c, d } = await four()
+    const from = d.socket.sent.length
+    const written = [a.write(), b.write(), c.write()]
+    server.flush()
+    expect(recordFrames(d.socket, from)).toEqual([])
+    expect(server.timers).toHaveLength(1)
+    server.advance(WINDOW)
+    const frames = recordFrames(d.socket, from)
+    expect(frames).toHaveLength(1)
+    for (const record of written) expect(d.set.get(record.dot)).toEqual(record)
+  })
+
+  it('acknowledges each writer at once; only the relay waits (persist, ack, relay)', async () => {
+    const { server, a } = await four()
+    const record = a.write()
+    server.flush()
+    expect(seqOf(a.session.peer(), a.name)).toBe(record.dot.seq)
+  })
+
+  it('relays at once with no window', async () => {
+    const server = await Server.create()
+    const a = await Client.join(server)
+    const b = await Client.join(server)
+    server.flush()
+    const record = a.write()
+    server.flush()
+    expect(b.set.get(record.dot)).toEqual(record)
+    expect(server.timers).toEqual([])
+  })
+
+  it('sends nothing to a socket that closed during the window, and relays to the rest', async () => {
+    const { server, a, c, d } = await four()
+    const record = a.write()
+    server.flush()
+    d.socket.close(1001, 'gone')
+    server.relay.closed(d.socket)
+    server.advance(WINDOW)
+    expect(c.set.get(record.dot)).toEqual(record)
+    expect(d.set.get(record.dot)).toBeUndefined()
+  })
+
+  it('still relays what the window held when the object sleeps through it', async () => {
+    const { server, a, b, d } = await four()
+    const first = a.write()
+    server.flush()
+    server.hibernate()
+    const second = b.write()
+    settle(server)
+    expect(d.set.get(first.dot)).toEqual(first)
+    expect(d.set.get(second.dot)).toEqual(second)
+  })
+})
+
+describe('a session owed a frame (ADR-0013)', () => {
+  it('is closed with stalled when a bound socket never says hello, and the others are not', async () => {
+    const server = await Server.create()
+    const a = await Client.join(server)
+    server.flush()
+    const socket = open(server)
+    await admit(server, socket, await device(), 'm1')
+    server.flush()
+    server.clock += SESSION_STALL_MS - 1
+    server.relay.expire()
+    expect(socket.closed).toBeUndefined()
+    server.clock += 1
+    server.relay.expire()
+    expect(socket.closed).toEqual({ code: CLOSE_CODE, reason: 'stalled' })
+    expect(a.socket.closed).toBeUndefined()
+  })
+
+  it('is closed with stalled when a chunk it was sent is never acknowledged; an idle live one is not', async () => {
+    const server = await Server.create()
+    const a = await Client.join(server)
+    for (let i = 0; i < 6; i++) a.write()
+    server.flush()
+    const r = await raw(server)
+    expect(r.frames().filter((f) => f.t === 'records')).toHaveLength(1)
+    server.clock += SESSION_STALL_MS
+    expect(server.relay.expire()).toBeUndefined()
+    expect(r.socket.closed).toEqual({ code: CLOSE_CODE, reason: 'stalled' })
+    expect(a.socket.closed).toBeUndefined()
+  })
+
+  it('waits again from every frame it hears', async () => {
+    const server = await Server.create()
+    const a = await Client.join(server)
+    for (let i = 0; i < 6; i++) a.write()
+    server.flush()
+    const r = await raw(server)
+    server.clock += SESSION_STALL_MS - 1000
+    // An ack that confirms nothing still shows the client is there.
+    r.say({ t: 'ack', vector: {} })
+    server.clock += SESSION_STALL_MS - 1000
+    expect(server.relay.expire()).toBe(1000)
+    expect(r.socket.closed).toBeUndefined()
+    server.clock += 1000
+    server.relay.expire()
+    expect(r.socket.closed).toEqual({ code: CLOSE_CODE, reason: 'stalled' })
+  })
+
+  it('keeps the wait across a sleep', async () => {
+    const server = await Server.create()
+    const a = await Client.join(server)
+    for (let i = 0; i < 6; i++) a.write()
+    server.flush()
+    const r = await raw(server)
+    server.clock += SESSION_STALL_MS / 2
+    server.hibernate()
+    server.clock += SESSION_STALL_MS / 2
+    server.relay.expire()
+    expect(r.socket.closed).toEqual({ code: CLOSE_CODE, reason: 'stalled' })
+    expect(a.socket.closed).toBeUndefined()
+  })
+
+  it('says when the next deadline falls, a stall or an unanswered challenge', async () => {
+    const server = await Server.create()
+    const a = await Client.join(server)
+    for (let i = 0; i < 6; i++) a.write()
+    server.flush()
+    await raw(server)
+    server.clock += 8000
+    open(server)
+    expect(server.relay.expire()).toBe(SESSION_STALL_MS - 8000)
   })
 })
 

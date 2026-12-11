@@ -1,7 +1,7 @@
 // One Durable Object per group (ADR-0008). Hibernatable sockets: the platform keeps them
 // open while this object is evicted, and the constructor runs again on the next event.
 import { DurableObject } from 'cloudflare:workers'
-import { GroupRelay } from './relay.ts'
+import { COALESCE_MS, GroupRelay } from './relay.ts'
 import { groupFrom } from './route.ts'
 import type { Sql } from './sql.ts'
 
@@ -9,11 +9,13 @@ export type Env = { readonly GROUPS: DurableObjectNamespace<GroupObject> }
 
 export class GroupObject extends DurableObject<Env> {
   #relay: GroupRelay
-  #timer: ReturnType<typeof setTimeout> | undefined
+  #timer: { readonly handle: ReturnType<typeof setTimeout>; readonly at: number } | undefined
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     this.#relay = this.#start()
+    // One line per start or wake from hibernation, for `wrangler tail` (ADR-0017).
+    console.log(JSON.stringify({ start: { records: this.#relay.records, sockets: ctx.getWebSockets().length } }))
   }
 
   #start(): GroupRelay {
@@ -21,7 +23,10 @@ export class GroupObject extends DurableObject<Env> {
       exec: (query, ...bindings) => this.ctx.storage.sql.exec(query, ...bindings),
       transaction: (fn) => this.ctx.storage.transactionSync(fn),
     }
-    return new GroupRelay(sql, () => this.ctx.getWebSockets())
+    return new GroupRelay(sql, () => this.ctx.getWebSockets(), {
+      coalesceMs: COALESCE_MS,
+      setTimer: (ms, fn) => setTimeout(() => void this.#guard(fn), ms),
+    })
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -57,12 +62,16 @@ export class GroupObject extends DurableObject<Env> {
     }
   }
 
-  // Closes sockets that never authenticated, then waits for the next one due. A timer, not
-  // an alarm, so no storage write; every event sweeps too, in case eviction lost it (ADR-0018).
+  // Closes sockets that never authenticated and sessions that stalled, then waits for the
+  // next one due. A timer, not an alarm, so no storage write; every event sweeps too, in
+  // case eviction lost it (ADR-0013, ADR-0018).
   #sweep(): void {
     const next = this.#relay.expire()
-    if (next === undefined || this.#timer !== undefined) return
-    this.#timer = setTimeout(() => {
+    if (next === undefined) return
+    const at = Date.now() + next
+    if (this.#timer !== undefined && this.#timer.at <= at) return
+    if (this.#timer !== undefined) clearTimeout(this.#timer.handle)
+    const handle = setTimeout(() => {
       this.#timer = undefined
       try {
         this.#sweep()
@@ -70,5 +79,6 @@ export class GroupObject extends DurableObject<Env> {
         this.ctx.abort(error instanceof Error ? error.message : 'relay failed')
       }
     }, next)
+    this.#timer = { handle, at }
   }
 }

@@ -1,0 +1,13 @@
+// Benchmarks only (bench/storm.ts, bench/wake.ts): the production Worker behind an entry
+// that can delete a benchmark's group. A separate Worker and Durable Object namespace, so
+// benchmarks never touch real groups. Never the production config.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "tally-sync-bench",
+  "main": "src/bench-worker.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [{ "name": "GROUPS", "class_name": "GroupObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GroupObject"] }]
+}

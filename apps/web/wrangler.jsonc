@@ -1,0 +1,12 @@
+// The built PWA as Workers static assets, no script. Build with VITE_SYNC_URL set to the
+// deployed relay first (`pnpm --filter chit-web deploy`).
+{
+  "$schema": "../server/node_modules/wrangler/config-schema.json",
+  "name": "tally",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // Every route is the shell; the client routes (ADR-0011).
+    "not_found_handling": "single-page-application"
+  }
+}
