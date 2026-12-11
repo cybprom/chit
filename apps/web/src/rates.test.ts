@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageWords, converted, daysOld, readTable, suggestedRate } from './rates.ts'
+import { ageWords, converted, daysOld, rateDate, readTable, suggestedRate } from './rates.ts'
 
 const TABLE = { date: '2026-12-10', base: 'EUR', rates: { CHF: '0.938622', NGN: '1492.33', JPY: '163.94' } }
 
@@ -10,6 +10,15 @@ describe('the rate table, as fetched or as cached', () => {
     expect(readTable({ ...TABLE, base: 7 })).toBeUndefined()
     expect(readTable({ ...TABLE, rates: { CHF: 0.9 } })).toBeUndefined()
     expect(readTable(null)).toBeUndefined()
+  })
+
+  it('dates a currency by its own date where the source gives one, else the table’s; keeps the source', () => {
+    const dated = { ...TABLE, source: 'frankfurter', date: '2026-12-11', dates: { CHF: '2026-12-11', NGN: '2026-12-09' } }
+    expect(readTable(dated)).toEqual(dated)
+    expect(rateDate(dated, 'NGN')).toBe('2026-12-09')
+    expect(rateDate(dated, 'JPY')).toBe('2026-12-11')
+    expect(rateDate(TABLE, 'CHF')).toBe('2026-12-10')
+    expect(readTable({ ...TABLE, dates: { CHF: 'soon' } })).toBeUndefined()
   })
 
   it('suggests "1 CHF = x EUR" by inverting the group currency’s table, to six significant digits', () => {

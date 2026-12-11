@@ -18,7 +18,7 @@ import { Keypad } from '../ui/Keypad.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
 import { Sheet, SheetFrame } from '../ui/Sheet.tsx'
-import { ageWords, converted, daysOld, suggestedRate } from '../rates.ts'
+import { ageWords, converted, daysOld, rateDate, suggestedRate } from '../rates.ts'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { CancelBar, trails } from '../ui/TopBar.tsx'
 import { type Segment, Sentence, Words } from '../ui/Words.tsx'
@@ -153,7 +153,7 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
   const rate = foreign ? (typedRate?.rate ?? suggestion) : undefined
   const ratio = rate === undefined ? undefined : ratioOf(rate)
   const source: RateSource = typedRate?.source ?? 'feed'
-  const age = table === undefined ? undefined : daysOld(table.date, today)
+  const age = table === undefined ? undefined : daysOld(rateDate(table, code), today)
   const people = [...view.members.filter((m) => m.id === me), ...view.members.filter((m) => m.id !== me)]
   const ids = people.map((p) => p.id)
   const short = shortNames(people, me)

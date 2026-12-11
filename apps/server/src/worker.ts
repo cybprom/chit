@@ -9,7 +9,7 @@ export { GroupObject }
 export default {
   async fetch(request, env): Promise<Response> {
     const cache = caches.default
-    const rates = await ratesResponse(request, (url) => fetch(url), { match: (key) => cache.match(key), put: (key, response) => cache.put(key, response) })
+    const rates = await ratesResponse(request, new Date().toISOString().slice(0, 10), (url) => fetch(url), { match: (key) => cache.match(key), put: (key, response) => cache.put(key, response) })
     if (rates !== undefined) return rates
     const group = groupFrom(request.url)
     if (group === undefined) return new Response('not found', { status: 404 })

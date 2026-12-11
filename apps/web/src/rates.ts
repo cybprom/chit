@@ -3,8 +3,15 @@
 // inverting it. Exact ratios throughout, never a float (I7).
 import { convert, decimalOf, exponentOf, minorRate, ratioOf } from 'chit-ledger'
 
-// 1 `base` = rates[code] of code, as the Worker sends it; `date`: the feed's day.
-export type RateTable = { readonly date: string; readonly base: string; readonly rates: { readonly [code: string]: string } }
+// 1 `base` = rates[code] of code, as the Worker sends it; `date`: the source's newest day,
+// `dates`: each code's own, where the source gives one (ADR-0006, 2026-12-11).
+export type RateTable = {
+  readonly date: string
+  readonly base: string
+  readonly rates: { readonly [code: string]: string }
+  readonly dates?: { readonly [code: string]: string }
+  readonly source?: string
+}
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -13,8 +20,19 @@ export function readTable(x: unknown): RateTable | undefined {
   const { date, base, rates } = x as { date?: unknown; base?: unknown; rates?: unknown }
   if (typeof date !== 'string' || !DATE.test(date) || typeof base !== 'string' || typeof rates !== 'object' || rates === null) return undefined
   if (!Object.values(rates).every((v) => typeof v === 'string')) return undefined
-  return { date, base, rates: rates as { [code: string]: string } }
+  const { dates, source } = x as { dates?: unknown; source?: unknown }
+  if (dates !== undefined && (typeof dates !== 'object' || dates === null || !Object.values(dates).every((v) => typeof v === 'string' && DATE.test(v)))) return undefined
+  return {
+    date,
+    base,
+    rates: rates as { [code: string]: string },
+    ...(dates === undefined ? {} : { dates: dates as { [code: string]: string } }),
+    ...(typeof source === 'string' ? { source } : {}),
+  }
 }
+
+// The day a currency's rate is from: its own where given, else the table's.
+export const rateDate = (table: RateTable, code: string): string => table.dates?.[code] ?? table.date
 
 // "1 `from` = x base", to six significant digits; undefined if the table has no rate for it.
 export function suggestedRate(table: RateTable, from: string): string | undefined {
