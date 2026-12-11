@@ -111,3 +111,25 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 
 ## 11–13 Reference
 - 11-interaction-states, 11-long-text (how long names, labels and totals behave), 12-wide-balance-laptop, 13-tokens (the specification)
+
+## 14 Install guide
+Why: a phone is much less likely to wipe the storage of an app on the Home Screen than a browser tab's, so installing protects entries not yet sent. The guide is always quiet: a white card or a plain row, never terracotta, never a money move, never full screen.
+- The card appears on the balance after the first expense is saved, above Add / Settle, and only when Tally is not installed. It says "Add Tally to your Home Screen", then "So this phone keeps your entries safe.", with "Show me how" (or "Install Tally" on Android), "Not now" and a dismiss ×.
+- Flow: iPhone (Safari)
+  1. 14-install-1-card — tap "Show me how"
+  2. 14-install-ios-2-steps-sheet — a sheet with three numbered steps, each with a small drawing of the real control (Share button, "Add to Home Screen" row, "Add"). Tap "Got it"
+  3. 14-install-ios-3-tap-share — Safari's bottom bar; tap Share
+  4. 14-install-ios-4-add-to-home-screen — Safari's share sheet; tap "Add to Home Screen"
+  5. 14-install-ios-5-tap-add — the system "Add to Home Screen" screen; tap "Add"
+  6. 14-install-ios-6-on-home-screen — Tally's icon on the Home Screen
+- Flow: Android (Chrome)
+  1. 14-install-android-1-card — tap "Install Tally"
+  2. 14-install-android-2-browser-prompt — Chrome's own install prompt; tap Install
+  3. 14-install-android-3-installed — opens as an app with no card; the footer is the normal sync footer ("Saved on this phone" etc.)
+- Standalone: 14-install-already-installed — already installed: nothing shows (the footer is the normal sync footer)
+- Once Tally is installed, nothing about installing shows anywhere: no card, no footer wording, no row in your person sheet, no line on the storage-risk card.
+- Flow: not now
+  1. 14-install-not-now-1-tap-not-now — tap "Not now" (or ×)
+  2. 14-install-not-now-2-card-gone — the card is gone and doesn't come back on the balance. Tap the header circles, then You
+  3. 14-install-not-now-3-your-person-sheet — your own person sheet keeps a quiet "Add to Home Screen" row under "Edit your name". It opens the same guide (the steps sheet on iPhone, the browser prompt on Android). The row is hidden once Tally is installed.
+- Standalone: 14-install-storage-risk-not-installed — the dark storage-risk card (10-sync-5) gains one line when Tally isn't installed: "Adding Tally to your Home Screen helps this phone keep them." with "Show me how", which opens the guide
