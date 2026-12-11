@@ -34,6 +34,13 @@ describe('add expense: the button repeats the amount (06-add-expense-*, assertio
     expect(addCommand({ ...add, amountMinor: 0, verb: 'Save' })).toEqual({ words: 'Type an amount', ready: false })
   })
 
+  it('in another currency, names it by code, and asks for a rate before anything else adds up (06-add-expense-other-currency)', () => {
+    expect(addCommand({ ...add, amountMinor: 4502, code: 'CHF' })).toEqual({ words: 'Add', amount: 'CHF 45.02', ready: true })
+    expect(addCommand({ ...add, amountMinor: 4502, code: 'CHF', noRate: true })).toEqual({ words: 'Type a rate', ready: false })
+    expect(addCommand({ ...add, amountMinor: 0, code: 'CHF', noRate: true })).toEqual({ words: 'Type an amount', ready: false })
+    expect(addCommand({ ...add, amountMinor: 4502, code: 'CHF', noRate: true, sharing: 0 })).toEqual({ words: 'Pick who shared', ready: false })
+  })
+
   it('asks for the amount first, then who shared (06-add-expense-empty, -pick-who-shared)', () => {
     expect(addCommand({ ...add, amountMinor: 0, sharing: 0 })).toEqual({ words: 'Type an amount', ready: false })
     expect(addCommand({ ...add, sharing: 0 })).toEqual({ words: 'Pick who shared', ready: false })

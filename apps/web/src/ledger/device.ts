@@ -17,6 +17,13 @@ const SYNC_BASE = import.meta.env.VITE_SYNC_URL ?? 'ws://127.0.0.1:8787/g/'
 
 export type Ledger = { readonly replica: Replica; readonly sync: SyncStore; readonly driver: SyncDriver }
 
+// The rate proxy beside the sync relay (ADR-0006): ws(s)://host/g/ becomes http(s)://host/rates/.
+export const ratesUrl = (code: string): string => new URL(`/rates/${code}`, SYNC_BASE.replace(/^ws/, 'http')).toString()
+// The last table fetched for a currency, kept in storage meta with its own date.
+const ratesKey = (code: string): string => `rates:${code}`
+export const storedRates = async (code: string): Promise<string | undefined> => (await device()).storage.getMeta(ratesKey(code))
+export const saveRates = async (code: string, text: string): Promise<void> => (await device()).storage.setMeta(ratesKey(code), text)
+
 let options: Promise<ReplicaOptions> | undefined
 const ledgers = new Map<GroupId, Promise<Ledger>>()
 

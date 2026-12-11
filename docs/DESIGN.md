@@ -1408,7 +1408,11 @@ For each: what is missing, and the principle that should guide the choice.
     (`06-add-expense-other-currency`, "About €47.95 at today's rate, fixed when you add
     it"). Not drawn: a foreign expense on detail and in lists; entering a rate by hand when
     none is cached. Principle: the group-currency figure is the value; the original amount
-    and rate are a `type-secondary` line under it.
+    and rate are a `type-secondary` line under it. **Decided (owner, 2026-12-11):** a
+    fetched rate is a suggestion that fills a field the person can change, and the screen
+    says how old it is ("at today's rate", "at the rate from 3 days ago"). The currency
+    sheet suggests the group's currency and the currencies used in this group, with no home
+    currency and no "last week".
 
 15. **Join preview data.** `04-join-1` and the invite message say "4 expenses are already
     waiting" before the phone has reached the group. That can only come from the invite

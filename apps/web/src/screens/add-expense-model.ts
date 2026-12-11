@@ -1,8 +1,8 @@
 // Add expense as data (06-add-expense-*): the amount as typed, the drafts its sheets edit,
 // and the sentences they say. Money stays integer minor units; typed text is joined as
 // digits, never parsed as a float (I7).
-import type { ExpenseInput, MemberId, Money, Payer, Share, SplitInput, Values } from 'chit-ledger'
-import { splitEqually } from 'chit-ledger'
+import type { ExpenseInput, MemberId, Money, Payer, Ratio, Share, SplitInput, Values } from 'chit-ledger'
+import { exponentOf, majorRate, splitEqually } from 'chit-ledger'
 import { amount } from '../format.ts'
 import type { Segment } from '../ui/Words.tsx'
 
@@ -202,10 +202,23 @@ export function draftsOf(money: Money, ids: readonly MemberId[], digits: number)
   return { entry: text(money.amountMinor), payers, split }
 }
 
+// Money in another currency as the core takes it back: its code and its rate in major units,
+// exactly (ADR-0006). Undefined when its rate is to a currency the group no longer uses.
+export function currencyInput(money: Money, group: string): { readonly currency?: string; readonly rate?: Ratio } | undefined {
+  if (money.currency === group) return {}
+  const from = exponentOf(money.currency)
+  const to = exponentOf(group)
+  if (money.rate?.to !== group || from === undefined || to === undefined) return undefined
+  return { currency: money.currency, rate: majorRate(money.rate, from, to) }
+}
+
 // What "Put it back" writes: the values as they were, through the form's own drafts.
-export function inputOf({ money, words }: Values, ids: readonly MemberId[], digits: number): ExpenseInput {
+export function inputOf({ money, words }: Values, ids: readonly MemberId[], digits: number, group: string): ExpenseInput | undefined {
+  const currency = currencyInput(money, group)
+  if (currency === undefined) return undefined
   const drafts = draftsOf(money, ids, digits)
   return {
+    ...currency,
     amountMinor: money.amountMinor,
     payers: payersOf(drafts.payers, money.amountMinor, ids, digits),
     split: splitInput(drafts.split, ids, digits),
@@ -213,4 +226,30 @@ export function inputOf({ money, words }: Values, ids: readonly MemberId[], digi
     date: words.date,
     ...(words.note === undefined ? {} : { note: words.note }),
   }
+}
+
+// A typed amount kept to another currency's minor digits, as if typed in it.
+export function reDigit(entry: string, digits: number): string {
+  const [whole = '', fraction] = entry.split('.')
+  if (fraction === undefined || digits === 0) return whole
+  return `${whole}.${fraction.slice(0, digits)}`
+}
+
+export type CurrencyChoice = { readonly code: string; readonly name: string }
+
+// The currency sheet (06-add-expense-sheet-currency): the group's currency, then those other
+// expenses here used, newest first; the rest by code. No reason the app cannot show to be
+// true (owner, 2026-12-11: no home currency, no "last week").
+export function currencyChoices(
+  group: string,
+  used: readonly { readonly currency: string; readonly added: number }[],
+  names: readonly CurrencyChoice[],
+): { readonly suggested: readonly (CurrencyChoice & { readonly line: string })[]; readonly rest: readonly CurrencyChoice[] } {
+  const nameOf = (code: string) => names.find((c) => c.code === code)?.name ?? code
+  const here = [...used]
+    .sort((a, b) => b.added - a.added)
+    .map((u) => u.currency)
+    .filter((code, i, all) => code !== group && all.indexOf(code) === i && names.some((c) => c.code === code))
+  const suggested = [{ code: group, name: nameOf(group), line: 'This group’s currency' }, ...here.map((code) => ({ code, name: nameOf(code), line: 'Used in this group' }))]
+  return { suggested, rest: names.filter((c) => !suggested.some((s) => s.code === c.code)) }
 }

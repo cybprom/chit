@@ -172,13 +172,15 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
     await expect(button(page, 'Add the first expense')).toBeVisible()
   })
 
-  test('the currency chip opens the currency sheet, which holds the group’s currency', async ({ page }) => {
+  test('the currency chip opens the currency sheet: the group’s currency suggested, then every currency, and the note (06-add-expense-sheet-currency)', async ({ page }) => {
     await addScreen(page)
     await tap(page, button(page, 'Currency, EUR'))
     const currency = sheet(page, 'Currency')
     await expect(currency).toHaveCSS('translate', 'none')
     await expect(currency.getByRole('button', { name: /^EUR/ })).toHaveAttribute('aria-current', 'true')
-    await expect(currency.locator('li')).toHaveText(['EUREuroThis group’s currency'])
+    await expect(currency.getByRole('region', { name: 'Suggested' }).locator('li')).toHaveText(['EUREuroThis group’s currency'])
+    await expect(currency.getByRole('region', { name: 'All currencies' }).locator('li').first()).toHaveText(/^AED/)
+    await expect(currency).toContainText('Paid in another currency? Tally keeps the amount you typed and converts it for everyone at the rate fixed when you add it.')
     await expectScreenAssertions(page)
     await tap(page, currency.getByRole('button', { name: /^EUR/ }))
     await expect(currency).toHaveCount(0)

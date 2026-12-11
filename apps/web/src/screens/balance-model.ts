@@ -1,6 +1,7 @@
 // What the balance screen shows, as data (05-balance-*). Signal colour comes only from the
 // obligation passed in (DESIGN §10.1).
 import { compareText, type CountedExpenseView, type Debt, type MemberId, type View } from 'chit-ledger'
+import { rowMoney } from '../expense.ts'
 import { amount, currencyOf, firstName } from '../format.ts'
 import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup, paysAsOwed } from '../obligation.ts'
 import { type Face, faceOf as faceIn, stack } from '../people.ts'
@@ -167,7 +168,9 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
     if (e.money === null || e.words === null || payer === undefined) return []
     const paid = `${listOf(payers.map((p, i) => (i > 0 && p === me ? 'you' : first(p))))} paid`
     const described = e.words.description.trim() !== ''
-    return [{ added: e.added, row: { id: e.id, face: faceOf(payer), title: described ? e.words.description : paid, line: described ? paid : null, amount: money(e.money.amountMinor), payment: false } }]
+    const { figure, typed } = rowMoney(e.money, view.group?.currency ?? '')
+    const line = [described ? paid : null, typed].filter((x) => x !== null).join(' · ') || null
+    return [{ added: e.added, row: { id: e.id, face: faceOf(payer), title: described ? e.words.description : paid, line, amount: figure, payment: false } }]
   })
   // A payment that counts moved the balance as an expense does, so Recent shows it too (owner,
   // 2026-12-10); one in flight has its card.

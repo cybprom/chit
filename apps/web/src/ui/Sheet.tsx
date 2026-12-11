@@ -237,11 +237,15 @@ type SheetProps = {
   returnTo: RefObject<HTMLElement | null>
   // A search field over the rows, with this placeholder; named by the sheet's title (assertion 24).
   search?: string
+  // The rows under section labels instead (06-add-expense-sheet-currency: Suggested, All
+  // currencies), each a list; a search filters them all. `note`: a closing line under the lists.
+  sections?: readonly { readonly label: string; readonly rows: readonly SheetRow[] }[]
+  note?: string
 }
 
 // A sheet that is only a list to pick from. With a search, the field stays at the top and the
 // current choice comes first, directly under it; the list opens scrolled to the top (DESIGN §3).
-export function Sheet({ label, rows, current, onPick, onClose, returnTo, search }: SheetProps) {
+export function Sheet({ label, rows, current, onPick, onClose, returnTo, search, sections, note }: SheetProps) {
   const [query, setQuery] = useState('')
   const searchId = useId()
   const ordered = search === undefined ? rows : [...rows.filter((row) => row.key === current), ...rows.filter((row) => row.key !== current)]
@@ -263,7 +267,21 @@ export function Sheet({ label, rows, current, onPick, onClose, returnTo, search 
     )
   return (
     <SheetFrame title={<span id={searchId}>{label}</span>} onClose={onClose} returnTo={returnTo} head={field}>
-      <SheetList rows={ordered.filter((row) => matches(row, query))} current={current} onPick={onPick} />
+      {sections === undefined ? (
+        <SheetList rows={ordered.filter((row) => matches(row, query))} current={current} onPick={onPick} />
+      ) : (
+        sections.map((section) => {
+          const shown = section.rows.filter((row) => matches(row, query))
+          return shown.length === 0 ? null : (
+            // A section label over its list, 10 apart (DESIGN §3), as on every screen.
+            <section key={section.label} aria-label={section.label} className="flex flex-col gap-10">
+              <h3 className="type-section-label text-ink-secondary">{section.label}</h3>
+              <SheetList rows={shown} current={current} onPick={onPick} />
+            </section>
+          )
+        })
+      )}
+      {note !== undefined && <p className="type-secondary text-ink-secondary">{note}</p>}
     </SheetFrame>
   )
 }

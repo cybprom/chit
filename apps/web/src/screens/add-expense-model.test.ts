@@ -5,7 +5,9 @@ import {
   basisPointsOf,
   blanksOf,
   draftsOf,
+  currencyChoices,
   inputOf,
+  reDigit,
   EVERYONE,
   eachLine,
   entryText,
@@ -271,7 +273,7 @@ describe('a stored expense back into the form (07-expense-3-edit)', () => {
 
   it('puts an expense back with the values it had', () => {
     const values = { money: money(4250, splitEqually(4250, ['a', 'b', 'c'])), words: { description: 'Fondue night', date: '2026-01-14', note: 'cash' } }
-    expect(inputOf(values, ids, 2)).toEqual({
+    expect(inputOf(values, ids, 2, 'EUR')).toEqual({
       amountMinor: 4250,
       payers: [{ member: 'a', amountMinor: 4250 }],
       split: { kind: 'equal', members: ['a', 'b', 'c'] },
@@ -279,5 +281,46 @@ describe('a stored expense back into the form (07-expense-3-edit)', () => {
       date: '2026-01-14',
       note: 'cash',
     })
+  })
+})
+
+describe('another currency on the form (06-add-expense-other-currency, -sheet-currency)', () => {
+  it('keeps a typed amount to the new currency’s minor digits', () => {
+    expect(reDigit('45.02', 0)).toBe('45')
+    expect(reDigit('45.', 0)).toBe('45')
+    expect(reDigit('45.02', 3)).toBe('45.02')
+    expect(reDigit('45.026', 2)).toBe('45.02')
+    expect(reDigit('', 2)).toBe('')
+  })
+
+  it('suggests the group’s currency, then those used in this group, newest first; the rest by code', () => {
+    const names = [
+      { code: 'AUD', name: 'Australian dollar' },
+      { code: 'CHF', name: 'Swiss franc' },
+      { code: 'EUR', name: 'Euro' },
+      { code: 'NGN', name: 'Nigerian naira' },
+    ]
+    const used = [
+      { currency: 'CHF', added: 3 },
+      { currency: 'NGN', added: 9 },
+      { currency: 'EUR', added: 10 },
+      { currency: 'CHF', added: 1 },
+    ]
+    expect(currencyChoices('EUR', used, names)).toEqual({
+      suggested: [
+        { code: 'EUR', name: 'Euro', line: 'This group’s currency' },
+        { code: 'NGN', name: 'Nigerian naira', line: 'Used in this group' },
+        { code: 'CHF', name: 'Swiss franc', line: 'Used in this group' },
+      ],
+      rest: [{ code: 'AUD', name: 'Australian dollar' }],
+    })
+  })
+
+  it('puts back another currency with its own rate, exactly; refuses one whose rate is to a currency the group no longer uses', () => {
+    const chf: Money = { amountMinor: 4502, currency: 'CHF', payers: [{ member: 'a', amountMinor: 4502 }], split: splitEqually(4502, ['a', 'b', 'c']), rate: { to: 'EUR', numerator: 5327, denominator: 5000 } }
+    const words = { description: 'Lift lockers', date: '2026-01-14' }
+    const ids = ['a', 'b', 'c']
+    expect(inputOf({ money: chf, words }, ids, 2, 'EUR')).toMatchObject({ amountMinor: 4502, currency: 'CHF', rate: { numerator: 5327, denominator: 5000 } })
+    expect(inputOf({ money: chf, words }, ids, 2, 'GBP')).toBeUndefined()
   })
 })

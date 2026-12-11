@@ -2,27 +2,30 @@
 // pre-answered (today, paid by you, split equally among everyone), so type-and-save is two
 // taps. The save is local either way: nothing here knows about the network (assertion 19).
 // Edit is the same form opened on what is there (07-expense-3-edit): "Was 42.50", "Save 46.00".
-import { type ExpenseId, ExpenseError, type GroupId, type Payer, sameContent, type SplitInput, type Values } from 'chit-ledger'
+import { CURRENCIES, type ExpenseId, ExpenseError, exponentOf, type GroupId, type Payer, rateText, ratioOf, sameContent, type SplitInput, type Values } from 'chit-ledger'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { addCommand } from '../commands.ts'
 import { amount, currencies, currencyOf } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
-import { useLedger, useView } from '../ledger/hooks.ts'
+import { useLedger, useRateTable, useView } from '../ledger/hooks.ts'
 import { faceOf, stack } from '../people.ts'
 import { expensePath, groupPath, navigate } from '../route.ts'
 import { Command } from '../ui/Command.tsx'
-import { Field, FieldBox, Input } from '../ui/Field.tsx'
+import { Field, FieldBox, Input, SheetFieldBox } from '../ui/Field.tsx'
 import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
-import { Sheet } from '../ui/Sheet.tsx'
+import { Sheet, SheetFrame } from '../ui/Sheet.tsx'
+import { ageWords, converted, daysOld, suggestedRate } from '../rates.ts'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { CancelBar, trails } from '../ui/TopBar.tsx'
 import { type Segment, Sentence, Words } from '../ui/Words.tsx'
 import { dateWords, isoDate } from '../when.ts'
 import {
+  currencyChoices,
+  currencyInput,
   draftsOf,
   EVERYONE,
   entryText,
@@ -33,6 +36,7 @@ import {
   payersOf,
   perHead,
   press,
+  reDigit,
   shortNames,
   type SplitDraft,
   sharingOf,
@@ -50,7 +54,7 @@ const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 const STEP_DOWN_FROM_DIGITS = 8
 
 // The keypad stays where it is under a sheet; only the description puts it away.
-type Picking = 'currency' | 'when' | 'payer' | 'split' | null
+type Picking = 'currency' | 'rate' | 'when' | 'payer' | 'split' | null
 
 // The caret, 3 wide, radius 2, blinking while the keypad types into the amount; no spacing
 // token for either (DESIGN §10.28).
@@ -83,6 +87,32 @@ function DetailRow({ label, children, onOpen, last = false }: { label: string; c
 
 type Editing = { readonly id: ExpenseId; readonly values: Values }
 
+// Where the rate came from, for the line under the amount: the feed's table, typed here, or
+// the expense's own when editing (ADR-0006).
+type RateSource = 'feed' | 'typed' | 'saved'
+
+// A typed rate kept to a decimal.
+const rateTyped = (text: string): string => text.replace(/,/g, '.').replace(/[^\d.]/g, '').replace(/^([^.]*\.)(.*)$/, (_, head: string, tail: string) => head + tail.replace(/\./g, ''))
+
+// 06-add-expense-other-currency leaves the rate itself undrawn (DESIGN §10.14): a sheet with
+// one field, the suggestion in it, its age said (owner, 2026-12-11).
+function RateSheet({ from, to, rate, note, onUse, onClose, returnTo }: { from: string; to: string; rate: string; note: string; onUse: (rate: string) => void; onClose: () => void; returnTo: { current: HTMLElement | null } }) {
+  const [text, setText] = useState(rate)
+  const id = useId()
+  const ready = ratioOf(text) !== undefined
+  return (
+    <SheetFrame title="Rate" onClose={onClose} returnTo={returnTo}>
+      <Field label={`1 ${from} in ${to}`} htmlFor={id}>
+        <SheetFieldBox>
+          <Input id={id} value={text} onChange={(t) => setText(rateTyped(t))} fill="field" figures autoFocus onEnter={() => ready && onUse(text)} />
+        </SheetFieldBox>
+      </Field>
+      <p className="type-secondary text-ink-secondary">{note}</p>
+      <Command command={ready ? { words: 'Use this rate', ready: true } : { words: 'Type a rate', ready: false }} onClick={() => onUse(text)} />
+    </SheetFrame>
+  )
+}
+
 const byMember = (payers: readonly Payer[]): Payer[] => [...payers].sort((a, b) => (a.member < b.member ? -1 : a.member > b.member ? 1 : 0))
 
 function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | undefined }) {
@@ -92,7 +122,14 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
   const back = () => navigate(editing ? expensePath(group, editing.id) : groupPath(group), { replace: true })
   const descriptionId = useId()
 
-  const [start] = useState(() => (editing ? draftsOf(editing.values.money, view.members.map((m) => m.id), currencyOf(editing.values.money.currency).digits) : null))
+  const groupCode = view.group?.currency ?? ''
+  const digitsOf = (code: string) => (code === groupCode ? currencyOf(code).digits : (exponentOf(code) ?? currencyOf(code).digits))
+  const [start] = useState(() => (editing ? draftsOf(editing.values.money, view.members.map((m) => m.id), digitsOf(editing.values.money.currency)) : null))
+  // Editing another currency opens on its own rate, exactly as it reads back (ADR-0006).
+  const [saved] = useState(() => {
+    const m = editing?.values.money
+    return m?.rate !== undefined && m.rate.to === groupCode ? rateText(m.rate, m.currency)?.value : undefined
+  })
   const [today] = useState(() => isoDate(new Date()))
   const [entry, setEntry] = useState(start?.entry ?? '')
   const [description, setDescription] = useState(editing?.values.words.description ?? '')
@@ -101,12 +138,22 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
   const [split, setSplit] = useState<SplitDraft>(start?.split ?? EVERYONE)
   const [keypad, setKeypad] = useState(true)
   const [picking, setPicking] = useState<Picking>(null)
+  const [code, setCode] = useState(editing?.values.money.currency ?? groupCode)
+  // Null while the field follows the table's suggestion.
+  const [typedRate, setTypedRate] = useState<{ readonly rate: string; readonly source: RateSource } | null>(saved === undefined ? null : { rate: saved, source: 'saved' })
+  const table = useRateTable(groupCode)
   const amountButton = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const saving = useRef(false)
 
-  const code = view.group?.currency ?? ''
-  const { glyph, digits } = currencyOf(code)
+  const foreign = code !== groupCode
+  const glyph = currencyOf(code).glyph
+  const digits = digitsOf(code)
+  const suggestion = foreign && table !== undefined ? suggestedRate(table, code) : undefined
+  const rate = foreign ? (typedRate?.rate ?? suggestion) : undefined
+  const ratio = rate === undefined ? undefined : ratioOf(rate)
+  const source: RateSource = typedRate?.source ?? 'feed'
+  const age = table === undefined ? undefined : daysOld(table.date, today)
   const people = [...view.members.filter((m) => m.id === me), ...view.members.filter((m) => m.id !== me)]
   const ids = people.map((p) => p.id)
   const short = shortNames(people, me)
@@ -123,6 +170,7 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
     percent: splitting.kind === 'percent',
     digits,
     verb: editing ? 'Save' : 'Add',
+    ...(foreign ? { code, noRate: ratio === undefined } : {}),
   })
 
   // An edit that keeps the amount, payers and who shared keeps the shares, odd cent and all,
@@ -163,7 +211,8 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
     if (!command.ready || saving.current) return
     saving.current = true
     try {
-      const input = { amountMinor, payers: paying, split: splitting, description: description.trim(), date }
+      // Never without a rate in another currency (ADR-0006): the command is not ready without one.
+      const input = { amountMinor, payers: paying, split: splitting, description: description.trim(), date, ...(foreign && ratio !== undefined ? { currency: code, rate: ratio } : {}) }
       if (editing === undefined) await ledger.replica.addExpense(input)
       else await ledger.replica.editExpense(editing.id, { ...input, ...(editing.values.words.note === undefined ? {} : { note: editing.values.words.note }) })
       back()
@@ -195,7 +244,29 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
   const long = shown.replace(/\D/g, '').length >= STEP_DOWN_FROM_DIGITS
   const payerFaces = paying.map((p) => sheetPeople.find((s) => s.id === p.member)?.face).filter((f) => f !== undefined)
   const splitValue = splitWords(splitting, people.length, gap, digits)
-  const currencyName = currencies().find((c) => c.code === code)?.name ?? code
+  const known = new Set(CURRENCIES)
+  const choices = currencyChoices(
+    groupCode,
+    view.expenses.filter((e) => e.status === 'live').map((e) => ({ currency: e.money.currency, added: e.added })),
+    currencies().filter((c) => known.has(c.code) || c.code === groupCode),
+  )
+  const groupMoney = currencyOf(groupCode)
+  const inGroup = foreign && rate !== undefined && amountMinor > 0 ? converted(amountMinor, code, groupCode, rate) : undefined
+  const at = source === 'typed' ? 'your rate' : source === 'saved' ? 'the rate it was added at' : ageWords(age ?? 0)
+  // Under the amount (06-add-expense-other-currency); tapping it opens the rate.
+  const rateLine: readonly Segment[] | null = !foreign
+    ? null
+    : ratio === undefined
+      ? [`No ${code} rate on this phone yet. Type one to add it.`]
+      : inGroup === undefined
+        ? [`1 ${code} = `, { figure: rate ?? '' }, ` ${groupCode} at ${at}`]
+        : ['About ', { figure: `${groupMoney.glyph}${amount(inGroup, groupMoney.digits)}` }, ` at ${at}, fixed when you add it`]
+  const rateNote =
+    source === 'saved'
+      ? 'The rate it was added at. Change it if it was wrong.'
+      : source === 'typed' || age === undefined
+        ? 'No rate is saved on this phone yet. Type the one you paid at.'
+        : `${age === 0 ? 'From today’s rates' : `The newest rates on this phone, from ${age === 1 ? 'yesterday' : `${age} days ago`}`}. Change it if you paid at another.`
 
   return (
     <Page
@@ -222,7 +293,6 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
     >
       <CancelBar title={editing ? 'Edit expense' : 'New expense'} onCancel={back} />
       <section className="flex flex-col items-center gap-6">
-        {/* The group's currency; another currency for one expense waits for multi-currency. */}
         <button type="button" aria-label={`Currency, ${code}`} onClick={(event) => open('currency')(event.currentTarget)} className="focus-ring group flex min-h-tap items-center rounded-pill">
           <span className={`flex items-center gap-6 rounded-pill bg-surface py-6 pr-10 pl-12 ${RELEASE} group-hover:bg-field group-active:bg-selected`}>
             <span className="type-section-label type-figure-plain text-ink">{code}</span>
@@ -250,8 +320,13 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
         </button>
         {was !== undefined && was.amountMinor !== amountMinor && (
           <p data-was className="type-secondary text-ink-secondary">
-            <Sentence parts={['Was ', { figure: amount(was.amountMinor, digits) }]} />
+            <Sentence parts={['Was ', { figure: amount(was.amountMinor, digitsOf(was.currency)) }]} />
           </p>
+        )}
+        {rateLine !== null && (
+          <button type="button" data-rate onClick={(event) => open('rate')(event.currentTarget)} className={`focus-ring min-h-tap rounded-tile px-8 text-center type-secondary text-ink-secondary ${RELEASE} hover:bg-field active:bg-selected`}>
+            <Sentence parts={rateLine} />
+          </button>
         )}
       </section>
       <Field label="What was it for?" htmlFor={descriptionId}>
@@ -288,7 +363,42 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
         </DetailRow>
       </ul>
       {picking === 'currency' && (
-        <Sheet label="Currency" rows={[{ key: code, name: code, aside: currencyName, line: 'This group’s currency' }]} current={code} onPick={close} onClose={close} returnTo={opener} />
+        <Sheet
+          label="Currency"
+          search="Search currencies"
+          rows={[]}
+          sections={[
+            { label: 'Suggested', rows: choices.suggested.map((c) => ({ key: c.code, name: c.code, aside: c.name, line: c.line })) },
+            { label: 'All currencies', rows: choices.rest.map((c) => ({ key: c.code, name: c.code, aside: c.name })) },
+          ]}
+          // The frame's "at that day's rate" would promise a historical rate; the rate is today's, fixed when added.
+          note="Paid in another currency? Tally keeps the amount you typed and converts it for everyone at the rate fixed when you add it."
+          current={code}
+          onPick={(next) => {
+            if (next !== code) {
+              setEntry((current) => reDigit(current, digitsOf(next)))
+              setTypedRate(null)
+            }
+            setCode(next)
+            close()
+          }}
+          onClose={close}
+          returnTo={opener}
+        />
+      )}
+      {picking === 'rate' && (
+        <RateSheet
+          from={code}
+          to={groupCode}
+          rate={rate ?? ''}
+          note={rateNote}
+          onUse={(next) => {
+            if (next !== rate) setTypedRate({ rate: next, source: 'typed' })
+            close()
+          }}
+          onClose={close}
+          returnTo={opener}
+        />
       )}
       {picking === 'when' && <WhenSheet date={date} today={today} onPick={(d) => {
             setDate(d)
@@ -313,13 +423,13 @@ export default function AddExpense({ group }: { group: GroupId }) {
 }
 
 // The values are taken once, when the form opens, so a sync arriving mid-edit does not reset
-// what is being typed. Only a live, uncontested expense in the group's currency can be
-// edited (ADR-0016; another currency waits for its rate in major form).
+// what is being typed. Only a live, uncontested expense can be edited (ADR-0016), and one in
+// another currency only while its rate is to the group's currency (ADR-0006).
 function EditOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
   const view = useView(ledger)
   const [values] = useState(() => {
     const e = view.expenses.find((x) => x.id === expense)
-    return e?.status === 'live' && e.contested.length === 0 && e.money.currency === view.group?.currency ? { money: e.money, words: e.words } : null
+    return e?.status === 'live' && e.contested.length === 0 && currencyInput(e.money, view.group?.currency ?? '') !== undefined ? { money: e.money, words: e.words } : null
   })
   return values === null ? null : <ExpenseForm ledger={ledger} editing={{ id: expense, values }} />
 }

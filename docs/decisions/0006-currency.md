@@ -106,3 +106,41 @@ it was; any other rate is a money edit.
   documented maximum amount.
 - Users want a group-wide rate ("we all changed money at 1 650"). That is option B for a
   specific pair, added as an explicit record type.
+
+## Amendment 2026-12-11 — where suggested rates come from
+
+**Source.** `fawazahmed0/exchange-api`, chosen by coverage (owner, 2026-12-11). ECB-based feeds
+leave out the naira, and NGN is required. This feed has 200+ currencies, needs no key, has no
+rate limits, updates daily and is CC0, so proxying it, caching it and passing it to clients
+are all allowed, with no attribution. **Known limits, recorded as agreed:** it has one
+maintainer, and its README does not say where the rates come from. It asks clients to fall
+back from `cdn.jsdelivr.net` to `currency-api.pages.dev`, and the Worker does that.
+
+- **Proxied through the Worker** (`GET /rates/:code`). The Worker returns the code's table
+  filtered to the ISO table, as decimal strings to six significant digits, with the feed's
+  date, and caches it at the edge for six hours. Clients never call the feed themselves.
+- **Cached on the phone with its age.** The last table for the group's currency is kept in
+  storage meta. Offline, the cached table of any age is used. With none, the person types
+  the rate before anything saves.
+- **A suggestion, never a fact** (owner, 2026-12-11). The rate fills a field the person can
+  change, and the screen says how old it is ("today's rate", "the rate from 3 days ago"),
+  by the feed's own date.
+- **One table per group currency.** "1 CHF = x EUR" is read by inverting the EUR table,
+  exactly, then rounding to six significant digits. A stored rate therefore always reads
+  back exactly (`rateText`), and saving an edit with the rate shown changes nothing.
+
+Alternatives that lost:
+
+- **ExchangeRate-API's open endpoint.** A better-known provider. But its terms forbid
+  redistribution and "any product or service that offers programmatic or automatic access
+  to exchange rate data", which a Worker endpoint arguably is, and they require a visible
+  attribution link the design does not have. Lost.
+- **Fetching the feed from the phone directly.** No Worker code. But each phone would then
+  depend on two third-party hosts and their fallback rules, with no edge cache, and a
+  change of source would need an app update. Lost.
+- **A table per expense currency** (base CHF for a CHF expense). Fresher for that pair, but
+  offline it covers only the currencies already fetched, where the group currency's one
+  table covers them all. Lost.
+
+Revisit if the feed stops updating, or if its provenance becomes a problem for anyone
+relying on a suggested rate. The Worker is the only place that names the source.

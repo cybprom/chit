@@ -3,7 +3,7 @@
 // line, so the two never share one (DESIGN §4 DATE VS ORDER, assertion 16).
 import { compareText, type MemberId, type PaymentView, type PhoneView, type View } from 'chit-ledger'
 import { historyLine } from '../copy/history.ts'
-import { shownValues } from '../expense.ts'
+import { rowMoney, shownValues } from '../expense.ts'
 import { amount, currencyOf, firstName } from '../format.ts'
 import type { Face } from '../people.ts'
 import type { Segment } from '../ui/Words.tsx'
@@ -169,8 +169,8 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
       id: e.id,
       face: face(values.money.payers[0]?.member ?? ''),
       title: titleOf(values, short),
-      line: historyLine(e, ctx),
-      amount: amount(values.money.amountMinor, currencyOf(values.money.currency).digits),
+      line: [historyLine(e, ctx), rowMoney(values.money, view.group?.currency ?? '').typed].filter((x) => x !== null && x !== '').join(' · ') || null,
+      amount: rowMoney(values.money, view.group?.currency ?? '').figure,
       removed: e.status === 'removed' && e.contested.length === 0,
       before: band > 0,
       late,

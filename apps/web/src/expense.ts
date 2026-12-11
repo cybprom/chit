@@ -1,5 +1,6 @@
 // What one expense shows, shared by its detail, its history and the group history.
-import type { ExpenseEvent, ExpenseView, MemberId, Share, Values } from 'chit-ledger'
+import { convert, type ExpenseEvent, type ExpenseView, type MemberId, type Money, type Share, type Values } from 'chit-ledger'
+import { amount, currencyOf } from './format.ts'
 
 const removes = (event: ExpenseEvent): boolean => event.kind === 'removed' || (event.kind === 'resolved' && event.money === null)
 
@@ -43,4 +44,14 @@ export function mergeOf(e: ExpenseView): Merge | null {
     }
   }
   return null
+}
+
+// A row's figure in the group's currency, and in another currency the amount as typed for
+// its second line (DESIGN §10.14). One whose rate is to a currency the group no longer uses
+// shows as typed, with no second line.
+export function rowMoney(money: Money, group: string): { readonly figure: string; readonly typed: string | null } {
+  const own = currencyOf(money.currency).digits
+  const total = money.currency !== group && money.rate?.to === group ? convert(money.amountMinor, money.rate) : undefined
+  if (total === undefined) return { figure: amount(money.amountMinor, own), typed: null }
+  return { figure: amount(total, currencyOf(group).digits), typed: `${money.currency} ${amount(money.amountMinor, own)}` }
 }

@@ -112,11 +112,23 @@ describe('expense detail (07-expense-2)', () => {
     expect(text(s.paidBy.words)).toMatch(/^(You 20\.00, Theo 30\.00|Theo 30\.00, You 20\.00)$/)
   })
 
-  it('cannot write back an expense in another currency until its rate has a major form', async () => {
+  it('in another currency: the group-currency figure is the value, the amount typed and its rate a line under it; it can be edited (DESIGN §10.14)', async () => {
     const { g, input } = await skiHouse()
     const id = await g.replica.addExpense(input(4502, { currency: 'CHF', rate: { numerator: 1065, denominator: 1000 }, description: 'Raclette' }))
     const s = screenOf(g, id)
-    expect(s).toMatchObject({ glyph: 'CHF', amount: '45.02', actions: { kind: 'live', edit: false } })
+    // 45.02 × 1.065 = 47.9463: €47.95, the frame's figure.
+    expect(s).toMatchObject({ glyph: '€', amount: '47.95', actions: { kind: 'live', edit: true } })
+    expect(s?.original).toEqual(['CHF ', { figure: '45.02' }, ' at 1 CHF = ', { figure: '1.065' }, ' EUR'])
+  })
+
+  it('in another currency whose rate is to a currency the group no longer uses: shown as typed, and not written back', async () => {
+    const { g, input } = await skiHouse()
+    const id = await g.replica.addExpense(input(4502, { currency: 'CHF', rate: { numerator: 1065, denominator: 1000 }, description: 'Raclette' }))
+    const view = g.replica.getSnapshot()
+    const moved = { ...view, group: view.group === null ? null : { ...view.group, currency: 'GBP' } }
+    const e = moved.expenses.find((x) => x.id === id)
+    const s = e === undefined ? null : expenseScreen(moved, g.me, e, TODAY, never)
+    expect(s).toMatchObject({ amount: '45.02', original: null, actions: { kind: 'live', edit: false } })
   })
 })
 

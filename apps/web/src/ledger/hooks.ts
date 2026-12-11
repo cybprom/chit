@@ -1,6 +1,7 @@
 import type { GroupId, MemberId, View } from 'chit-ledger'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { type DeviceSnapshot, deviceStore, type Ledger, openLedger, thisDevice } from './device.ts'
+import { readTable, type RateTable } from '../rates.ts'
+import { type DeviceSnapshot, deviceStore, type Ledger, openLedger, ratesUrl, saveRates, storedRates, thisDevice } from './device.ts'
 import type { SyncSnapshot } from './sync-store.ts'
 
 // Undefined until storage is open, or when this device is not in the group (DESIGN §10.8).
@@ -76,4 +77,38 @@ export function useThisDevice(): string | undefined {
     }
   }, [])
   return id
+}
+
+// The group currency's rate table: the cached one at once, of any age, then today's if the
+// Worker answers. Offline, the cached one stays (ADR-0006). Undefined while none is known.
+export function useRateTable(code: string): RateTable | undefined {
+  const [table, setTable] = useState<RateTable | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    const parse = (text: string | undefined) => {
+      try {
+        return text === undefined ? undefined : readTable(JSON.parse(text))
+      } catch {
+        return undefined
+      }
+    }
+    void storedRates(code).then((text) => {
+      const held = parse(text)
+      if (live && held !== undefined) setTable((now) => now ?? held)
+    })
+    void fetch(ratesUrl(code))
+      .then(async (response) => {
+        if (!response.ok) return
+        const text = await response.text()
+        const fresh = parse(text)
+        if (fresh === undefined || fresh.base !== code) return
+        await saveRates(code, text)
+        if (live) setTable(fresh)
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [code])
+  return table
 }

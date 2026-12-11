@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { balanceObligation } from '../obligation.ts'
 import { skiHouse, type TestGroup, testGroup } from '../testing/group.ts'
 import { balanceScreen } from './balance-model.ts'
+import { historyScreen } from './history-model.ts'
 
 const ME = 'Aleks R.'
 
@@ -289,6 +290,16 @@ describe('balanceScreen: Recent', () => {
       ['Theo paid you', true],
       ['Taxi to Alfama', false],
     ])
+  })
+
+  it('another currency: the figure in the group’s, the amount as typed on the second line (DESIGN §10.14)', async () => {
+    const g = await lisbon()
+    const maya = g.id('Maya O.')
+    await g.replica.addExpense({ amountMinor: 4502, currency: 'CHF', rate: { numerator: 1065, denominator: 1000 }, payers: [{ member: maya, amountMinor: 4502 }], split: { kind: 'equal', members: [g.me, maya] }, description: 'Lift lockers', date: '2026-03-08' })
+    expect(screenOf(g).recent[0]).toMatchObject({ title: 'Lift lockers', line: 'Maya paid · CHF 45.02', amount: '47.95' })
+    const history = historyScreen(g.replica.getSnapshot(), g.me, '2026-03-08', () => false)
+    expect(history.sections[0]?.rows[0]).toMatchObject({ title: 'Lift lockers', amount: '47.95' })
+    expect(history.sections[0]?.rows[0]?.line).toContain('CHF 45.02')
   })
 
   it('leaves out a removed expense', async () => {

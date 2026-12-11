@@ -32,14 +32,27 @@ export function paidCommand(gap: number, digits: number, done: FormCommand): For
 }
 
 // `verb`: Add, or Save when the form edits an expense (07-expense-3-edit).
-export type AddState = { readonly amountMinor: number; readonly sharing: number; readonly payerGap: number; readonly splitGap: number; readonly percent: boolean; readonly digits: number; readonly verb?: string }
+// `code`: an expense in another currency, named by code on the button ("Add CHF 45.02");
+// `noRate`: it has no rate yet, and nothing saves without one (ADR-0006).
+export type AddState = {
+  readonly amountMinor: number
+  readonly sharing: number
+  readonly payerGap: number
+  readonly splitGap: number
+  readonly percent: boolean
+  readonly digits: number
+  readonly verb?: string
+  readonly code?: string
+  readonly noRate?: boolean
+}
 
 // Add expense (06-add-expense-*): amount first, then who shared, then anything a sheet left
 // not adding up; ready, the button repeats the amount ("Add 42.50", assertion 04).
-export function addCommand({ amountMinor, sharing, payerGap, splitGap, percent, digits, verb = 'Add' }: AddState): FormCommand {
+export function addCommand({ amountMinor, sharing, payerGap, splitGap, percent, digits, verb = 'Add', code, noRate = false }: AddState): FormCommand {
   if (amountMinor < 1) return { words: 'Type an amount', ready: false }
   if (sharing === 0) return { words: 'Pick who shared', ready: false }
-  const add = { words: verb, amount: amount(amountMinor, digits), ready: true }
+  if (noRate) return { words: 'Type a rate', ready: false }
+  const add = { words: verb, amount: code === undefined ? amount(amountMinor, digits) : `${code} ${amount(amountMinor, digits)}`, ready: true }
   const split = assignCommand(splitGap, (n) => (percent ? `${amount(n, 2).replace(/\.?0+$/, '')}%` : amount(n, digits)), add)
   return paidCommand(payerGap, digits, split)
 }

@@ -74,6 +74,11 @@ function Head({ screen }: { screen: ExpenseScreen }) {
         <span className="type-symbol-move text-ink-secondary">{screen.glyph}</span>
         <span className={`type-move ${ink}`}>{screen.amount}</span>
       </p>
+      {screen.original !== null && (
+        <p className="type-secondary text-ink-secondary">
+          <Sentence parts={screen.original} />
+        </p>
+      )}
     </section>
   )
 }
@@ -106,7 +111,8 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
   const restore = write(async () => {
     const values = shownValues(e)
     if (values === null) return
-    await replica.restoreExpense(expense, inputOf(values, view.members.map((m) => m.id), currencyOf(values.money.currency).digits))
+    const input = inputOf(values, view.members.map((m) => m.id), currencyOf(values.money.currency).digits, view.group?.currency ?? '')
+    if (input !== undefined) await replica.restoreExpense(expense, input)
   })
 
   return (

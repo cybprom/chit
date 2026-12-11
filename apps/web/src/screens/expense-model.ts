@@ -1,13 +1,13 @@
 // Expense detail as data (07-expense-*). No signal colour: nothing here is a money move. A
 // contested expense gets the dark card (assertion 07); a resolved one is just its history.
-import type { ExpenseView, MemberId, Values, View } from 'chit-ledger'
+import { convert, type ExpenseView, type MemberId, rateText, scale, type Values, type View } from 'chit-ledger'
 import { type HistoryContext, type Line, whatHappened } from '../copy/history.ts'
 import { extraOf, lastRemoval, shownValues } from '../expense.ts'
 import { amount, currencyOf } from '../format.ts'
 import { type Face, faceOf, stack } from '../people.ts'
 import type { Segment } from '../ui/Words.tsx'
 import { dateWords } from '../when.ts'
-import { shortNames, splitWords } from './add-expense-model.ts'
+import { currencyInput, shortNames, splitWords } from './add-expense-model.ts'
 import { type ContestedCard, contestedCards, listOf } from './balance-model.ts'
 
 export type PaidBy = { readonly faces: readonly Face[]; readonly more: number; readonly words: readonly Segment[] }
@@ -20,6 +20,9 @@ export type ExpenseScreen = {
   readonly removed: boolean
   readonly glyph: string
   readonly amount: string
+  // In another currency: the amount as typed and its rate, under the group-currency figure
+  // (DESIGN §10.14).
+  readonly original: readonly Segment[] | null
   readonly removedNote: string | null
   // Why it counts for nothing, when it names someone the group does not know (08-not-counted).
   readonly uncounted: string | null
@@ -68,13 +71,23 @@ export function expenseScreen(view: View, me: MemberId, e: ExpenseView & { reado
   if (values === null) return null
   const { money, words } = values
   const group = view.group?.currency ?? ''
-  const { glyph, digits } = currencyOf(money.currency)
+  const own = currencyOf(money.currency)
+  // In another currency, the figures are the group currency's, as the balances count them:
+  // payers and shares by the core's own scaling (ADR-0006).
+  const rated = money.currency !== group && money.rate?.to === group ? money.rate : undefined
+  const total = rated === undefined ? undefined : convert(money.amountMinor, rated)
+  const read = rated === undefined ? undefined : rateText(rated, money.currency)
+  const shown = total !== undefined && read !== undefined ? { total, read } : undefined
+  const { glyph, digits } = shown === undefined ? own : currencyOf(group)
   const fig = (minor: number) => amount(minor, digits)
+  const inGroup = (rows: readonly { readonly member: MemberId; readonly amountMinor: number }[]) => (shown === undefined ? rows : scale(rows, money.amountMinor, shown.total, e.rotation))
+  const original: Segment[] | null =
+    shown === undefined ? null : [`${money.currency} `, { figure: amount(money.amountMinor, own.digits) }, ` at 1 ${money.currency} = `, { figure: shown.read.value }, ` ${group}`]
   const { people, short, face } = peopleOf(view, me)
   const removed = e.status === 'removed' && e.contested.length === 0
   const ctx = historyContext(view, me, unsent)
 
-  const payers = money.payers
+  const payers = inGroup(money.payers)
   const paidBy: PaidBy =
     payers.length === 1
       ? { faces: [face(payers[0]?.member ?? '')], more: 0, words: [short(payers[0]?.member ?? '')] }
@@ -84,7 +97,7 @@ export function expenseScreen(view: View, me: MemberId, e: ExpenseView & { reado
   const splitInput =
     money.split.kind === 'equal' ? { kind: 'equal' as const, members: shares.map((s) => s.member) } : money.split.kind === 'exact' ? { kind: 'exact' as const, shares } : { kind: 'percent' as const, parts: [] }
   const uncounted = uncountedNote(e, view.members.map((m) => m.id))
-  const mine = removed || uncounted !== null ? 0 : (shares.find((s) => s.member === me)?.amountMinor ?? 0)
+  const mine = removed || uncounted !== null ? 0 : (inGroup(shares).find((s) => s.member === me)?.amountMinor ?? 0)
 
   // Equal splits only: the others were entered share by share, so no cent is extra.
   const up = money.split.kind === 'equal' && !removed ? people.map((p) => p.id).filter((id) => extraOf(shares).includes(id)) : []
@@ -96,22 +109,23 @@ export function expenseScreen(view: View, me: MemberId, e: ExpenseView & { reado
         ? { label: 'Extra cent', value: 'None' }
         : up.length === 1
           ? { label: 'Extra cent', value: `${possessive(up[0] ?? '')} share` }
-          : { label: 'Extra cents', value: `${listOf(up.map((id, i) => (i > 0 && id === me ? 'you' : short(id))))}${digits === 2 ? ', a cent each' : ''}` }
+          : { label: 'Extra cents', value: `${listOf(up.map((id, i) => (i > 0 && id === me ? 'you' : short(id))))}${own.digits === 2 ? ', a cent each' : ''}` }
 
   const remover = lastRemoval(e)?.author
   const [card] = contestedCards(view, me, (x) =>
-    x.money === null ? ['It counts for nothing until someone chooses.'] : ['It counts as ', { figure: fig(x.money.amountMinor) }, ' until someone chooses.'],
+    x.money === null ? ['It counts for nothing until someone chooses.'] : ['It counts as ', { figure: amount(x.money.amountMinor, own.digits) }, ' until someone chooses.'],
   ).filter((c) => c.id === e.id)
-  // Another currency waits for its rate in major form (T5.2's core piece), so it cannot be
-  // written back yet; it can still be removed.
-  const writable = money.currency === group
+  // Another currency is written back with its own rate; one whose rate is to a currency the
+  // group no longer uses cannot be, though it can still be removed.
+  const writable = currencyInput(money, group) !== undefined
 
   return {
     group: view.group?.name ?? '',
     title: titleOf(values, short),
     removed,
     glyph,
-    amount: fig(money.amountMinor),
+    amount: fig(shown?.total ?? money.amountMinor),
+    original,
     uncounted,
     removedNote: removed && remover !== undefined ? `Removed by ${remover === me ? 'you' : short(remover)}. It no longer counts for anyone.` : null,
     when: dateWords(words.date, today),
