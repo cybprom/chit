@@ -112,7 +112,7 @@ const syncStates: readonly (readonly [string, FooterLine])[] = [
   ['02 Held offline', footerLine({ state: 'offline', held: 3 })],
   ['03 Catching up', footerLine({ state: 'catching-up', held: 0, progress: { done: 3, total: 7 } })],
   ['04 Up to date', footerLine({ state: 'live', held: 0 })],
-  ['05 Someone adding', { mark: { presence: { key: 'ines', initial: 'I', colour: 4 } }, parts: ['Inés is adding something'] }],
+  ['05 Someone adding', footerLine({ state: 'live', held: 0 }, [{ face: { key: 'ines', initial: 'I', colour: 4 }, name: 'Inés' }])],
 ]
 
 const durations = ['--duration-release', '--duration-sheet-open', '--duration-sheet-close', '--duration-scrim', '--duration-expand', '--duration-expand-rows', '--duration-arrive', '--duration-reduced'] as const

@@ -1,6 +1,7 @@
 // One Durable Object per group (ADR-0008). Hibernatable sockets: the platform keeps them
 // open while this object is evicted, and the constructor runs again on the next event.
 import { DurableObject } from 'cloudflare:workers'
+import { PING, PONG } from 'chit-ledger'
 import { COALESCE_MS, GroupRelay } from './relay.ts'
 import { groupFrom } from './route.ts'
 import type { Sql } from './sql.ts'
@@ -14,6 +15,9 @@ export class GroupObject extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     this.#relay = this.#start()
+    // Answered by the platform without waking the object, so an idle phone can prove its
+    // link is alive and the group still sleeps (ADR-0013, ADR-0017).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG))
     // One line per start or wake from hibernation, for `wrangler tail` (ADR-0017).
     console.log(JSON.stringify({ start: { records: this.#relay.records, sockets: ctx.getWebSockets().length } }))
   }

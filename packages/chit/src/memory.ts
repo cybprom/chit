@@ -6,6 +6,7 @@ import { random01, STALL_MS, Watchdog } from './driver.ts'
 import type { VersionVector } from './clock.ts'
 import type { Record } from './record.ts'
 import { RecordSet } from './set.ts'
+import { PING, PONG, parseActivity } from './presence.ts'
 import { type CloseReason, type Output, type Received, Session } from './sync.ts'
 
 const dotKey = (record: Record): string => `${record.dot.replica}:${record.dot.seq}`
@@ -238,6 +239,12 @@ export class MemoryHub {
   }
 
   #heard(peer: Peer, text: string): void {
+    // As the server's platform answers a ping; presence is the relay's, not modelled here.
+    if (text === PING) {
+      this.#travel(peer, 'down', () => peer.on.message(PONG))
+      return
+    }
+    if (parseActivity(text) !== undefined) return
     const { hibernate = 0 } = this.faults
     if (hibernate > 0 && random01(this.#runtime) < hibernate) this.hibernate()
     this.#run(peer, peer.session.frame(text), true)

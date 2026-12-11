@@ -2,8 +2,9 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Signer } from './adapters.ts'
 import { authMessage, toBase64Url } from './auth.ts'
-import { backoffDelay, SyncDriver, type SyncDriverOptions, type SyncStatus } from './driver.ts'
+import { BACKOFF, backoffDelay, HEARTBEAT_MS, PING_MS, PONG_MS, SyncDriver, type SyncDriverOptions, type SyncStatus } from './driver.ts'
 import { type Faults as HubFaults, ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'
+import { PING, PONG, PRESENCE_TTL_MS, presenceFrame } from './presence.ts'
 import type { Record } from './record.ts'
 import { genesisKey, identityKey, Replica, syncPort } from './replica.ts'
 import { PROTOCOL } from './sync.ts'
@@ -547,6 +548,20 @@ describe('the hub as a server', () => {
   })
 })
 
+describe('the hub as the platform', () => {
+  it('answers pings and ignores activity, so an idle live device stays connected', async () => {
+    const w = await world(1, hubWith(), 1, { stallMs: 1000 })
+    const [a] = w.devices
+    if (a === undefined) throw new Error('unreachable')
+    a.driver.start()
+    await w.until(100)
+    a.driver.adding(true)
+    await w.advance((PING_MS * 4) / STEP)
+    expect(a.driver.status().state).toBe('live')
+    expect(w.hub.stats.connects).toBe(1)
+  })
+})
+
 describe('a link that loses every frame', () => {
   it('closes as stalled and reconnects with backoff, then recovers', async () => {
     const w = await world(2, hubWith({ drop: 1 }))
@@ -636,4 +651,181 @@ describe('convergence over a faulty link', () => {
     expect(stats.closes.malformed ?? 0).toBeGreaterThan(50)
     expect(stats.hibernations).toBeGreaterThan(500)
   }, 120_000)
+})
+
+// A server that keeps a session live, answers pings as the platform does, and can go
+// silent with its socket still open, as a dead link looks from the phone.
+const pinged = (runtime: ManualRuntime) => {
+  let connects = 0
+  let silent = false
+  const heard: { t: string; adding?: boolean }[] = []
+  let push: (text: string) => void = () => undefined
+  let drop: () => void = () => undefined
+  const transport = {
+    connect: (_url: string, on: { open(): void; message(text: string): void; close(reason: string): void }) => {
+      connects += 1
+      let alive = true
+      let held: { [replica: string]: number } = {}
+      const send = (text: string) => runtime.setTimer(1, () => alive && !silent && on.message(text))
+      push = send
+      drop = () => runtime.setTimer(1, () => alive && on.close('going away'))
+      runtime.setTimer(1, () => {
+        on.open()
+        send(JSON.stringify({ t: 'ready', vector: {} }))
+      })
+      return {
+        send: (text: string) => {
+          if (!alive || silent) return
+          if (text === PING) return send(PONG)
+          const frame = JSON.parse(text) as { t: string; adding?: boolean; records?: Record[] }
+          heard.push(frame)
+          for (const r of frame.records ?? []) held = { ...held, [r.dot.replica]: Math.max(held[r.dot.replica] ?? 0, r.dot.seq) }
+          if (frame.t === 'hello' || frame.t === 'records') send(JSON.stringify({ t: 'ack', vector: held }))
+        },
+        close: () => {
+          alive = false
+        },
+      }
+    },
+  }
+  return {
+    transport,
+    connects: () => connects,
+    heard,
+    activity: () => heard.filter((f) => f.t === 'activity').map((f) => f.adding),
+    silence: (on: boolean) => {
+      silent = on
+    },
+    push: (text: string) => push(text),
+    drop: () => drop(),
+  }
+}
+
+describe('a live link, heartbeat and presence (ADR-0013)', () => {
+  const setup = async () => {
+    const runtime = new ManualRuntime(5)
+    const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, signer: new MemorySigner('r0') }, { name: 'L', currency: 'EUR', member: 'M' })
+    const server = pinged(runtime)
+    const driver = new SyncDriver(replica, { transport: server.transport, runtime, url: 'x' })
+    const step = async (ms: number) => {
+      for (let t = 0; t < ms; t += 10) {
+        runtime.advance(Math.min(10, ms - t))
+        for (let i = 0; i < 5; i++) await driver.idle()
+      }
+    }
+    return { runtime, replica, server, driver, step }
+  }
+
+  it('pings while live and stays live as long as each ping is answered', async () => {
+    const { server, driver, step } = await setup()
+    driver.start()
+    await step(100)
+    expect(driver.status().state).toBe('live')
+    await step(PING_MS * 6)
+    expect(driver.status().state).toBe('live')
+    expect(server.connects()).toBe(1)
+  })
+
+  it('leaves live within one ping and its wait once the link goes silent, and reconnects', async () => {
+    const { server, driver, step } = await setup()
+    driver.start()
+    await step(100)
+    expect(driver.status().state).toBe('live')
+    server.silence(true)
+    let left = -1
+    for (let t = 0; t <= PING_MS + PONG_MS; t += 100) {
+      if (driver.status().state !== 'live') {
+        left = t
+        break
+      }
+      await step(100)
+    }
+    expect(left).toBeGreaterThan(PONG_MS - 200)
+    expect(left).toBeLessThanOrEqual(PING_MS + PONG_MS)
+    server.silence(false)
+    await step(BACKOFF.cap + 1000)
+    expect(driver.status().state).toBe('live')
+    expect(server.connects()).toBeGreaterThan(1)
+  })
+
+  it('sends no ping before the session is live', async () => {
+    const { runtime, replica } = await setup()
+    const sent: string[] = []
+    const transport = {
+      connect: (_u: string, on: { open(): void }) => {
+        runtime.setTimer(1, () => on.open())
+        return { send: (t: string) => void sent.push(t), close: () => undefined }
+      },
+    }
+    const driver = new SyncDriver(replica, { transport, runtime, url: 'x', stallMs: 10 * PING_MS })
+    driver.start()
+    runtime.advance(PING_MS * 3)
+    await driver.idle()
+    expect(sent).not.toContain(PING)
+  })
+
+  it('says it is adding at once when live, again every heartbeat, and stops once', async () => {
+    const { server, driver, step } = await setup()
+    driver.start()
+    await step(100)
+    driver.adding(true)
+    await step(10)
+    expect(server.activity()).toEqual([true])
+    await step(HEARTBEAT_MS * 3)
+    expect(server.activity()).toEqual([true, true, true, true])
+    driver.adding(false)
+    driver.adding(false)
+    await step(HEARTBEAT_MS * 3)
+    expect(server.activity()).toEqual([true, true, true, true, false])
+  })
+
+  it('says it is adding once the session is live, and again after a reconnect, not while offline', async () => {
+    const { server, driver, step } = await setup()
+    driver.adding(true)
+    driver.start()
+    await step(100)
+    expect(server.activity()).toEqual([true])
+    server.drop()
+    await step(5)
+    const before = server.activity().length
+    expect(driver.status().state).not.toBe('live')
+    await step(BACKOFF.cap + 1000)
+    expect(driver.status().state).toBe('live')
+    expect(server.activity().length).toBeGreaterThan(before)
+  })
+
+  it('lists who the server says is adding, tells subscribers, and forgets them one TTL after the last word', async () => {
+    const { server, driver, step } = await setup()
+    driver.start()
+    await step(100)
+    let told = 0
+    driver.subscribe(() => {
+      told += 1
+    })
+    server.push(presenceFrame(['m2']))
+    await step(10)
+    expect(driver.presence()).toEqual(['m2'])
+    expect(told).toBe(1)
+    await step(PRESENCE_TTL_MS - 1000)
+    server.push(presenceFrame(['m2']))
+    await step(PRESENCE_TTL_MS - 1000)
+    expect(driver.presence()).toEqual(['m2'])
+    await step(1100)
+    expect(driver.presence()).toEqual([])
+    expect(told).toBe(2)
+    expect(driver.status().state).toBe('live')
+    expect(server.connects()).toBe(1)
+  })
+
+  it('forgets who is adding when its own link drops', async () => {
+    const { server, driver, step } = await setup()
+    driver.start()
+    await step(100)
+    server.push(presenceFrame(['m2']))
+    await step(10)
+    expect(driver.presence()).toEqual(['m2'])
+    server.drop()
+    await step(5)
+    expect(driver.presence()).toEqual([])
+  })
 })

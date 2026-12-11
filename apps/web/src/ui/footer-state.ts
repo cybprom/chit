@@ -1,9 +1,9 @@
-// The sync footer's states 01–04 (DESIGN §3 Sync footer), from the driver's socket and
-// session state, never navigator.onLine. Precedence follows DESIGN §10.12: 03, 02, 04, 01.
+// The sync footer's states 01–05 and 07 (DESIGN §3 Sync footer), from the driver's socket and
+// session state, never navigator.onLine. Precedence follows DESIGN §10.12 as proposed: 06,
+// 03, 02, 05, 04, 01, with 07 above all (refused for good).
 import type { SyncStatus } from 'chit-ledger'
 import type { Face } from '../people.ts'
 
-// 05's face and three dots wait for presence (ADR-0013); only /specimen draws it yet.
 export type Mark = 'hollow' | 'filled' | { readonly done: number; readonly total: number } | { readonly presence: Face }
 
 // Numbers are apart from the words so they can be set as figures (assertion 25).
@@ -11,7 +11,17 @@ export type FooterLine = { readonly mark: Mark; readonly parts: readonly (string
 
 type Status = Pick<SyncStatus, 'state' | 'held' | 'progress' | 'reason'>
 
-export function footerLine({ state, held, progress, reason }: Status): FooterLine {
+// Someone another phone says is adding something (ADR-0013), in member order.
+export type Adding = { readonly face: Face; readonly name: string }
+
+// Two names, then a count in words: a local choice, §10.21 draws only one person.
+const addingWords = ([first, second, ...rest]: readonly Adding[]): string => {
+  if (second === undefined) return `${first?.name ?? ''} is adding something`
+  if (rest.length === 0) return `${first?.name ?? ''} and ${second.name} are adding something`
+  return `${first?.name ?? ''} and ${rest.length + 1} others are adding something`
+}
+
+export function footerLine({ state, held, progress, reason }: Status, adding: readonly Adding[] = []): FooterLine {
   // Refused for good: never "held offline", which says it will go (state 07). With records
   // held, the screen shows the dark card instead of this line.
   if (state === 'stopped' && held > 0) return { mark: 'hollow', parts: [held, ' can’t reach the others'] }
@@ -20,6 +30,8 @@ export function footerLine({ state, held, progress, reason }: Status): FooterLin
     return { mark: { done: progress.done, total: progress.total }, parts: ['Catching up, ', progress.done, ' of ', progress.total] }
   }
   if (held > 0) return { mark: 'hollow', parts: [held, ' held offline'] }
+  const [first] = adding
+  if (first !== undefined) return { mark: { presence: first.face }, parts: [addingWords(adding)] }
   if (state === 'live') return { mark: 'filled', parts: ['Up to date'] }
   return { mark: 'hollow', parts: ['Saved on this phone'] }
 }

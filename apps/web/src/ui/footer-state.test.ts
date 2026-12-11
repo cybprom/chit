@@ -35,6 +35,25 @@ describe('footerLine: the sync footer’s states (DESIGN §3 Sync footer)', () =
   it('04: up to date, filled, with no age and no clock (assertion 15)', () => {
     expect(footerLine({ state: 'live', held: 0 })).toEqual({ mark: 'filled', parts: ['Up to date'] })
   })
+
+  const ines = { face: { key: 'm2', initial: 'I', colour: 4 as const }, name: 'Inés' }
+  const theo = { face: { key: 'm3', initial: 'T', colour: 1 as const }, name: 'Theo' }
+  const maya = { face: { key: 'm4', initial: 'M', colour: 2 as const }, name: 'Maya' }
+
+  it('05: who is adding, by the first one’s face, naming two and counting the rest in words (§10.21)', () => {
+    const live = { state: 'live' as const, held: 0 }
+    expect(footerLine(live, [ines])).toEqual({ mark: { presence: ines.face }, parts: ['Inés is adding something'] })
+    expect(footerLine(live, [ines, theo]).parts).toEqual(['Inés and Theo are adding something'])
+    expect(footerLine(live, [ines, theo, maya]).parts).toEqual(['Inés and 2 others are adding something'])
+  })
+
+  it('precedence 06, 03, 02, 05, 04, 01 (§10.12): 05 above up to date, below catching up and held', () => {
+    expect(footerLine(catching(3, 7), [ines]).parts).toEqual(['Catching up, ', 3, ' of ', 7])
+    expect(footerLine({ state: 'live', held: 2 }, [ines]).parts).toEqual([2, ' held offline'])
+    expect(footerLine({ state: 'live', held: 0 }, [ines]).parts).toEqual(['Inés is adding something'])
+    expect(footerLine({ state: 'live', held: 0 }, []).parts).toEqual(['Up to date'])
+    expect(footerLine({ state: 'stopped', held: 0 }, [ines]).parts).toEqual(['This phone can’t sync with the group'])
+  })
 })
 
 describe('groupsFooterLine: the footer on the group list speaks for every group', () => {

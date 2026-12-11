@@ -441,7 +441,9 @@ provide `crypto.getRandomValues` without a polyfill.
   for good; an `invite.revoke` makes its link unknown (ADR-0022).
 - **Reconnect storms**: clients use full-jitter exponential backoff; the server sends
   catch-up in bounded chunks and coalesces broadcasts (ADR-0013).
-- **Presence** is in memory only, with heartbeat and TTL reaping.
+- **Presence** is in memory only, with heartbeat and TTL reaping. An idle live client
+  pings; the platform answers without waking the object, so a dead link is noticed and the
+  group still sleeps (ADR-0013).
 
 ## 11. What to measure from day one
 

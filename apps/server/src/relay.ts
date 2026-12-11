@@ -4,7 +4,8 @@
 // it (I12, ADR-0018). Hibernation keeps sockets and drops this object; each session is
 // rebuilt from what its socket's attachment says (ADR-0017). A second device binds by
 // redeeming an invite the server learned from a record (ADR-0019). A removed phone is
-// refused for good, and a revoked link is unknown (ADR-0022).
+// refused for good, and a revoked link is unknown (ADR-0022). Who is adding something is
+// held in memory and told to the others (ADR-0013).
 import {
   type Auth,
   type CloseReason,
@@ -14,6 +15,11 @@ import {
   groupIdOf,
   inviteOf,
   type Output,
+  PING,
+  PONG,
+  PRESENCE_TTL_MS,
+  presenceFrame,
+  parseActivity,
   parseAuth,
   parseRedeem,
   type Record,
@@ -28,6 +34,7 @@ import {
   type VersionVector,
 } from 'chit-ledger'
 import { verifyAuth, verifyRedeem } from './auth.ts'
+import { PresenceTable } from './presence.ts'
 import type { Socket, Sql } from './sql.ts'
 
 // Application close code; the reason is the session's CloseReason, which the client's
@@ -49,13 +56,16 @@ export const SESSION_STALL_MS = 15_000
 // By the server's clock, from when it first learned the invite (ADR-0007, ADR-0019).
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
+// The first protocol whose clients understand presence frames.
+const PRESENCE_PROTOCOL = 2
+
 // `group`: from the URL the socket opened, which is what routed it to this object.
 type Pending = { readonly nonce: string; readonly since: number; readonly group: string }
 type Bound = { readonly device: string; readonly member: string }
 // `peer: null`: the hello has not arrived, so the session is still in its handshake.
-// `heard`: when the socket last sent a frame, by the server's clock.
-type Attachment = { readonly auth: Pending | Bound; readonly peer: VersionVector | null; readonly heard?: number }
-type Entry = { readonly session: Session; readonly auth: Bound; heard: number }
+// `heard`: when the socket last sent a frame, by the server's clock. `protocol`: its hello's.
+type Attachment = { readonly auth: Pending | Bound; readonly peer: VersionVector | null; readonly heard?: number; readonly protocol?: number }
+type Entry = { readonly session: Session; readonly auth: Bound; heard: number; protocol?: number }
 
 export type RelayOptions = {
   readonly chunk?: number
@@ -101,7 +111,11 @@ const isObject = (x: unknown): x is { [k: string]: unknown } => typeof x === 'ob
 const isPending = (x: unknown): x is Pending => isObject(x) && typeof x.nonce === 'string' && typeof x.since === 'number' && typeof x.group === 'string'
 const isBound = (x: unknown): x is Bound => isObject(x) && typeof x.device === 'string' && typeof x.member === 'string'
 const isAttachment = (x: unknown): x is Attachment =>
-  isObject(x) && (isPending(x.auth) || isBound(x.auth)) && (x.peer === null || isObject(x.peer)) && (x.heard === undefined || typeof x.heard === 'number')
+  isObject(x) &&
+  (isPending(x.auth) || isBound(x.auth)) &&
+  (x.peer === null || isObject(x.peer)) &&
+  (x.heard === undefined || typeof x.heard === 'number') &&
+  (x.protocol === undefined || typeof x.protocol === 'number')
 
 const isGenesis = (key: Uint8Array, salt: string | undefined, group: string): boolean => {
   const bytes = salt === undefined ? undefined : fromBase64Url(salt)
@@ -126,6 +140,9 @@ export class GroupRelay {
   readonly #pending = new Map<Socket, Pending>()
   readonly #verifying = new Set<Socket>()
   readonly #gone = new WeakSet<Socket>()
+  readonly #presence = new PresenceTable<Socket>()
+  // What each socket was last told of presence, so an empty list is said once.
+  readonly #told = new Map<Socket, string>()
   // A write that failed after the set took its records. The set is ahead of the disk, so
   // nothing more is served; the owner must start a new relay from SQLite.
   #failed: unknown
@@ -168,10 +185,16 @@ export class GroupRelay {
     this.#check()
     const entry = this.#all().get(socket)
     if (entry !== undefined) {
-      entry.heard = this.#now()
       // A binary frame is not a frame of this protocol.
-      this.#run(socket, entry, entry.session.frame(typeof data === 'string' ? data : ''))
-      return
+      const text = typeof data === 'string' ? data : ''
+      // The platform answers pings itself (ADR-0013); this is for anything else that runs the relay.
+      if (text === PING) return socket.send(PONG)
+      entry.heard = this.#now()
+      const activity = parseActivity(text)
+      if (activity === undefined) return this.#run(socket, entry, entry.session.frame(text))
+      if (activity.adding) this.#presence.set(socket, entry.auth.member, this.#now() + PRESENCE_TTL_MS)
+      else this.#presence.delete(socket)
+      return this.#tell()
     }
     const pending = this.#pending.get(socket)
     if (pending === undefined) return
@@ -189,6 +212,8 @@ export class GroupRelay {
     this.#sessions?.delete(socket)
     this.#pending.delete(socket)
     this.#verifying.delete(socket)
+    this.#told.delete(socket)
+    if (this.#presence.delete(socket)) this.#tell()
   }
 
 
@@ -204,6 +229,9 @@ export class GroupRelay {
     }
     for (const [socket, { since }] of [...this.#pending]) due(socket, since + AUTH_TIMEOUT_MS - now)
     for (const [socket, { session, heard }] of [...sessions]) if (session.awaiting()) due(socket, heard + SESSION_STALL_MS - now)
+    if (this.#presence.reap(now)) this.#tell()
+    const lapse = this.#presence.next(now)
+    if (lapse !== undefined) next = Math.min(next ?? lapse, lapse)
     return next
   }
 
@@ -277,7 +305,7 @@ export class GroupRelay {
       const saved = socket.deserializeAttachment()
       // Not attached yet: accept() is about to take it.
       if (!isAttachment(saved)) continue
-      const { auth, peer } = saved
+      const { auth, peer, protocol } = saved
       const heard = saved.heard ?? this.#now()
       if (!isBound(auth)) {
         this.#pending.set(socket, auth)
@@ -291,7 +319,7 @@ export class GroupRelay {
         sessions.set(socket, { session: new Session('server', this.#set, this.#options()), auth, heard })
         continue
       }
-      const entry: Entry = { session: Session.resume(this.#set, peer, this.#options()), auth, heard }
+      const entry: Entry = { session: Session.resume(this.#set, peer, this.#options()), auth, heard, ...(protocol === undefined ? {} : { protocol }) }
       sessions.set(socket, entry)
       this.#run(socket, entry, entry.session.open())
     }
@@ -329,9 +357,28 @@ export class GroupRelay {
       }
     }
     if (session.phase === 'closed') return
-    const peer = session.phase === 'handshake' ? null : trimVector(session.peer(), ATTACHMENT_BUDGET - bytes({ auth, peer: null }))
-    const attachment: Attachment = { auth, peer, heard: entry.heard }
+    const hello = session.peerProtocol()
+    if (entry.protocol === undefined && hello !== undefined) {
+      entry.protocol = hello
+      this.#tell(socket)
+    }
+    const peer = session.phase === 'handshake' ? null : trimVector(session.peer(), ATTACHMENT_BUDGET - bytes({ auth, peer: null, heard: entry.heard, protocol: entry.protocol ?? 0 }))
+    const attachment: Attachment = { auth, peer, heard: entry.heard, ...(entry.protocol === undefined ? {} : { protocol: entry.protocol }) }
     socket.serializeAttachment(attachment)
+  }
+
+  // Tells each session that understands presence who is adding: every time while anyone
+  // is, so a phone can forget by itself if this object sleeps, and once when nobody is.
+  #tell(only?: Socket): void {
+    for (const [socket, entry] of [...this.#all()]) {
+      if (only !== undefined && socket !== only) continue
+      if ((entry.protocol ?? 0) < PRESENCE_PROTOCOL) continue
+      const adding = this.#presence.adding(entry.auth.member)
+      const key = adding.join(',')
+      if (adding.length === 0 && key === (this.#told.get(socket) ?? '')) continue
+      this.#told.set(socket, key)
+      socket.send(presenceFrame(adding))
+    }
   }
 
   // Every socket but the writer's is owed what the set gained: now, or when the window

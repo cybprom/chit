@@ -422,7 +422,23 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
 // Until storage is open, or for a group this device is not in: --page only (DESIGN §10.10).
 export default function AddExpense({ group }: { group: GroupId }) {
   const ledger = useLedger(group)
+  useAdding(ledger)
   return ledger ? <ExpenseForm ledger={ledger} /> : null
+}
+
+// While the new-expense form is open and on screen, the others see "… is adding something"
+// (DESIGN flow 10, ADR-0013). A hidden tab is not adding, and its timers are throttled.
+function useAdding(ledger: Ledger | undefined): void {
+  useEffect(() => {
+    if (ledger === undefined) return
+    const say = () => ledger.driver.adding(document.visibilityState === 'visible')
+    say()
+    document.addEventListener('visibilitychange', say)
+    return () => {
+      document.removeEventListener('visibilitychange', say)
+      ledger.driver.adding(false)
+    }
+  }, [ledger])
 }
 
 // The values are taken once, when the form opens, so a sync arriving mid-edit does not reset

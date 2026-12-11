@@ -3,7 +3,10 @@
 import { type Dot, dominates, seqOf, type VersionVector } from './clock.ts'
 import { hasExactly, isCount, isName, isObject, isRecord, type Record } from './record.ts'
 
-export const PROTOCOL = 1
+// 2 added the ping and presence frames (ADR-0013). A server still serves 1, and sends
+// presence only to a peer that said 2.
+export const PROTOCOL = 2
+export const MIN_PROTOCOL = 1
 export const CHUNK = 256
 
 export type Frame =
@@ -93,6 +96,7 @@ export class Session {
   #inflight: VersionVector | undefined
   #storing = 0
   #resumed = false
+  #peerProtocol: number | undefined
   // Both sides' vectors when the peer's first became known, for progress().
   #start: { readonly mine: VersionVector; readonly theirs: VersionVector } | undefined
 
@@ -116,6 +120,11 @@ export class Session {
 
   get phase(): Phase {
     return this.#phase
+  }
+
+  // The protocol the client's hello named. Server only.
+  peerProtocol(): number | undefined {
+    return this.#peerProtocol
   }
 
   peer(): VersionVector {
@@ -175,7 +184,8 @@ export class Session {
       case 'hello':
         if (this.role !== 'server') return this.#close('malformed')
         if (this.#peer !== undefined) return []
-        if (frame.protocol < PROTOCOL) return this.#close('protocol')
+        if (frame.protocol < MIN_PROTOCOL) return this.#close('protocol')
+        this.#peerProtocol = frame.protocol
         this.#peer = frame.vector
         this.#start = { mine: this.#source.vector(), theirs: frame.vector }
         this.#confirmed = true

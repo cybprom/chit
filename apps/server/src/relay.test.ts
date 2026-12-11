@@ -1,14 +1,20 @@
 import {
+  activityFrame,
   answerChallenge,
   answerInvite,
   deviceIdOf,
   type Frame,
   fromBase64Url,
   groupIdOf,
+  MIN_PROTOCOL,
   type Output,
   PROTOCOL,
   parseChallenge,
   parseJoined,
+  parsePresence,
+  PING,
+  PONG,
+  PRESENCE_TTL_MS,
   type Record,
   RecordSet,
   type Received,
@@ -231,6 +237,8 @@ class Client {
   readonly socket = new FakeSocket()
   readonly received: Record[] = []
   readonly closes: string[] = []
+  // Each presence frame this client was sent: who was adding.
+  readonly presence: (readonly string[])[] = []
   readonly device: Device
   readonly member: string
   readonly #server: Server
@@ -251,7 +259,9 @@ class Client {
     server.sockets.add(socket)
     server.relay.accept(socket, server.group)
     socket.onSend = (text) => {
-      if (parseJoined(text) === undefined) server.queue.push(() => client.#run(client.session.frame(text)))
+      const presence = parsePresence(text)
+      if (presence !== undefined) client.presence.push(presence.adding)
+      else if (parseJoined(text) === undefined) server.queue.push(() => client.#run(client.session.frame(text)))
     }
     socket.onClose = (reason) => server.queue.push(() => client.closes.push(reason))
     await admit(server, socket, as, member)
@@ -261,6 +271,11 @@ class Client {
 
   get name(): string {
     return this.device.id
+  }
+
+  say(text: string): void {
+    this.#server.queue.push(() => this.#server.relay.message(this.socket, text))
+    this.#server.flush()
   }
 
   write(body?: Record['body']): Record {
@@ -281,14 +296,14 @@ class Client {
 }
 
 // An authenticated socket driven by hand, for frames a correct client would never send.
-const raw = async (server: Server, vector: { [replica: string]: number } = {}, options: { as?: Device; member?: string } = {}) => {
+const raw = async (server: Server, vector: { [replica: string]: number } = {}, options: { as?: Device; member?: string; protocol?: number } = {}) => {
   const empty = server.devices().length === 0
   const as = options.as ?? (empty && server.creator !== undefined ? server.creator.device : await device())
   const member = options.member ?? 'm1'
   const socket = open(server)
   await admit(server, socket, as, member)
   const say = (frame: Frame | string) => server.relay.message(socket, typeof frame === 'string' ? frame : JSON.stringify(frame))
-  await say({ t: 'hello', protocol: PROTOCOL, vector })
+  await say({ t: 'hello', protocol: options.protocol ?? PROTOCOL, vector })
   const frames = () => socket.frames().filter((f) => !['challenge', 'joined'].includes(f.t as string))
   return { socket, say, frames, device: as, member }
 }
@@ -609,6 +624,148 @@ describe('a session owed a frame (ADR-0013)', () => {
   })
 })
 
+describe('presence (ADR-0013)', () => {
+  const two = async (server?: Server) => {
+    const s = server ?? (await Server.create())
+    const a = await Client.join(s, { member: 'm1' })
+    const b = await Client.join(s, { member: 'm2' })
+    s.flush()
+    return { server: s, a, b }
+  }
+
+  it("answers a ping with a pong, as the platform's auto-response does, and the session hears nothing of it", async () => {
+    const server = await Server.create()
+    const r = await raw(server)
+    const before = r.socket.sent.length
+    r.say(PING)
+    expect(r.socket.sent.slice(before)).toEqual([PONG])
+    expect(r.socket.closed).toBeUndefined()
+  })
+
+  it("tells the others who is adding, never a device its own member's", async () => {
+    const { a, b } = await two()
+    a.say(activityFrame(true))
+    expect(b.presence).toEqual([['m1']])
+    expect(a.presence).toEqual([])
+  })
+
+  it('tells nobody but sessions that said protocol 2 or later, and does not close the rest', async () => {
+    const { server, a } = await two()
+    const old = await raw(server, {}, { protocol: 1, member: 'm3' })
+    a.say(activityFrame(true))
+    expect(old.frames().some((f) => (f.t as string) === 'presence')).toBe(false)
+    expect(old.socket.closed).toBeUndefined()
+  })
+
+  it('clears at once when the adder says it stopped', async () => {
+    const { a, b } = await two()
+    a.say(activityFrame(true))
+    a.say(activityFrame(false))
+    expect(b.presence).toEqual([['m1'], []])
+  })
+
+  it('tells the others again at each heartbeat, so a phone can forget on its own', async () => {
+    const { a, b } = await two()
+    a.say(activityFrame(true))
+    a.say(activityFrame(true))
+    expect(b.presence).toEqual([['m1'], ['m1']])
+  })
+
+  it('reaps one TTL after the last heartbeat; each heartbeat waits again; and says when the next is due', async () => {
+    const { server, a, b } = await two()
+    a.say(activityFrame(true))
+    server.clock += PRESENCE_TTL_MS - 1000
+    a.say(activityFrame(true))
+    server.clock += PRESENCE_TTL_MS - 1000
+    expect(server.relay.expire()).toBe(1000)
+    server.flush()
+    expect(b.presence.at(-1)).toEqual(['m1'])
+    server.clock += 1000
+    expect(server.relay.expire()).toBeUndefined()
+    server.flush()
+    expect(b.presence.at(-1)).toEqual([])
+    expect(a.socket.closed).toBeUndefined()
+  })
+
+  it("clears when the adder's socket closes", async () => {
+    const { server, a, b } = await two()
+    a.say(activityFrame(true))
+    server.relay.closed(a.socket)
+    server.flush()
+    expect(b.presence.at(-1)).toEqual([])
+  })
+
+  it('tells a session that arrives while someone is adding, once its hello is in', async () => {
+    const { server, a } = await two()
+    a.say(activityFrame(true))
+    const c = await Client.join(server, { member: 'm3' })
+    server.flush()
+    expect(c.presence).toEqual([['m1']])
+  })
+
+  it('lists each member once, however many of its phones are adding', async () => {
+    const { server, a, b } = await two()
+    const a2 = await Client.join(server, { member: 'm1' })
+    server.flush()
+    a.say(activityFrame(true))
+    a2.say(activityFrame(true))
+    expect(b.presence.at(-1)).toEqual(['m1'])
+    a.say(activityFrame(false))
+    expect(b.presence.at(-1)).toEqual(['m1'])
+  })
+
+  it('never touches storage or the record set', async () => {
+    const base = nodeSql()
+    let writes = 0
+    const sql: Sql = {
+      exec: (query, ...bindings) => {
+        if (!/^\s*SELECT/i.test(query)) writes += 1
+        return base.exec(query, ...bindings)
+      },
+      transaction: (fn) => base.transaction(fn),
+    }
+    const { server, a, b } = await two(await Server.create(sql))
+    const rows = server.rows().length
+    const records = server.relay.records
+    writes = 0
+    a.say(activityFrame(true))
+    b.say(activityFrame(true))
+    a.say(PING)
+    server.clock += PRESENCE_TTL_MS
+    server.relay.expire()
+    a.say(activityFrame(false))
+    expect(writes).toBe(0)
+    expect(server.rows()).toHaveLength(rows)
+    expect(server.relay.records).toBe(records)
+  })
+
+  it('closes an unauthenticated socket that says it is adding, and tells it nothing (I12)', async () => {
+    const { server, a } = await two()
+    const socket = open(server)
+    server.relay.message(socket, activityFrame(true))
+    expect(socket.closed).toEqual({ code: CLOSE_CODE, reason: 'malformed' })
+    const pending = open(server)
+    a.say(activityFrame(true))
+    expect(pending.frames().map((f) => f.t)).toEqual(['challenge'])
+  })
+
+  it("keeps each session's protocol across a sleep, so presence still reaches it", async () => {
+    const { server, a, b } = await two()
+    server.hibernate()
+    a.say(activityFrame(true))
+    expect(b.presence).toEqual([['m1']])
+  })
+
+  it('forgets who is adding when the object sleeps (ADR-0013)', async () => {
+    const { server, a } = await two()
+    a.say(activityFrame(true))
+    server.hibernate()
+    const c = await Client.join(server, { member: 'm3' })
+    server.flush()
+    expect(c.presence).toEqual([])
+  })
+})
+
 describe('trimVector', () => {
   it('keeps a vector that fits, and otherwise drops the lowest entries first', async () => {
     expect(trimVector({ a: 1, b: 2 }, 100)).toEqual({ a: 1, b: 2 })
@@ -697,7 +854,7 @@ describe('ingest refuses (I17, ADR-0009)', () => {
     const { server, a } = await held()
     const socket = open(server)
     await authenticate(server, socket, a.device, a.member)
-    server.relay.message(socket, JSON.stringify({ t: 'hello', protocol: PROTOCOL - 1, vector: {} }))
+    server.relay.message(socket, JSON.stringify({ t: 'hello', protocol: MIN_PROTOCOL - 1, vector: {} }))
     expect(socket.frames().map((f) => f.t)).toEqual(['challenge', 'ready'])
     expect(socket.closed).toEqual({ code: CLOSE_CODE, reason: 'protocol' })
   })

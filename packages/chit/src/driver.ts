@@ -1,15 +1,24 @@
 // Runs sync sessions for a Replica over a transport: performs the session's effects,
-// keeps time through Runtime, reconnects with full-jitter backoff (ADR-0013).
+// keeps time through Runtime, reconnects with full-jitter backoff, pings an idle live link
+// and carries presence (ADR-0013).
 import type { Runtime, TransportAdapter } from './adapters.ts'
 import { answerChallenge, parseChallenge } from './auth.ts'
 import { seqOf } from './clock.ts'
 import type { Metrics } from './metrics.ts'
+import { activityFrame, PING, PONG, PresenceBoard, parsePresence } from './presence.ts'
+import type { MemberId } from './record.ts'
 import { type Replica, type SyncPort, syncPort } from './replica.ts'
 import { type CloseReason, FINAL, type Output, type Progress, type Received, Session } from './sync.ts'
 
 // Provisional until measured (ADR-0013).
 export const BACKOFF = { base: 500, cap: 30_000 } as const
 export const STALL_MS = 15_000
+// A live session idle this long sends a ping; one unanswered this long is dead, however
+// open the socket looks (ADR-0013).
+export const PING_MS = 10_000
+export const PONG_MS = 5_000
+// While adding, said again this often: three times within the server's TTL.
+export const HEARTBEAT_MS = 5_000
 
 export type Backoff = { readonly base: number; readonly cap: number }
 
@@ -73,6 +82,12 @@ export class SyncDriver {
   readonly #port: SyncPort
   readonly #options: SyncDriverOptions
   readonly #watchdog: Watchdog
+  readonly #pong: Watchdog
+  readonly #board = new PresenceBoard()
+  #ping: unknown
+  #beat: unknown
+  #lapse: unknown
+  #adding = false
   readonly #listeners = new Set<() => void>()
   #running = false
   #connection: Connection | undefined
@@ -89,6 +104,7 @@ export class SyncDriver {
     this.#acked = this.#port.acked
     this.#options = options
     this.#watchdog = new Watchdog(options.runtime, options.stallMs ?? STALL_MS, () => this.#drop('stalled'))
+    this.#pong = new Watchdog(options.runtime, PONG_MS, () => this.#drop('stalled'))
   }
 
   status(): SyncStatus {
@@ -100,6 +116,19 @@ export class SyncDriver {
     if (progress !== undefined) return { state: 'catching-up', held, progress }
     const state: SyncState = this.#connection === undefined ? 'offline' : phase === 'live' ? 'live' : phase === 'catching-up' ? 'catching-up' : 'connecting'
     return { state, held }
+  }
+
+  // Members another device says are adding something, in member order. Empty unless live.
+  presence(): MemberId[] {
+    return this.#board.adding(this.#options.runtime.now())
+  }
+
+  // Whether this device is adding something; said to the others while the session is live.
+  adding(on: boolean): void {
+    if (on === this.#adding) return
+    this.#adding = on
+    const connection = this.#connection
+    if (connection?.live) this.#say(connection)
   }
 
   subscribe(listener: () => void): () => void {
@@ -153,6 +182,10 @@ export class SyncDriver {
       message: (text) => {
         if (!current() || connection.session === undefined) return
         this.#options.metrics?.syncBytes?.('in', text.length)
+        this.#pong.clear()
+        if (text === PONG) return
+        const presence = parsePresence(text)
+        if (presence !== undefined) return this.#heardPresence(presence.adding)
         // A server that authenticates challenges first; one that does not starts with ready.
         const challenge = connection.first ? parseChallenge(text) : undefined
         connection.first = false
@@ -193,6 +226,8 @@ export class SyncDriver {
       connection.live = true
       this.#attempt = 0
       this.#options.metrics?.sessionMs?.('catch-up', this.#options.runtime.now() - connection.opened)
+      this.#pingLater(connection)
+      if (this.#adding) this.#say(connection)
     }
     this.#watchdog.update(session.awaiting(), heard)
     this.#changed()
@@ -232,6 +267,59 @@ export class SyncDriver {
     })
   }
 
+  #send(connection: Connection, text: string): void {
+    connection.link?.send(text)
+    this.#options.metrics?.syncBytes?.('out', text.length)
+  }
+
+  #pingLater(connection: Connection): void {
+    this.#ping = this.#options.runtime.setTimer(PING_MS, () => {
+      this.#ping = undefined
+      if (this.#connection !== connection) return
+      this.#send(connection, PING)
+      this.#pong.update(true, false)
+      this.#pingLater(connection)
+    })
+  }
+
+  // Says whether this device is adding, and while it is, says it again each heartbeat.
+  #say(connection: Connection): void {
+    this.#clear('beat')
+    this.#send(connection, activityFrame(this.#adding))
+    if (!this.#adding) return
+    this.#beat = this.#options.runtime.setTimer(HEARTBEAT_MS, () => {
+      this.#beat = undefined
+      if (this.#connection === connection && this.#adding) this.#say(connection)
+    })
+  }
+
+  #heardPresence(adding: readonly MemberId[]): void {
+    const { runtime } = this.#options
+    this.#board.heard(adding, runtime.now())
+    this.#lapseLater()
+    this.#changed()
+  }
+
+  // Tells subscribers when someone stops being heard of.
+  #lapseLater(): void {
+    this.#clear('lapse')
+    const next = this.#board.next(this.#options.runtime.now())
+    if (next === undefined) return
+    this.#lapse = this.#options.runtime.setTimer(next, () => {
+      this.#lapse = undefined
+      this.#changed()
+      this.#lapseLater()
+    })
+  }
+
+  #clear(timer: 'ping' | 'beat' | 'lapse'): void {
+    const handle = timer === 'ping' ? this.#ping : timer === 'beat' ? this.#beat : this.#lapse
+    if (handle !== undefined) this.#options.runtime.clearTimer(handle)
+    if (timer === 'ping') this.#ping = undefined
+    else if (timer === 'beat') this.#beat = undefined
+    else this.#lapse = undefined
+  }
+
   #grew(): void {
     const connection = this.#connection
     if (connection?.session !== undefined) this.#run(connection, connection.session.grew())
@@ -258,12 +346,17 @@ export class SyncDriver {
     const connection = this.#connection
     this.#connection = undefined
     this.#watchdog.clear()
+    this.#pong.clear()
+    this.#clear('ping')
+    this.#clear('beat')
+    this.#clear('lapse')
+    this.#board.clear()
     connection?.link?.close()
   }
 
   #changed(): void {
     const status = this.status()
-    const key = `${status.state}:${status.held}:${status.reason ?? ''}:${status.progress?.done ?? ''}/${status.progress?.total ?? ''}`
+    const key = `${status.state}:${status.held}:${status.reason ?? ''}:${status.progress?.done ?? ''}/${status.progress?.total ?? ''}:${this.presence().join(',')}`
     if (key === this.#last) return
     this.#last = key
     for (const listener of [...this.#listeners]) listener()

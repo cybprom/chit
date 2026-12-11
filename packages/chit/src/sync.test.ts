@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { seqOf, type VersionVector } from './clock.ts'
 import type { Record } from './record.ts'
 import { RecordSet } from './set.ts'
-import { type Frame, type Output, PROTOCOL, type Received, Session } from './sync.ts'
+import { type Frame, MIN_PROTOCOL, type Output, PROTOCOL, type Received, Session } from './sync.ts'
 
 const write = (set: RecordSet, replica: string): Record => {
   const record: Record = {
@@ -277,9 +277,20 @@ describe('frames it cannot accept', () => {
     write(s, 'b')
     const server = new Session('server', s)
     server.open()
-    const out = server.frame(text({ t: 'hello', protocol: PROTOCOL - 1, vector }))
+    const out = server.frame(text({ t: 'hello', protocol: MIN_PROTOCOL - 1, vector }))
     expect(sent(out)).toEqual([])
     expect(closed(out)).toEqual({ kind: 'close', reason: 'protocol' })
+  })
+
+  it('accepts every protocol from the oldest it still serves, and says which the peer spoke', () => {
+    expect(MIN_PROTOCOL).toBeLessThan(PROTOCOL)
+    for (const protocol of [MIN_PROTOCOL, PROTOCOL, PROTOCOL + 1]) {
+      const server = new Session('server', new RecordSet())
+      server.open()
+      expect(server.peerProtocol()).toBeUndefined()
+      expect(closed(server.frame(text({ t: 'hello', protocol, vector: {} })))).toBeUndefined()
+      expect(server.peerProtocol()).toBe(protocol)
+    }
   })
 })
 

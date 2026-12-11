@@ -122,12 +122,21 @@ export const SQUARE = {
 
 // The link to the sync server, cut and restored. setOffline leaves an open WebSocket
 // alone, so the socket is closed here; the driver, transport and server stay real.
+// Silenced, every socket stays open and nothing crosses it either way: a dead link that
+// still looks open, or a tab killed without a close, as each side sees the other.
 export async function link(context: BrowserContext) {
   let up = true
+  let silent = false
   const open = new Set<WebSocketRoute>()
   await context.routeWebSocket(SYNC_SOCKETS, async (ws) => {
     if (!up) return ws.close({ code: 1001 })
     const server = ws.connectToServer()
+    ws.onMessage((message) => {
+      if (!silent) server.send(message)
+    })
+    server.onMessage((message) => {
+      if (!silent) ws.send(message)
+    })
     open.add(ws)
     ws.onClose(() => {
       open.delete(ws)
@@ -135,6 +144,9 @@ export async function link(context: BrowserContext) {
     })
   })
   return {
+    silence(on: boolean) {
+      silent = on
+    },
     async cut() {
       up = false
       for (const ws of [...open]) await ws.close({ code: 1001 })

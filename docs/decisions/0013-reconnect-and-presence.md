@@ -1,6 +1,6 @@
 # 0013 — Full-jitter backoff, chunked catch-up, TTL presence
 
-**Status:** Accepted, amended 2026-12-11 (constants measured; see the Amendment at the end)
+**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -143,3 +143,90 @@ the remaining runs, and full-Replica phones deployed, are still to do.
 
 Free-plan cost per storm run: ~4,000 rows written, almost no rows read (twelve runs read
 ~470: each group is new and never wakes), and ~93 MB out of Cloudflare, which is not billed.
+
+## Amendment 2026-12-11 — presence and a dead link, built
+
+Two things share one mechanism: who is adding something, and noticing that an idle live
+socket has died while still looking open. A link that dies silently (a phone changing
+networks, Chromium's offline emulation) leaves the socket open on both ends. The client's
+stall watchdog runs only while it is owed a frame, so an idle live session never noticed,
+and the footer said "Up to date" over a dead link.
+
+### Options
+
+**Noticing a dead link.**
+
+- **A. Rely on TCP.** The socket closes when the operating system gives up, minutes later.
+- **B. The client pings; the relay answers.** Every ping wakes the object. A wake rebuilds
+  the set from SQLite (ADR-0017), and a ping every few seconds keeps the object awake for
+  as long as any tab is open, which spends the free plan's duration allowance on idle
+  groups.
+- **C. The client pings; the platform answers.** `setWebSocketAutoResponse` answers one
+  exact frame with another without waking the object or running its code. The group keeps
+  sleeping.
+- **D. The server pings.** It needs a timer per object, which keeps the object awake.
+
+**Presence state on a phone.**
+
+- **E. The server's word alone.** Told on change; the phone shows it until told otherwise.
+  If the object is evicted with sockets open, the last list stays on screen for good.
+- **F. The server's word, with its own TTL on the phone.** The server repeats the list each
+  time it hears a heartbeat; a phone forgets anyone it has not been told about for one TTL.
+
+### Decision
+
+**C and F.**
+
+- **Ping.** While a session is live, the client sends `{"t":"ping"}` every `PING_MS`
+  (10 s). The object answers `{"t":"pong"}` through `setWebSocketAutoResponse`. If no frame
+  of any kind arrives within `PONG_MS` (5 s) of a ping, the client drops the session as
+  `stalled` and reconnects with backoff. A dead link stops reading "Up to date" within
+  15 s. The relay answers the same ping itself, for anything that runs it without the
+  platform (tests, the in-memory hub).
+- **Activity.** While the new-expense form is open and the page visible, the client sends
+  `activity { adding: true }` at once and again every `HEARTBEAT_MS` (5 s), and
+  `activity { adding: false }` when it leaves. A hidden page is not adding, and its timers
+  are throttled anyway.
+- **Presence.** The relay keeps, per socket, the member and a deadline one
+  `PRESENCE_TTL_MS` (15 s) after that socket's last heartbeat. It lives in memory and is
+  never written. The relay sends `presence { adding: [members] }` to every other session
+  that understands it: each time anyone's heartbeat arrives while anyone is adding, and
+  once when nobody is. A session that arrives late hears it after its hello. A device is
+  never told about its own member. Expired entries are reaped by the existing sweep, on its
+  timer and on every event (ADR-0018 option H). Closing a socket clears its entry.
+- **On the phone.** The driver keeps what it was last told, each member for one TTL, and
+  forgets everything when its own session drops. A tab killed mid-add with no close frame
+  is therefore cleared within one TTL by the server's reap, or by the phone's own TTL if the
+  object was evicted in between.
+- **Protocol 2.** These frames raise `PROTOCOL` to 2. The server still serves protocol 1
+  (`MIN_PROTOCOL`) and sends presence only to a session whose hello said 2 or later. The
+  hello's protocol is kept in the socket's attachment, so it survives a sleep. A new client
+  talking to an old server would have its frames closed as `malformed`, so the server is
+  deployed first.
+
+Three heartbeats fit in one TTL, so a single late or lost heartbeat does not make the
+whisper flicker. The constants are chosen by that reasoning, not measured on phones.
+
+### Evidence
+
+- `driver.test.ts` "a live link, heartbeat and presence": pings while live, none before;
+  leaves live within one ping and its wait once the link goes silent, then recovers; says
+  activity at once, each heartbeat, and once when it stops; says it again after a
+  reconnect; forgets a member one TTL after the last word and on its own drop.
+- `relay.test.ts` "presence": tells others but never a device its own member; only
+  protocol 2 sessions; clears at once, on close, and on reap one TTL after the last
+  heartbeat; tells a late arrival; one entry per member however many phones; protocol kept
+  across a sleep; forgotten on a sleep; zero SQL writes and an unchanged record set
+  through all of it; an unauthenticated socket that sends activity is closed `malformed`.
+- `test/wrangler-dev.ts`: an unauthenticated socket's ping gets a pong and is not closed.
+  The relay would close it, so only the platform can be answering. Removing the
+  auto-response fails the check. Presence then passes between two real drivers.
+- `e2e/presence.spec.ts`, Chromium and WebKit through `wrangler dev`: "Theo B. is adding
+  something" appears within one heartbeat and goes on Cancel; with Theo's link silenced
+  (socket open, nothing crossing) it clears in 10–15 s; with Aleks's idle link silenced it
+  leaves "Up to date" within 15 s and returns once the link does. With the pong wait
+  removed, that last test fails.
+- Mutations caught: 13 in the core, 13 in the relay.
+
+Not yet observed on the deployed server: that an auto-answered ping costs no request and
+no duration, and that a group with an idle open tab still hibernates.

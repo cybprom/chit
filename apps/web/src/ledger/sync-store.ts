@@ -1,8 +1,9 @@
 // The driver's status as a stable snapshot for useSyncExternalStore (ADR-0015), plus
-// when records last moved while live, for state 04's age (DESIGN §10.25).
-import type { Replica, Runtime, SyncDriver, SyncStatus } from 'chit-ledger'
+// when records last moved while live, for state 04's age (DESIGN §10.25), and who another
+// phone says is adding something (ADR-0013).
+import type { MemberId, Replica, Runtime, SyncDriver, SyncStatus } from 'chit-ledger'
 
-export type SyncSnapshot = { readonly status: SyncStatus; readonly movedAt: number | undefined }
+export type SyncSnapshot = { readonly status: SyncStatus; readonly movedAt: number | undefined; readonly adding: readonly MemberId[] }
 
 export class SyncStore {
   readonly #driver: SyncDriver
@@ -13,7 +14,7 @@ export class SyncStore {
   constructor(replica: Replica, driver: SyncDriver, runtime: Runtime) {
     this.#driver = driver
     this.#runtime = runtime
-    this.#snapshot = { status: driver.status(), movedAt: undefined }
+    this.#snapshot = { status: driver.status(), movedAt: undefined, adding: driver.presence() }
     driver.subscribe(() => this.#update(false))
     // A view change while live is records arriving, or this device's own write about to go.
     replica.subscribe(() => this.#update(true))
@@ -34,9 +35,10 @@ export class SyncStore {
     const live = status.state === 'live'
     const moved = live && (grew || before.status.state !== 'live' || status.held < before.status.held)
     const movedAt = moved ? this.#runtime.now() : before.movedAt
-    const same = status.state === before.status.state && status.held === before.status.held && status.progress?.done === before.status.progress?.done && status.progress?.total === before.status.progress?.total
+    const adding = this.#driver.presence()
+    const same = adding.join() === before.adding.join() && status.state === before.status.state && status.held === before.status.held && status.progress?.done === before.status.progress?.done && status.progress?.total === before.status.progress?.total
     if (same && movedAt === before.movedAt) return
-    this.#snapshot = { status, movedAt }
+    this.#snapshot = { status, movedAt, adding }
     for (const listener of [...this.#listeners]) listener()
   }
 }

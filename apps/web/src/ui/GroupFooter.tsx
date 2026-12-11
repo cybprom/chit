@@ -8,7 +8,8 @@ import { useSync, useView } from '../ledger/hooks.ts'
 import { saveCopy } from '../save-copy.ts'
 import { shareText } from '../share.ts'
 import { updateTally } from '../update.ts'
-import { footerLine } from './footer-state.ts'
+import { faceOf } from '../people.ts'
+import { type Adding, footerLine } from './footer-state.ts'
 import { SyncFooter } from './SyncFooter.tsx'
 
 const folded = new Set<string>()
@@ -21,7 +22,13 @@ export function GroupFooter({ ledger }: { ledger: Ledger }) {
   const [copied, setCopied] = useState(false)
   const { status } = sync
   const { group } = ledger.replica
-  if (status.state !== 'stopped' || status.held === 0 || !isRefusal(status.reason)) return <SyncFooter line={footerLine(status)} />
+  if (status.state !== 'stopped' || status.held === 0 || !isRefusal(status.reason)) {
+    const adding = sync.adding.flatMap((id): Adding[] => {
+      const name = view.members.find((m) => m.id === id)?.name
+      return name === undefined ? [] : [{ face: faceOf(view, id, name), name }]
+    })
+    return <SyncFooter line={footerLine(status, adding)} />
+  }
   const fold = (open: boolean) => {
     if (open) folded.delete(group)
     else folded.add(group)

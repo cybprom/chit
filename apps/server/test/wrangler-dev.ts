@@ -14,6 +14,8 @@ import {
   deviceIdOf,
   type ExpenseInput,
   MemoryStorage,
+  MIN_PROTOCOL,
+  PING,
   PROTOCOL,
   parseChallenge,
   type Record,
@@ -266,7 +268,7 @@ async function main(): Promise<void> {
     ['a held dot with different content', handshake({ t: 'records', records: [{ ...first, body: { type: 'forged' } }] }), 'mismatch'],
     ['a record under another member as author', handshake({ t: 'records', records: [next({ author: 'someone-else' })] }), 'unauthorized'],
     ["a record from a device it is not", handshake({ t: 'records', records: [next({ dot: { replica: stranger.id, seq: 1 } })] }), 'unauthorized'],
-    ['an older protocol', (send, frames) => frames.at(-1)?.t === 'ready' && send({ t: 'hello', protocol: PROTOCOL - 1, vector: {} }), 'protocol'],
+    ['an older protocol', (send, frames) => frames.at(-1)?.t === 'ready' && send({ t: 'hello', protocol: MIN_PROTOCOL - 1, vector: {} }), 'protocol'],
   ]
   for (const [what, script, reason] of cases) {
     const result = await raw(group, script, { as })
@@ -320,6 +322,20 @@ async function main(): Promise<void> {
   assert.equal(phone?.invite?.by, a.replica.member)
   assert.equal(phone?.was, 'Ben')
   step(`a second device joins by redeeming an invite; both write and converge (${(await records(d)).length} records)`)
+
+  // The relay closes an unauthenticated socket's ping as malformed; only the platform's
+  // auto-response answers it, without waking the object (ADR-0013).
+  const pinged = await raw(group, (send, frames) => frames.length === 1 && send(PING), { ms: 2000 })
+  assert.deepEqual(kinds(pinged.frames), ['challenge', 'pong'])
+  assert.equal(pinged.close, undefined)
+  step('the platform answers a ping by itself, before auth and without the relay')
+
+  d.driver.adding(true)
+  await until('a to hear that Ben is adding', () => a.driver.presence().includes(ben), 5000)
+  assert.deepEqual(d.driver.presence(), [])
+  d.driver.adding(false)
+  await until('a to hear that Ben stopped', () => a.driver.presence().length === 0, 5000)
+  step('one device adding is told to the other at once, and its stopping too')
 
   for (const x of [a, bDevice, aInB, cDevice, d]) x.driver.stop()
 }
