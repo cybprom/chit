@@ -8,11 +8,12 @@
   },
   "scripts": {
     "typecheck": "pnpm -r --reporter=append-only typecheck && tsc -p spike && tsc -p bench && tsc -p scripts",
-    "lint": "biome lint . && pnpm check:core && pnpm check:money && pnpm check:design && pnpm check:dev-only",
+    "lint": "biome lint . && pnpm check:core && pnpm check:money && pnpm check:design && pnpm check:dev-only && pnpm check:preview",
     "check:core": "node scripts/check-core-dependencies.mjs",
     "check:money": "node scripts/check-integer-money.mjs",
     "check:design": "node scripts/check-design.ts",
     "check:dev-only": "node scripts/check-dev-only.ts",
+    "check:preview": "node scripts/check-preview.ts",
     "test": "vitest run",
     "bench:fold": "tsx bench/fold.ts",
     "bench:storm": "node bench/storm.ts",

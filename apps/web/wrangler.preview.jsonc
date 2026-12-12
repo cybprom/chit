@@ -1,0 +1,11 @@
+// A preview build for testing on a phone: two-minute storage-risk waits and /diagnostics
+// (src/preview/). Its own Worker and address, never production (`pnpm deploy:preview`).
+{
+  "$schema": "../server/node_modules/wrangler/config-schema.json",
+  "name": "tally-preview",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist-preview",
+    "not_found_handling": "single-page-application"
+  }
+}

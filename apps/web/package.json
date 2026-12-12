@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "test -n \"$VITE_SYNC_URL\" && vite build && ../server/node_modules/.bin/wrangler deploy",
+    "deploy": "test -n \"$VITE_SYNC_URL\" && test -z \"$VITE_PREVIEW\" && vite build && node ../../scripts/check-preview.ts --dist dist && ../server/node_modules/.bin/wrangler deploy",
+    "deploy:preview": "test -n \"$VITE_SYNC_URL\" && VITE_PREVIEW=1 vite build --outDir dist-preview --emptyOutDir && ../server/node_modules/.bin/wrangler deploy -c wrangler.preview.jsonc",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sw.json",
     "test:e2e": "playwright test",
     "icons": "node --experimental-strip-types e2e/app-icons.ts"

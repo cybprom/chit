@@ -2,14 +2,16 @@
 // phone could be lost with it, and what the dark card says. Saved copies brought back.
 import type { Imported } from 'chit-ledger'
 import type { InstallFacts } from './install-model.ts'
+import { previewRisk } from './preview/preview.ts'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
 // How long this phone's own records may wait unacknowledged before the card shows (owner,
 // 2026-12-12; ADR-0014 amendment). Shorter in a browser tab, which Safari may clear after
-// seven days without use; never when the browser granted persistent storage.
-export const RISK_AFTER = { tab: DAY, installed: 3 * DAY } as const
+// seven days without use; never when the browser granted persistent storage. A preview build
+// waits two minutes instead (preview/preview.ts).
+export const RISK_AFTER: { readonly tab: number; readonly installed: number } = import.meta.env.VITE_PREVIEW === '1' ? previewRisk() : { tab: DAY, installed: 3 * DAY }
 
 // `persisted` undefined: not read yet, so nothing shows. A browser without the storage API
 // reads as not granted.

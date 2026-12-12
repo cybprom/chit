@@ -19,6 +19,8 @@ import PlanAudit from './screens/PlanAudit.tsx'
 import Duplicate from './screens/Duplicate.tsx'
 
 const Specimen = lazy(() => import('./specimen/Specimen.tsx'))
+// Preview builds only: the inline test folds away in production, chunk and all (check-preview).
+const Diagnostics = import.meta.env.VITE_PREVIEW === '1' ? lazy(() => import('./preview/Diagnostics.tsx')) : null
 
 // The list and create group need the first-run name; asked once, wherever the app opens.
 function Named({ screen }: { screen: 'groups' | 'new-group' }) {
@@ -33,6 +35,12 @@ export function App() {
   // The hash is part of the snapshot: the invite rides in it (ADR-0021).
   const at = useSyncExternalStore(onNavigate, () => location.pathname + location.hash)
   const route = routeOf(at.split('#')[0] ?? '')
+  if (import.meta.env.VITE_PREVIEW === '1' && Diagnostics !== null && at.split('#')[0] === '/diagnostics')
+    return (
+      <Suspense fallback={null}>
+        <Diagnostics />
+      </Suspense>
+    )
   switch (route.screen) {
     case 'groups':
     case 'new-group':
