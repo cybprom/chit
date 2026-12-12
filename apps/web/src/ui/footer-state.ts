@@ -1,6 +1,6 @@
 // The sync footer's states 01–05 and 07 (DESIGN §3 Sync footer), from the driver's socket and
-// session state, never navigator.onLine. Precedence follows DESIGN §10.12 as proposed: 06,
-// 03, 02, 05, 04, 01, with 07 above all (refused for good).
+// session state, never navigator.onLine. Precedence follows DESIGN §10.12: 07 above all, then
+// 06, 03, 02, 05, 04, 01. On a group's screens 06 is a card (GroupFooter).
 import type { SyncStatus } from 'chit-ledger'
 import type { Face } from '../people.ts'
 
@@ -36,7 +36,8 @@ export function footerLine({ state, held, progress, reason }: Status, adding: re
   return { mark: 'hollow', parts: ['Saved on this phone'] }
 }
 
-type GroupSync = { readonly status: Status }
+// `risk`: the group is at storage risk (state 06; storage.ts decides).
+type GroupSync = { readonly status: Status; readonly risk?: boolean }
 
 // The group list's footer: catching up anywhere sums into one 03; held anywhere is 02; up
 // to date only when every group is live.
@@ -44,6 +45,9 @@ export function groupsFooterLine(groups: readonly GroupSync[]): FooterLine {
   // A refused group wins: its records will not go by themselves (state 07).
   const refused = groups.filter((g) => g.status.state === 'stopped').reduce((sum, g) => sum + g.status.held, 0)
   if (refused > 0) return { mark: 'hollow', parts: [refused, ' can’t reach the others'] }
+  // At risk somewhere: the card is on that group's screens; the list says the count.
+  const risky = groups.filter((g) => g.risk === true).reduce((sum, g) => sum + g.status.held, 0)
+  if (risky > 0) return { mark: 'hollow', parts: [risky, risky === 1 ? ' exists only on this phone' : ' exist only on this phone'] }
   const held = groups.reduce((sum, g) => sum + g.status.held, 0)
   const moving = groups.flatMap((g) => (g.status.progress === undefined ? [] : [g.status.progress]))
   const progress = { done: moving.reduce((sum, p) => sum + p.done, 0), total: moving.reduce((sum, p) => sum + p.total, 0) }

@@ -33,6 +33,7 @@ import { type JoinLine, joinLines } from './history-model.ts'
 import { dayOfIn, thisPhoneIn } from './People.tsx'
 import { isoDate } from '../when.ts'
 import { InstallCard } from './Install.tsx'
+import { useRisk } from '../storage.ts'
 
 const EMPTY_TITLE = 'No expenses yet'
 const EMPTY_BODY = 'Add the first one. Everyone sees it on their own phone once they’re online.'
@@ -172,6 +173,7 @@ function Merged({ ledger }: { ledger: Ledger }) {
 }
 
 function BalanceOf({ ledger }: { ledger: Ledger }) {
+  const risk = useRisk(ledger)
   const view = useView(ledger)
   const me = ledger.replica.member
   const obligation = screenObligation(view, me)
@@ -258,7 +260,8 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       {/* The joined note already says this phone joined, once. */}
       {screen.recent.length === 0 && joinedAs === undefined && <Joins ledger={ledger} />}
       {/* Last, just above Add / Settle (14-install-android-1). */}
-      <InstallCard />
+      {/* While the storage-risk card shows, it carries the install line instead (DESIGN §10.45). */}
+      {risk === null && <InstallCard />}
     </Page>
   )
 }

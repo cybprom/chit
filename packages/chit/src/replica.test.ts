@@ -1266,6 +1266,103 @@ describe('a copy of the records (ADR-0014)', () => {
   })
 })
 
+describe('bringing back a saved copy (ADR-0014)', () => {
+  // Another phone of the same member, holding what the group held when it was made.
+  const otherPhone = async (o: ReplicaOptions, r: Replica) => {
+    const storage = new MemoryStorage()
+    await storage.setMeta(identityKey(r.group), r.member)
+    await storage.append(r.group, await stored(o.storage, r.group))
+    return { storage, phone: await Replica.open({ ...o, storage, signer: new MemorySigner('maya-new') }, r.group) }
+  }
+  // A phone of `member` by `name`'s key, received by `r` as the server would relay it.
+  const bindOf = async (r: Replica, member: string, name: string): Promise<Record> => {
+    const key = MemorySigner.keyOf(name)
+    const record: Record = { dot: { replica: deviceIdOf(key), seq: 1 }, deps: syncPort(r).vector(), author: member, wall: 1, body: { type: 'device.bind', memberId: member, devicePublicKey: toBase64Url(key) } }
+    expect(await syncPort(r).receive([record])).toBe('ok')
+    return record
+  }
+
+  it("adds this member's records the phone lacks, stores them, and adds nothing twice", async () => {
+    const { o, r, input } = await setup()
+    const { storage, phone } = await otherPhone(o, r)
+    await r.addExpense(input(900))
+    await r.addExpense(input(300))
+    let told = 0
+    phone.subscribe(() => {
+      told += 1
+    })
+    expect(await phone.importCopy(r.records())).toEqual({ status: 'added', count: 2 })
+    expect(told).toBe(1)
+    expect(JSON.stringify(phone.getSnapshot())).toBe(JSON.stringify(r.getSnapshot()))
+    expect((await stored(storage, r.group)).length).toBe((await stored(o.storage, r.group)).length)
+    expect(await phone.importCopy(r.records())).toEqual({ status: 'added', count: 0 })
+    expect(told).toBe(1)
+  })
+
+  it("leaves out another member's records, which come from the server (I13)", async () => {
+    const { o, r, sam, input } = await setup()
+    const { phone } = await otherPhone(o, r)
+    await r.addExpense(input(900))
+    await bindOf(r, sam, 'sam')
+    expect(await phone.importCopy(r.records())).toEqual({ status: 'added', count: 1 })
+    expect(phone.records().some((x) => x.author === sam)).toBe(false)
+  })
+
+  // The server binds a phone when it joins, so a phone this one has not seen bound is one
+  // the server may not know; a bind inside the copy cannot vouch for itself.
+  it('leaves out records from a phone this phone has not seen bound to the member', async () => {
+    const { o, r, input } = await setup()
+    const { phone } = await otherPhone(o, r)
+    await r.addExpense(input(900))
+    const stranger = await bindOf(r, r.member, 'stranger')
+    expect(await phone.importCopy(r.records())).toEqual({ status: 'added', count: 1 })
+    expect(phone.records().some((x) => x.dot.replica === stranger.dot.replica)).toBe(false)
+  })
+
+  it("leaves out a record on one of this member's phones that names someone else as author", async () => {
+    const { o, r, sam } = await setup()
+    const bind = await bindOf(r, r.member, 'maya-b')
+    const { phone } = await otherPhone(o, r)
+    const forged: Record = { dot: { replica: bind.dot.replica, seq: 2 }, deps: syncPort(r).vector(), author: sam, wall: 3, body: { type: 'invite.revoke', tokenHash: 'c'.repeat(64) } }
+    expect(await syncPort(r).receive([forged])).toBe('ok')
+    expect(await phone.importCopy(r.records())).toEqual({ status: 'added', count: 0 })
+  })
+
+  it('leaves out what a removed phone wrote: it never reaches the group (ADR-0022)', async () => {
+    const { o, r } = await setup()
+    const bind = await bindOf(r, r.member, 'maya-b')
+    const deps = syncPort(r).vector()
+    await r.removePhone(toBase64Url(MemorySigner.keyOf('maya-b')))
+    const { phone } = await otherPhone(o, r)
+    const late: Record = { dot: { replica: bind.dot.replica, seq: 2 }, deps, author: r.member, wall: 3, body: { type: 'invite.revoke', tokenHash: 'b'.repeat(64) } }
+    expect(await syncPort(r).receive([late])).toBe('ok')
+    expect(await phone.importCopy(r.records())).toEqual({ status: 'added', count: 0 })
+  })
+
+  it('refuses the whole copy, adding nothing, when a record it would add needs one it lacks', async () => {
+    const { o, r, sam, input } = await setup()
+    const { storage, phone } = await otherPhone(o, r)
+    await r.addExpense(input(500))
+    await bindOf(r, sam, 'sam')
+    await r.addExpense(input(900))
+    const before = (await stored(storage, r.group)).length
+    expect(await phone.importCopy(r.records())).toEqual({ status: 'refused', reason: 'missing' })
+    expect((await stored(storage, r.group)).length).toBe(before)
+    expect(phone.records().length).toBe(before)
+  })
+
+  it('refuses a copy that disagrees with what the phone holds, and one that is not records', async () => {
+    const { o, r, input } = await setup()
+    const { phone } = await otherPhone(o, r)
+    await r.addExpense(input(900))
+    const [first, ...rest] = r.records()
+    if (first === undefined) throw new Error('unreachable')
+    expect(await phone.importCopy([{ ...first, wall: first.wall + 1 }, ...rest])).toEqual({ status: 'refused', reason: 'mismatch' })
+    expect(await phone.importCopy([{ not: 'a record' }])).toEqual({ status: 'refused', reason: 'malformed' })
+    expect(await phone.importCopy([])).toEqual({ status: 'added', count: 0 })
+  })
+})
+
 describe('when a record was written, for display (ADR-0021)', () => {
   it("gives a held record's wall clock by event id, and nothing for one it does not hold", async () => {
     const runtime = new ManualRuntime(1)
@@ -1299,6 +1396,7 @@ describe('the public surface', () => {
         'editExpense',
         'getSnapshot',
         'held',
+        'importCopy',
         'recordPayment',
         'records',
         'removeExpense',

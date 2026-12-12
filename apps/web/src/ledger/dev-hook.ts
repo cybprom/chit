@@ -3,6 +3,7 @@
 import type { GroupId, MemberId } from 'chit-ledger'
 import { hintOf, type InviteHint, inviteUrl, readInviteUrl } from '../invite-link.ts'
 import { groupPath, navigate, routeOf } from '../route.ts'
+import { saveCopy } from '../save-copy.ts'
 import { createGroup, joinGroup, type Ledger, openLedger, thisDevice } from './device.ts'
 
 type SpendInput = {
@@ -129,6 +130,10 @@ export const devHook = {
     })
     go(link.group)
     return result
+  },
+  // "Save a copy" for the group on screen (ADR-0014).
+  async saveCopy(): Promise<void> {
+    saveCopy((await current()).replica)
   },
   async sync(): Promise<{ state: string; held: number }> {
     const { status } = (await current()).sync.getSnapshot()

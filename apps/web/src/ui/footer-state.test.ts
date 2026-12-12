@@ -60,6 +60,13 @@ describe('groupsFooterLine: the footer on the group list speaks for every group'
   const live = (held: number) => ({ status: { state: 'live' as const, held } })
   const off = (held: number) => ({ status: { state: 'offline' as const, held } })
 
+  it('storage risk anywhere wins over held and catching up, counting only the groups at risk; refused wins over it', () => {
+    const risky = (held: number) => ({ ...off(held), risk: true })
+    expect(groupsFooterLine([off(4), risky(3), live(0)])).toEqual({ mark: 'hollow', parts: [3, ' exist only on this phone'] })
+    expect(groupsFooterLine([risky(1)]).parts).toEqual([1, ' exists only on this phone'])
+    expect(groupsFooterLine([risky(3), { status: { state: 'stopped' as const, held: 2 } }]).parts).toEqual([2, ' can’t reach the others'])
+  })
+
   it('anything held anywhere is 02, with the sum', () => {
     expect(groupsFooterLine([live(0), off(2), live(1)])).toEqual({ mark: 'hollow', parts: [3, ' held offline'] })
   })

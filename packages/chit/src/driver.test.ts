@@ -456,6 +456,27 @@ describe('held offline', () => {
     expect(b.driver.status()).toEqual({ state: 'live', held: 0 })
   })
 
+  it("gives the oldest held record's own clock, and nothing once all are acknowledged (ADR-0014)", async () => {
+    const w = await world(1, hubWith())
+    const [a] = w.devices
+    if (a === undefined) throw new Error('unreachable')
+    const created = w.runtime.now()
+    expect(a.driver.heldSince()).toBe(Math.floor(created))
+    a.driver.start()
+    expect(await w.until(100)).toBeGreaterThanOrEqual(0)
+    expect(a.driver.heldSince()).toBeUndefined()
+    w.hub.online = false
+    await w.advance(2)
+    const first = Math.floor(w.runtime.now())
+    await a.replica.addExpense(expense(w.member, 100))
+    await w.advance(40)
+    await a.replica.addExpense(expense(w.member, 200))
+    expect(a.driver.heldSince()).toBe(first)
+    w.hub.online = true
+    expect(await w.until(400)).toBeGreaterThanOrEqual(0)
+    expect(a.driver.heldSince()).toBeUndefined()
+  })
+
   it('is right straight after a reload with no connection', async () => {
     const w = await world(1, hubWith())
     const [a] = w.devices

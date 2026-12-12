@@ -10,6 +10,8 @@ import { AttendCard } from '../ui/AttendCard.tsx'
 import { Command } from '../ui/Command.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { groupsFooterLine, SAVED } from '../ui/footer-state.ts'
+import { useInstall } from '../install.ts'
+import { atRiskNow, usePersisted } from '../storage.ts'
 import { Plus, Users } from '../ui/icons.tsx'
 import { Link } from '../ui/Link.tsx'
 import { ListSection, ListSheet } from '../ui/ListSection.tsx'
@@ -128,11 +130,14 @@ function Waiting({ joins }: { joins: readonly PendingJoin[] }) {
 
 export default function Groups({ device }: { device: DeviceSnapshot }) {
   const groups = useGroups(device.groups)
+  const standalone = useInstall()?.standalone
+  usePersisted()
   if (groups.length === 0 && device.joins.length === 0) return <NoGroups />
   const screen = groupsScreen(groups, groupsObligation(groups))
+  const footer = groupsFooterLine(groups.map((g) => ({ status: g.sync.status, risk: g.sync.status.state !== 'stopped' && atRiskNow(g.sync.status.held, g.sync.heldSince, standalone) })))
 
   return (
-    <Page trail={trails.groups} bare bottom={<SyncFooter line={groupsFooterLine(groups.map((g) => g.sync))} />}>
+    <Page trail={trails.groups} bare bottom={<SyncFooter line={footer} />}>
       <header className="flex items-center justify-between gap-12">
         <h1 className="type-title text-ink">Groups</h1>
         {/* Secondary (DESIGN §3 States). The frame's 14px label is the button role, as on the dark card. */}

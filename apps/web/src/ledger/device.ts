@@ -30,6 +30,22 @@ const INSTALL_KEY = 'device:install'
 export const storedInstall = async (): Promise<string | undefined> => (await device()).storage.getMeta(INSTALL_KEY)
 export const saveInstall = async (text: string): Promise<void> => (await device()).storage.setMeta(INSTALL_KEY, text)
 
+// Storage risk (ADR-0014): the answer to the one persistence request, and a saved copy
+// waiting for this phone to be up to date before it is added.
+const PERSIST_KEY = 'device:persist'
+export const storedPersist = async (): Promise<string | undefined> => (await device()).storage.getMeta(PERSIST_KEY)
+export const savePersist = async (text: string): Promise<void> => (await device()).storage.setMeta(PERSIST_KEY, text)
+const importKey = (group: GroupId): string => `import:${group}`
+export const storedImport = async (group: GroupId): Promise<string | undefined> => (await device()).storage.getMeta(importKey(group))
+export const saveImport = async (group: GroupId, text: string): Promise<void> => (await device()).storage.setMeta(importKey(group), text)
+
+// Told when this phone writes something of its own: a user action, so storage.ts may ask
+// for persistence then and not at launch (ADR-0014).
+export const ownWrites = new Set<() => void>()
+const wrote = (): void => {
+  for (const listener of [...ownWrites]) listener()
+}
+
 let options: Promise<ReplicaOptions> | undefined
 const ledgers = new Map<GroupId, Promise<Ledger>>()
 
@@ -253,6 +269,12 @@ const started = (replica: Replica, storage: StorageAdapter, notes: Notes): Ledge
   watchReopens(replica, storage, notes.reopened)
   const driver = new SyncDriver(replica, { transport: transport(), runtime, url: urlOf(replica.group) })
   const ledger = { replica, sync: new SyncStore(replica, driver, runtime), driver }
+  let held = ledger.sync.getSnapshot().status.held
+  ledger.sync.subscribe(() => {
+    const now = ledger.sync.getSnapshot().status.held
+    if (now > held) wrote()
+    held = now
+  })
   driver.start()
   known.add(ledger)
   if (snapshot !== undefined) publish({ ...snapshot, groups: [...known] })
@@ -279,6 +301,7 @@ export async function createGroup(group: { readonly name: string; readonly curre
   const o = await device()
   const ledger = started(await Replica.createGroup(o, group), o.storage, NO_NOTES)
   ledgers.set(ledger.replica.group, Promise.resolve(ledger))
+  wrote()
   return ledger
 }
 

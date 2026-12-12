@@ -81,6 +81,9 @@ export type JoinOptions = ReplicaOptions & { readonly transport: TransportAdapte
 export type JoinWaiting = { readonly status: 'waiting'; readonly reason: 'offline' | 'not-known'; readonly since: number }
 export type JoinRefused = { readonly status: 'refused'; readonly reason: 'expired' | 'cancelled' | 'unauthorized' | 'revoked' | 'malformed' }
 export type JoinResult = { readonly status: 'joined'; readonly replica: Replica } | JoinWaiting | JoinRefused
+
+// A saved copy brought back: how many records it added, or why it added none (ADR-0014).
+export type Imported = { readonly status: 'added'; readonly count: number } | { readonly status: 'refused'; readonly reason: 'missing' | 'mismatch' | 'malformed' }
 type JoinReason = JoinWaiting['reason'] | JoinRefused['reason']
 type Redeemed = { readonly member: MemberId } | { readonly reason: JoinReason }
 
@@ -189,6 +192,8 @@ export interface SyncPort extends Source {
   // The highest own seq the server has acknowledged, as last stored.
   readonly acked: number
   saveAcked(seq: number): Promise<void>
+  // An own record's wall clock, for display only (ADR-0014).
+  wall(seq: number): number | undefined
   receive(records: readonly Record[]): Promise<Received>
   subscribe(listener: () => void): () => void
 }
@@ -284,6 +289,7 @@ export class Replica {
         r.#acked = seq
         await r.#options.storage.setMeta(ackedKey(r.group), String(seq))
       },
+      wall: (seq) => r.#set.get({ replica: r.#replica, seq })?.wall,
       vector: () => r.#set.vector(),
       delta: (vector) => r.#set.delta(vector),
       receive: (records) => r.#receive(records),
@@ -389,6 +395,36 @@ export class Replica {
   // the records as they are, dependencies and all.
   records(): readonly Record[] {
     return this.#set.records()
+  }
+
+  // A saved copy brought back (ADR-0014): only this member's records, from phones already
+  // seen bound to it and not removed, so the server takes every one (I13) and a copy of
+  // someone else's cannot get this phone refused. All or nothing.
+  importCopy(copy: readonly unknown[]): Promise<Imported> {
+    const run = this.#queue.then(async (): Promise<Imported> => {
+      if (!copy.every(isRecord)) return { status: 'refused', reason: 'malformed' }
+      const phones = new Set([this.#replica])
+      for (const phone of this.#view.people.find((p) => p.member === this.member)?.phones ?? []) {
+        const key = fromBase64Url(phone.device)
+        if (phone.removed === null && key !== undefined) phones.add(deviceIdOf(key))
+      }
+      const own = copy.filter((r) => r.author === this.member && phones.has(r.dot.replica))
+      const results = this.#set.preview(own)
+      if (results.includes('mismatch')) return { status: 'refused', reason: 'mismatch' }
+      if (results.some((x) => x === 'gap' || x === 'missing-deps')) return { status: 'refused', reason: 'missing' }
+      const added = own.filter((_, i) => results[i] === 'added')
+      if (added.length > 0) {
+        await this.#options.storage.append(this.group, added)
+        for (const record of added) {
+          if (this.#set.ingest(record) !== 'added') throw new ReplicaError('storage')
+        }
+        this.#refresh()
+        for (const listener of [...this.#listeners]) listener()
+      }
+      return { status: 'added', count: added.length }
+    })
+    this.#queue = run.catch(() => undefined)
+    return run
   }
 
   // When a held record was written, by its author's clock. Display only: nothing orders

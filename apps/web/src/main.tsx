@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles/index.css'
 import { App } from './routes.tsx'
 import { watchInstall } from './install.ts'
+import { watchStorage } from './storage.ts'
 
 // Arial and its clones kern 1 against 1 even with tabular-nums; in fallback, kerning goes (DESIGN §8).
 const markFallback = () => document.documentElement.setAttribute('data-fonts', 'fallback')
@@ -20,6 +21,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorke
 
 // Chrome offers its install prompt once, early; hold it before anything renders.
 watchInstall()
+watchStorage()
 
 const root = document.getElementById('root')
 if (root) {

@@ -118,6 +118,12 @@ export class SyncDriver {
     return { state, held }
   }
 
+  // The author's clock on the oldest own record the server has not acknowledged: how long
+  // something has existed only here (ADR-0014). Display only; never orders anything.
+  heldSince(): number | undefined {
+    return this.#port.wall(this.#acked + 1)
+  }
+
   // Members another device says are adding something, in member order. Empty unless live.
   presence(): MemberId[] {
     return this.#board.adding(this.#options.runtime.now())

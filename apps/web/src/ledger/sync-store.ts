@@ -3,7 +3,8 @@
 // phone says is adding something (ADR-0013).
 import type { MemberId, Replica, Runtime, SyncDriver, SyncStatus } from 'chit-ledger'
 
-export type SyncSnapshot = { readonly status: SyncStatus; readonly movedAt: number | undefined; readonly adding: readonly MemberId[] }
+// `heldSince`: the oldest own record not yet acknowledged, by this phone's clock (state 06).
+export type SyncSnapshot = { readonly status: SyncStatus; readonly movedAt: number | undefined; readonly adding: readonly MemberId[]; readonly heldSince: number | undefined }
 
 export class SyncStore {
   readonly #driver: SyncDriver
@@ -14,7 +15,7 @@ export class SyncStore {
   constructor(replica: Replica, driver: SyncDriver, runtime: Runtime) {
     this.#driver = driver
     this.#runtime = runtime
-    this.#snapshot = { status: driver.status(), movedAt: undefined, adding: driver.presence() }
+    this.#snapshot = { status: driver.status(), movedAt: undefined, adding: driver.presence(), heldSince: driver.heldSince() }
     driver.subscribe(() => this.#update(false))
     // A view change while live is records arriving, or this device's own write about to go.
     replica.subscribe(() => this.#update(true))
@@ -36,9 +37,10 @@ export class SyncStore {
     const moved = live && (grew || before.status.state !== 'live' || status.held < before.status.held)
     const movedAt = moved ? this.#runtime.now() : before.movedAt
     const adding = this.#driver.presence()
+    const heldSince = this.#driver.heldSince()
     const same = adding.join() === before.adding.join() && status.state === before.status.state && status.held === before.status.held && status.progress?.done === before.status.progress?.done && status.progress?.total === before.status.progress?.total
-    if (same && movedAt === before.movedAt) return
-    this.#snapshot = { status, movedAt, adding }
+    if (same && movedAt === before.movedAt && heldSince === before.heldSince) return
+    this.#snapshot = { status, movedAt, adding, heldSince }
     for (const listener of [...this.#listeners]) listener()
   }
 }

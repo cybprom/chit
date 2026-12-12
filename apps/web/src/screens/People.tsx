@@ -24,6 +24,7 @@ import { amount, currencyOf, firstName } from '../format.ts'
 import { minorOf, typed } from './add-expense-model.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
 import { InstallRow } from './Install.tsx'
+import { ImportRow } from './ImportRow.tsx'
 import { MOVE_GUIDE, MoveGuide } from './InstallGuide.tsx'
 import { createMove, type Move, MoveStep } from './Move.tsx'
 import { MOVE_ROW, MOVE_ROW_HINT } from './move-model.ts'
@@ -262,6 +263,7 @@ function PersonStep({
           <ChevronRight size={16} />
         </button>
       )}
+      {member === me && <ImportRow ledger={ledger} />}
       {member === me && <InstallRow onGuide={onGuide} />}
     </>
   )

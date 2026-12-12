@@ -21,8 +21,8 @@ supersedes it and link both ways.
 | [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted, amended 2026-11-16 |
 | [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted, amended 2026-11-26, 2026-12-12 |
 | [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted, amended 2026-11-21 and 2026-11-23; visual parts superseded by 0020 |
-| [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted, amended 2026-12-11 (twice) |
-| [0014](0014-storage-eviction.md) | Warn on risk, export, recover by re-invite | Accepted |
+| [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted, amended 2026-12-11 (twice) and 2026-12-12 |
+| [0014](0014-storage-eviction.md) | Warn on risk, export, recover by re-invite | Accepted, amended 2026-12-12 |
 | [0015](0015-web-state.md) | The replica is the store; no query cache, no animation library | Accepted |
 | [0016](0016-expense-merge-rules.md) | Expense merge rules: a version carries only the groups it changes | Accepted, supersedes 0003; amended 2026-11-23 |
 | [0017](0017-server-state-and-hibernation.md) | The relay rebuilds its set from SQLite; a session survives hibernation as a saved lower bound | Accepted |

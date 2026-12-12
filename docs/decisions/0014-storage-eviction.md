@@ -1,6 +1,6 @@
 # 0014 — Warn on risk, export, recover by re-invite
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-12 (thresholds set, the card's actions, import; see the amendment at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -64,3 +64,103 @@ A loses for obvious reasons. B loses because it replaces knowledge with hope.
 - Browsers expose a reliable eviction signal or a durable storage tier.
 - Testing on real iOS devices shows the trigger conditions are wrong in either
   direction. Thresholds are recorded here once set.
+
+## Amendment 2026-12-12 — thresholds, the card, and bringing a copy back
+
+### When state 06 shows
+
+Read literally, the decision above would show the dark card in a browser tab the moment
+anything was unsynced, since "not installed" alone satisfies its last condition. Every
+offline save in a tab would be loud, and the state would not be rare.
+
+State 06 shows when all of these hold (owner):
+
+- this phone's own records are not all acknowledged by the server, and
+- persistent storage was not granted, and
+- the oldest of those records is older than **24 hours in a browser tab**, or **3 days in
+  the installed app**.
+
+Safari may clear a site's storage after seven days without use, so a day leaves several to
+act. The age is the author's clock on the oldest unacknowledged own record
+(`SyncDriver.heldSince()`), which is this phone's own clock, used for display only: it orders
+and resolves nothing (ADR-0002). An open screen redraws when the wait runs out. A phone the
+server refused for good shows state 07 instead (DESIGN §10.12).
+
+**Persistence.** `navigator.storage.persist()` is asked once, at this phone's first own
+write (creating a group, or any record of its own), and the answer is recorded on the device
+as `{ granted, supported }`. The condition reads `persisted()` at launch and each time the
+app becomes visible again, because installing can change the answer. A browser without the
+storage API counts as not granted.
+
+### What the card offers
+
+The decision said "one action: send them now". The frames (`10-sync-5`, `-6`) draw "Save a
+copy" and "Not now", and sending needs no button: what is held sends by itself as soon as
+there is signal. On iPhone, outside the installed app, the card says so: "Get signal to send
+them." On Android, not installed, with the browser offering its install prompt, it says
+"Adding Tally to your Home Screen helps this phone keep them." with "Show me how", which opens
+that prompt. Installed, or anywhere else, it has no such line (DESIGN §10.45). "Not now" folds
+the card to a pill for the visit. The group list's footer gives the count.
+
+**The file.** "Save a copy" writes every record this phone holds for the group, as state 07
+already did: `{ "tally": 1, "group", "name", "saved", "records": [...] }`. The records array is
+the wire format, as decided; the wrapper names the group so that a copy of another group can
+be refused by name. Identity is not in it (ADR-0007).
+
+### Bringing a copy back
+
+On another phone of the same member, after it has joined the group by a new invite, "Add a
+saved copy" in your own person sheet takes the file.
+
+**Options.**
+
+- **A. Add everything in the file and let the server judge.** The relay accepts a record only
+  if it already holds it, or if its author is the uploading member and its replica is a
+  device bound to that member (I13). Anything else closes the session `unauthorized`, which
+  is final (state 07). A copy saved on someone else's phone would lock this phone out of the
+  group.
+- **B. Add only what the server will take.** This member's own records, from replicas the
+  phone already sees bound to this member and not removed (ADR-0022). The bindings are judged
+  before the import, so a bind inside the file cannot vouch for itself. Every other record in
+  the file is one the server already sent, or one this phone has no right to send.
+
+**Decision: B (owner).** `Replica.importCopy` applies it all or nothing: a copy that
+disagrees with a record the phone holds is refused, as is one whose records need a record
+the phone lacks. The app first waits until the phone is up to date with the server, so
+anything the copy needs has had its chance to arrive. It refuses only if something is still
+missing then. Offline, it keeps the file and says it will add the copy once the phone is up
+to date; the file survives a reload. The server needs no change: a phone that was wiped stays
+bound to its member there.
+
+### Consequences
+
+- An imported record belongs to the old phone's replica, so this phone's held count (state
+  02) does not include it. If this phone loses signal before sending it, state 06 does not
+  count it either.
+- A removed phone's records are never brought back, even ones written before it was removed.
+
+### Evidence
+
+- `replica.test.ts` "bringing back a saved copy": adds this member's records and nothing
+  twice; leaves out another member's records, records from a phone not yet seen bound, a
+  record on this member's phone that names someone else as author, and what a removed phone
+  wrote; refuses the whole copy when a record needs one the phone lacks, when it disagrees
+  with what is held, and when it is not records. `driver.test.ts`: `heldSince()` is the
+  oldest held record's clock and nothing once all are acknowledged. Mutating each check fails
+  a test (eight mutants; one was equivalent and its guard was removed).
+- `storage-model.test.ts`: the thresholds at their edges, the wording, the install line per
+  platform.
+- `e2e/storage.spec.ts`, Chromium, WebKit and the dev build, with persistence and the clock
+  faked: the card at a day in a tab and not before, never with persistence, only after three
+  days installed; it replaces the footer and blocks adding; Not now folds it; it goes once the
+  link is back; persistence asked once, at the first write, and recorded; Save a copy's file;
+  the Android and iPhone lines; a copy brought back on a second phone of the same member is
+  sent, and the first phone, back in touch, has nothing held; offline, the copy waits across
+  a reload; another member's copy adds nothing and leaves the phone syncing.
+- On a real iPhone: not yet tested.
+
+### Revisit if
+
+- Testing on a real iPhone shows a day is too short or too long, or that Safari grants
+  persistence outside the installed app.
+
