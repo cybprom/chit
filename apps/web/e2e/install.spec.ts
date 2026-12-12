@@ -84,7 +84,11 @@ test.describe('Android', () => {
     expect((await moveElements(page)).some((p) => p.text.includes(TITLE))).toBe(false)
     await expect(page.locator('[data-attend]')).toHaveCount(0)
     await expectScreenAssertions(page)
-    await expectFocusRings(page)
+    // Tab from the top, as a fresh page does, not from the add form's last tap.
+    await page.reload()
+    await offer(page)
+    await expect(card(page)).toBeVisible()
+    expect(await expectFocusRings(page, 7)).toEqual(['Groups', 'IYou and one friend', 'See all', 'YYou paid9.00', 'Install Tally', 'Not now', 'Add'])
     for (const b of await card(page).getByRole('button').all()) expect((await b.boundingBox())?.height).toBeGreaterThanOrEqual(44)
 
     await tap(page, button(page, 'Install Tally'))

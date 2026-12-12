@@ -203,3 +203,11 @@ export const SquarePlus = ({ size }: IconProps) => (
     <path d="M12 8v8" />
   </Icon>
 )
+
+// Approved by the owner for "Move to another phone" (14-install-ios-7).
+export const Smartphone = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+    <path d="M12 18h.01" />
+  </Icon>
+)

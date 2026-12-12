@@ -1,6 +1,6 @@
 // What the group list shows, as data (02-groups-*). Signal colour comes only from the
 // obligation passed in (DESIGN §10.1).
-import { compareText, type GroupId, type PaymentId, type View } from 'chit-ledger'
+import { compareText, type GroupId, type MemberId, type PaymentId, type View } from 'chit-ledger'
 import { amount, currencyOf, firstName } from '../format.ts'
 import { type ActionSignal, byGroupName, confirmObligation, type GroupEntry, type GroupsObligation, groupNeed, planPays, planPaysMe, reopenAsked, sentBy } from '../obligation.ts'
 import { type Face, faceOf, stack } from '../people.ts'
@@ -156,3 +156,6 @@ export function groupsScreen(entries: readonly GroupEntry[], obligation: GroupsO
     settled: settled.length === 0 ? null : { words: plural(settled.length, 'settled group', 'settled groups'), rows: settled },
   }
 }
+
+// Everyone square here: what the move link calls a settled group (ADR-0019 amendment 2026-12-12).
+export const settledGroup = (view: View, me: MemberId): boolean => groupNeed(view, me) === 'square' && view.balances.net.every((b) => b.amountMinor === 0)

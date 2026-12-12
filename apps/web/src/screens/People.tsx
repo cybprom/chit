@@ -6,12 +6,12 @@
 import type { GroupId, MemberId } from 'chit-ledger'
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
-import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
+import { useDevice, useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { groupPath } from '../route.ts'
 import { shareText } from '../share.ts'
 import { Command } from '../ui/Command.tsx'
 import { FieldBox, Input, SheetFieldBox } from '../ui/Field.tsx'
-import { ChevronRight, Pencil, UserPlus } from '../ui/icons.tsx'
+import { ChevronRight, Pencil, Smartphone, UserPlus } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { ListSheet, listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -24,6 +24,8 @@ import { amount, currencyOf, firstName } from '../format.ts'
 import { minorOf, typed } from './add-expense-model.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
 import { InstallRow } from './Install.tsx'
+import { createMove, type Move, MoveStep } from './Move.tsx'
+import { MOVE_ROW, MOVE_ROW_HINT } from './move-model.ts'
 import { type DayOf, type PersonRow, peopleScreen, personSheet, remindMessage } from './people-model.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
@@ -31,7 +33,7 @@ const CHIP = `focus-ring min-h-tap shrink-0 rounded-pill bg-field px-12 type-sec
 const CONFIRM = `focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 const SECONDARY = `focus-ring flex h-button w-full items-center justify-center rounded-pill bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 
-type Step = { readonly kind: 'person'; readonly member: MemberId } | { readonly kind: 'received'; readonly member: MemberId } | { readonly kind: 'invite'; readonly invite: Invite; readonly back: MemberId | null } | { readonly kind: 'name'; readonly member: MemberId; readonly back: boolean }
+type Step = { readonly kind: 'move'; readonly move: Move } | { readonly kind: 'person'; readonly member: MemberId } | { readonly kind: 'received'; readonly member: MemberId } | { readonly kind: 'invite'; readonly invite: Invite; readonly back: MemberId | null } | { readonly kind: 'name'; readonly member: MemberId; readonly back: boolean }
 
 export const dayOfIn =
   (ledger: Ledger): DayOf =>
@@ -165,9 +167,11 @@ function PersonStep({
   cancelling,
   recording,
   onReceived,
+  onMove,
 }: {
   ledger: Ledger
   member: MemberId
+  onMove: () => void
   onInvite: () => void
   onName: () => void
   share: ReturnType<typeof useShare>
@@ -245,6 +249,16 @@ function PersonStep({
           <ChevronRight size={16} />
         </button>
       )}
+      {member === me && (
+        <button type="button" onClick={onMove} className={`focus-ring flex min-h-tap w-full items-center gap-12 rounded-tile px-4 py-10 text-left text-ink-secondary ${RELEASE} hover:bg-field active:bg-selected`}>
+          <Smartphone size={16} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="type-body text-ink">{MOVE_ROW}</span>
+            <span className="type-secondary text-ink-secondary">{MOVE_ROW_HINT}</span>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      )}
       {member === me && <InstallRow />}
     </>
   )
@@ -280,6 +294,9 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
     opener.current = event.currentTarget
   }
   const invite = async (member: MemberId, back: MemberId | null) => setStep({ kind: 'invite', invite: await createInvite(ledger, member), back })
+  const device = useDevice()
+  const as = device?.name ?? view.members.find((m) => m.id === me)?.name ?? ''
+  const move = async () => setStep({ kind: 'move', move: await createMove(device?.groups ?? [ledger], as) })
   const chip = (row: PersonRow) => {
     if (row.chip?.kind === 'remind') {
       const text = remindMessage(view, me, row.member)
@@ -305,6 +322,13 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
       return (
         <SheetFrame title={`Invite ${name.split(/\s+/)[0] ?? name}`} onClose={close} returnTo={opener} back={back === null ? undefined : () => setStep({ kind: 'person', member: back })} closeLabel="Done">
           <InviteStep ledger={ledger} invite={step.invite} />
+        </SheetFrame>
+      )
+    }
+    if (step.kind === 'move') {
+      return (
+        <SheetFrame title={MOVE_ROW} onClose={close} returnTo={opener} back={() => setStep({ kind: 'person', member: me })} closeLabel="Done">
+          <MoveStep move={step.move} as={as} />
         </SheetFrame>
       )
     }
@@ -348,6 +372,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
           onReceived={() => setStep({ kind: 'received', member: step.member })}
           onInvite={() => void invite(step.member, step.member)}
           onName={() => setStep({ kind: 'name', member: step.member, back: true })}
+          onMove={() => void move()}
         />
       </SheetFrame>
     )

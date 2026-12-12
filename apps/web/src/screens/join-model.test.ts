@@ -36,6 +36,17 @@ describe('the join screens (04-join-*)', () => {
     expect(waitingWords(HINT, 'not-known', AT + 7 * DAY)).toEqual([first, 'This link starts working once Priya’s phone has had signal. Ask Priya to open Tally, or ask Priya for a new link.', last])
   })
 
+  it('a group of a move link waits on Tally where the link was made, not on an inviter (ADR-0019 amendment 2026-12-12)', () => {
+    const own = { ...HINT, by: 'Ade', as: 'Ade' }
+    expect(waitingWords(own, 'offline', AT, true)).toEqual([
+      'There’s no signal right now. Your phone will finish joining by itself the next time it has some, and everything you added will appear.',
+      'You can close Tally. Nothing is lost.',
+    ])
+    expect(waitingWords(own, 'not-known', AT + DAY - 1, true)).toEqual(['Your phone will finish joining by itself, and everything you added will appear.', 'You can close Tally. Nothing is lost.'])
+    expect(waitingWords(own, 'not-known', AT + DAY, true)[1]).toBe('This link starts working once Tally where you made it has had signal. Open Tally there.')
+    expect(waitingWords(own, 'not-known', AT + 7 * DAY, true)[1]).toBe('This link starts working once Tally where you made it has had signal. Open Tally there, or make a new move link there.')
+  })
+
   it('say an expired link has expired, and what to do, naming the inviter (04-join-6)', () => {
     expect(expiredBody(HINT)).toBe('Invite links work for 7 days. Ask Priya for a new one; it takes one tap on their side, and everything added for Theo is still there.')
     expect(askMessage(HINT)).toBe('Hi Priya, my Tally invite to Ski house, Jan has expired. Could you send me a new link?')

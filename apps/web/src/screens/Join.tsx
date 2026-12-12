@@ -143,7 +143,7 @@ function Waiting({ pending }: { pending: PendingJoin }) {
       <div className="flex flex-1 flex-col justify-center gap-14">
         <Stack link={pending.link} />
         <h1 className="type-title break-words text-ink">{joiningTitle(pending.link.hint, pending.name)}</h1>
-        {waitingWords(pending.link.hint, pending.reason, now).map((line) => (
+        {waitingWords(pending.link.hint, pending.reason, now, pending.move === true).map((line) => (
           <p key={line} className="type-body text-ink-secondary">
             {line}
           </p>

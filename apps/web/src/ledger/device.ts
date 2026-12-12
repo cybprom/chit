@@ -4,6 +4,7 @@ import { IdbSigner, IdbStorage } from 'chit-ledger-idb'
 import { WebSocketTransport } from 'chit-ledger-ws'
 import { mergeOf } from '../expense.ts'
 import type { InviteLink } from '../invite-link.ts'
+import { inviteOfMove, type MoveLink } from '../move-link.ts'
 import { SyncStore } from './sync-store.ts'
 
 const runtime: Runtime = {
@@ -51,7 +52,8 @@ const urlOf = (group: GroupId) => `${SYNC_BASE}${group}`
 // kept, with the name chosen for it, and tried again by itself.
 // `own`: the name is the joiner's (first run, or typed), so joining writes it; the link's
 // label may be stale and is never written back over a name someone chose (ADR-0021).
-export type PendingJoin = { readonly link: InviteLink; readonly name: string; readonly own: boolean; readonly since: number; readonly reason: JoinWaiting['reason'] }
+// `move`: one group of a move link, joining as yourself (ADR-0019 amendment 2026-12-12).
+export type PendingJoin = { readonly link: InviteLink; readonly name: string; readonly own: boolean; readonly since: number; readonly reason: JoinWaiting['reason']; readonly move?: boolean }
 export type JoinRefusal = JoinRefused['reason']
 
 // What the shell needs before any group: the first-run name, the groups this device is in,
@@ -313,16 +315,16 @@ const currentJoins = (): readonly PendingJoin[] => snapshot?.joins ?? []
 const inflight = new Map<string, Promise<'joined' | PendingJoin | JoinRefusal>>()
 
 // One attempt at a time per link: two at once would both redeem and both open the group.
-export function joinGroup(link: InviteLink, name: string, own: boolean): Promise<'joined' | PendingJoin | JoinRefusal> {
+export function joinGroup(link: InviteLink, name: string, own: boolean, move = false): Promise<'joined' | PendingJoin | JoinRefusal> {
   let attempt = inflight.get(link.token)
   if (attempt === undefined) {
-    attempt = tryJoin(link, name, own).finally(() => inflight.delete(link.token))
+    attempt = tryJoin(link, name, own, move).finally(() => inflight.delete(link.token))
     inflight.set(link.token, attempt)
   }
   return attempt
 }
 
-async function tryJoin(link: InviteLink, name: string, own: boolean): Promise<'joined' | PendingJoin | JoinRefusal> {
+async function tryJoin(link: InviteLink, name: string, own: boolean, move: boolean): Promise<'joined' | PendingJoin | JoinRefusal> {
   const o = await device()
   // The join screen asked the first-run question when there was no answer yet (ADR-0007).
   if ((await o.storage.getMeta(NAME_KEY)) === undefined) await setDeviceName(name)
@@ -349,7 +351,7 @@ async function tryJoin(link: InviteLink, name: string, own: boolean): Promise<'j
     await saveJoins(others, refused)
     return result.reason
   }
-  const pending: PendingJoin = { link, name, own, since: result.since, reason: result.reason }
+  const pending: PendingJoin = { link, name, own, since: result.since, reason: result.reason, ...(move ? { move } : {}) }
   await saveJoins([...others, pending], refused)
   retrySoon()
   return pending
@@ -366,10 +368,20 @@ function retrySoon(): void {
   retryTimer = setTimeout(async () => {
     retryTimer = undefined
     retries += 1
-    for (const join of currentJoins()) await joinGroup(join.link, join.name, join.own).catch(() => undefined)
+    for (const join of currentJoins()) await joinGroup(join.link, join.name, join.own, join.move === true).catch(() => undefined)
     if (currentJoins().length === 0) retries = 0
     else retrySoon()
   }, wait)
+}
+
+// Every group of a move link not already on this phone, one after another: each is its own
+// join, so one that waits or is refused leaves the others to finish (ADR-0019 amendment
+// 2026-12-12). Your name is that member's already, so nothing renames it.
+export async function joinMove(move: MoveLink): Promise<void> {
+  for (const g of move.groups) {
+    if (ledgers.has(g.group)) continue
+    await joinGroup(inviteOfMove(move, g), move.as, false, true).catch(() => undefined)
+  }
 }
 
 async function load(): Promise<void> {

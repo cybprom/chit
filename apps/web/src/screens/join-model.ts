@@ -34,18 +34,23 @@ export function previewBody(hint: InviteHint, name: string): string {
 export const renameNote = (hint: InviteHint): string => `This changes how you appear to everyone in ${hint.group}. Everything added for ${firstName(hint.as)} stays yours.`
 
 // 04-join-5, and the unknown link that keeps waiting (DESIGN §10.38). No error, no retry.
-export function waitingWords(hint: InviteHint, reason: 'offline' | 'not-known', now: number): readonly string[] {
+export function waitingWords(hint: InviteHint, reason: 'offline' | 'not-known', now: number, move = false): readonly string[] {
   const as = firstName(hint.as)
   const by = firstName(hint.by)
-  const appear = `and everything added for ${as} will appear`
+  const appear = move ? 'and everything you added will appear' : `and everything added for ${as} will appear`
   const lines =
     reason === 'offline'
       ? [`There’s no signal right now. Your phone will finish joining by itself the next time it has some, ${appear}.`]
       : [`Your phone will finish joining by itself, ${appear}.`]
   const age = now - hint.at
   if (reason === 'not-known' && age >= ASK_TO_OPEN_AFTER) {
-    const ask = `This link starts working once ${by}’s phone has had signal. Ask ${by} to open Tally`
-    lines.push(age >= ASK_FOR_NEW_AFTER ? `${ask}, or ask ${by} for a new link.` : `${ask}.`)
+    // A move link was made by you, so there is no one to ask (ADR-0019 amendment 2026-12-12).
+    const late = age >= ASK_FOR_NEW_AFTER
+    if (move) lines.push(`This link starts working once Tally where you made it has had signal. Open Tally there${late ? ', or make a new move link there.' : '.'}`)
+    else {
+      const ask = `This link starts working once ${by}’s phone has had signal. Ask ${by} to open Tally`
+      lines.push(late ? `${ask}, or ask ${by} for a new link.` : `${ask}.`)
+    }
   }
   return [...lines, 'You can close Tally. Nothing is lost.']
 }

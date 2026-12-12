@@ -1,6 +1,6 @@
 # 0019 — A signed `redeem` in place of `auth`; the server learns invites from records
 
-**Status:** Accepted, amended 2026-11-26
+**Status:** Accepted, amended 2026-11-26, 2026-12-12
 **Date:** 2026-11-21
 
 ## Context
@@ -120,3 +120,52 @@ On `joined`, `Replica.join` no longer writes the device's `device.bind` at once.
 the identity and what it still has to write, and writes the bind (now naming the invite)
 and the joiner's rename once its set holds the member. A group the device is already in
 opens without redeeming. Both are ADR-0021.
+
+## Amendment, 2026-12-12: one move link for every group
+
+On iPhone a Home Screen app shares no storage with the browser (GOTCHAS, owner's test on
+iOS 18.4), so installing Tally there means moving to another phone. Asking for one link
+per group from each group's person sheet makes a move of nine groups nine round trips.
+
+**Options.**
+
+- **A. A bundle of ordinary invites in one link, `/m#<payload>`.** Your own phone creates
+  an `invite.create` for your own member in every group it holds, exactly as "Invite
+  another phone" does for one, and packs the group ids and tokens into one fragment. The
+  new phone redeems each with the redeem above. Nothing changes on the server or in the
+  core.
+- **B. A device-level link: one token that binds a phone to the same person everywhere.**
+  Needs a person across groups, which v1 does not have (ADR-0007: a member exists only
+  inside one group), and a server that can see across groups.
+- **C. A short link the server resolves to the bundle.** Needs the server before the
+  screen can show anything, and the server may not know the invites yet (ADR-0007: wait,
+  not fail).
+
+**Decision: A.**
+
+- The payload is bytes, base64url, in the fragment so the tokens stay out of request logs:
+  version, your person colour, the minute the link was made, the group count, then per
+  group its id and token (16 bytes each) and one flag byte (bit 0: the group was settled
+  when the link was made), then your name and the group names, each ending in NUL, so a
+  link cut short anywhere reads as nothing rather than as fewer groups or a shorter name.
+  It is a hint per group, display data like ADR-0021's.
+- A move link is not held to ADR-0021's 150 characters: it is copied or shared to your own
+  phone, never typed or read aloud. Nine groups come to about 550 characters.
+- Pasting it shows every group and redeems each in turn with the existing redemption,
+  as your own member and without writing your name (it is already that member's name).
+  Each group is its own join: one that joins opens; one the server does not know yet, or
+  that has no signal, is kept and retried like any waiting join (ADR-0021). One refused
+  group does not stop the others.
+- Each tap of "Move to another phone" writes fresh invites in every group. Each is a
+  7-day bearer token for your member, cancellable one group at a time (ADR-0022).
+
+B loses on a person-level identity v1 does not have. C loses on the server before the
+first screen.
+
+**Consequences.**
+
+- Whoever opens a move link joins every group in it as you. The sheet says it is only for
+  your own phones, and offers Copy and the share sheet, never an app's share button.
+- Each move writes one `invite.create` per group, and one server row each.
+- The new phone joins as a new device of the same member in each group; every phone in
+  each group sees "a new phone joined as Ade" (ADR-0021).
