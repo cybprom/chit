@@ -37,7 +37,16 @@ async function moveLink(page: Page, ids: readonly string[]): Promise<string> {
   // Copy and the phone's share sheet only: no app's share button (owner, 2026-12-12).
   await expect(sheet.getByRole('button', { name: /WhatsApp|Messages|Email/ })).toHaveCount(0)
   await expectScreenAssertions(page)
-  const url = (await sheet.locator('[data-move-link]').textContent()) ?? ''
+  // One line, cut in the middle; the whole link is what Copy sends (DESIGN §6).
+  const line = sheet.locator('[data-move-link]')
+  expect((await line.boundingBox())?.height).toBeLessThan(30)
+  expect(await line.locator('span').first().evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  const url = (await line.getAttribute('data-move-link')) ?? ''
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await tap(page, sheet.getByRole('button', { name: 'Copy', exact: true }))
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url)
+  }
   // The server learns each invite from its record before anyone can redeem it (ADR-0019).
   for (const id of ids) {
     await page.goto(`/g/${id}`)

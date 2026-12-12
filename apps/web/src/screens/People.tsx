@@ -24,6 +24,7 @@ import { amount, currencyOf, firstName } from '../format.ts'
 import { minorOf, typed } from './add-expense-model.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
 import { InstallRow } from './Install.tsx'
+import { MOVE_GUIDE, MoveGuide } from './InstallGuide.tsx'
 import { createMove, type Move, MoveStep } from './Move.tsx'
 import { MOVE_ROW, MOVE_ROW_HINT } from './move-model.ts'
 import { type DayOf, type PersonRow, peopleScreen, personSheet, remindMessage } from './people-model.ts'
@@ -33,7 +34,7 @@ const CHIP = `focus-ring min-h-tap shrink-0 rounded-pill bg-field px-12 type-sec
 const CONFIRM = `focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 const SECONDARY = `focus-ring flex h-button w-full items-center justify-center rounded-pill bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 
-type Step = { readonly kind: 'move'; readonly move: Move } | { readonly kind: 'person'; readonly member: MemberId } | { readonly kind: 'received'; readonly member: MemberId } | { readonly kind: 'invite'; readonly invite: Invite; readonly back: MemberId | null } | { readonly kind: 'name'; readonly member: MemberId; readonly back: boolean }
+type Step = { readonly kind: 'guide' } | { readonly kind: 'move'; readonly move: Move } | { readonly kind: 'person'; readonly member: MemberId } | { readonly kind: 'received'; readonly member: MemberId } | { readonly kind: 'invite'; readonly invite: Invite; readonly back: MemberId | null } | { readonly kind: 'name'; readonly member: MemberId; readonly back: boolean }
 
 export const dayOfIn =
   (ledger: Ledger): DayOf =>
@@ -168,10 +169,12 @@ function PersonStep({
   recording,
   onReceived,
   onMove,
+  onGuide,
 }: {
   ledger: Ledger
   member: MemberId
   onMove: () => void
+  onGuide: () => void
   onInvite: () => void
   onName: () => void
   share: ReturnType<typeof useShare>
@@ -259,7 +262,7 @@ function PersonStep({
           <ChevronRight size={16} />
         </button>
       )}
-      {member === me && <InstallRow />}
+      {member === me && <InstallRow onGuide={onGuide} />}
     </>
   )
 }
@@ -325,6 +328,13 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
         </SheetFrame>
       )
     }
+    if (step.kind === 'guide') {
+      return (
+        <SheetFrame title={MOVE_GUIDE} onClose={close} returnTo={opener} back={() => setStep({ kind: 'person', member: me })}>
+          <MoveGuide onDone={close} />
+        </SheetFrame>
+      )
+    }
     if (step.kind === 'move') {
       return (
         <SheetFrame title={MOVE_ROW} onClose={close} returnTo={opener} back={() => setStep({ kind: 'person', member: me })} closeLabel="Done">
@@ -373,6 +383,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
           onInvite={() => void invite(step.member, step.member)}
           onName={() => setStep({ kind: 'name', member: step.member, back: true })}
           onMove={() => void move()}
+          onGuide={() => setStep({ kind: 'guide' })}
         />
       </SheetFrame>
     )

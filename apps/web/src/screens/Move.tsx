@@ -17,8 +17,19 @@ import { settledGroup } from './groups-model.ts'
 import { moveBody, moveCommand, moveNote, moveTitle } from './move-model.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
-// A machine string: zero tracking, breaking anywhere, never cut (DESIGN §6).
-const MACHINE = 'min-w-0 flex-1 break-all type-body text-ink'
+// Characters kept after the ellipsis: enough to tell two links apart.
+const TAIL = 12
+
+// A move link on one line, cut in the middle (DESIGN §6, the exception for links): start…end.
+// Copy and Share send it whole.
+function LinkLine({ url }: { url: string }) {
+  return (
+    <span data-move-link={url} className="flex min-w-0 flex-1 type-body text-ink">
+      <span className="min-w-0 truncate">{url.slice(0, -TAIL)}</span>
+      <span className="shrink-0">{url.slice(-TAIL)}</span>
+    </span>
+  )
+}
 
 export type Move = { readonly url: string; readonly groups: readonly MoveGroup[] }
 
@@ -43,13 +54,11 @@ export function MoveStep({ move, as }: { move: Move; as: string }) {
   return (
     <>
       <div className="flex flex-col gap-10 rounded-field bg-field p-16">
-        <div className="flex items-start gap-10">
-          <span className="mt-4 text-ink-secondary">
+        <div className="flex items-center gap-10">
+          <span className="text-ink-secondary">
             <LinkIcon size={16} />
           </span>
-          <span data-move-link className={MACHINE}>
-            {move.url}
-          </span>
+          <LinkLine url={move.url} />
           <button type="button" onClick={copy} className={`focus-ring min-h-tap shrink-0 rounded-pill bg-surface px-12 type-section-label text-ink ${RELEASE} hover:bg-field active:bg-selected`}>
             {copied ? 'Copied' : 'Copy'}
           </button>
@@ -90,11 +99,11 @@ export function MovePreview({ move, url }: { move: MoveLink; url: string }) {
     >
       {/* As on first run: the frame's 15/600 wordmark has no role; the section label is nearest. */}
       <p className="type-section-label text-ink-secondary">Tally</p>
-      <div className="flex items-start gap-10 rounded-tile bg-surface px-14 py-12">
-        <span className="mt-4 text-ink-secondary">
+      <div className="flex items-center gap-10 rounded-tile bg-surface px-14 py-12">
+        <span className="text-ink-secondary">
           <LinkIcon size={16} />
         </span>
-        <span className={MACHINE}>{url}</span>
+        <LinkLine url={url} />
         <span className="shrink-0 type-secondary text-ink-secondary">Pasted</span>
       </div>
       <p className="type-body text-ink-secondary">Your move link</p>

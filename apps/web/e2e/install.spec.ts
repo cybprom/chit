@@ -142,10 +142,71 @@ test.describe('Android', () => {
   })
 })
 
-test('on iPhone nothing shows yet: the iPhone guide waits for the move link', async ({ page, browserName }) => {
-  test.skip(browserName !== 'webkit', 'the iPhone project')
-  await firstExpense(page)
-  await offer(page)
-  await expect(card(page)).toHaveCount(0)
-  await expect((await ownSheet(page)).getByRole('button', { name: /Add to Home Screen/ })).toHaveCount(0)
+test.describe('iPhone, any browser', () => {
+  test.skip(({ browserName }) => browserName !== 'webkit', 'the iPhone project')
+  const FIRST = 'On iPhone? Add Tally to your Home Screen first'
+  const first = (page: Page) => page.getByRole('button', { name: new RegExp(`^${FIRST.replace('?', '\\?')}`) })
+
+  test('with no groups yet, first run and the empty list offer installing first; the steps say “your browser”', async ({ page }) => {
+    await page.goto('/')
+    await expect(first(page)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'I have an invite link' })).toBeVisible()
+    await tap(page, first(page))
+    const sheet = page.getByRole('dialog', { name: TITLE })
+    await expect(sheet).toHaveCSS('translate', 'none')
+    await expect(sheet.locator('li')).toHaveText([/^1Tap the Share button/, /^2Tap “Add to Home Screen”Scroll the list/, /^3Tap “Add”Top right/])
+    await expect(sheet).toContainText('Three taps in your browser.')
+    await expect(sheet).not.toContainText('Safari')
+    await expectScreenAssertions(page)
+    await tap(page, sheet.getByRole('button', { name: 'Got it', exact: true }))
+    await expect(sheet).toHaveCount(0)
+
+    await typeInto(page, page.getByLabel('What should people call you?'), ME)
+    await tap(page, button(page, `Continue as ${ME}`))
+    await expect(button(page, 'Start a group')).toBeVisible()
+    await expect(first(page)).toBeVisible()
+  })
+
+  test('with groups, the card opens the move guide; Not now hides it; your own sheet keeps the row', async ({ page }) => {
+    await firstExpense(page)
+    // Nothing from the browser is needed on iPhone.
+    await expect(card(page)).toBeVisible()
+    await expect(card(page).getByRole('button')).toHaveText(['Show me how', 'Not now'])
+    await tap(page, button(page, 'Show me how'))
+    const guide = page.getByRole('dialog', { name: 'The Home Screen app starts fresh' })
+    await expect(guide).toHaveCSS('translate', 'none')
+    await expect(guide.locator('li')).toHaveText([/^1Wait until it says “Up to date”/, /^2Add Tally to your Home Screen/, /^3Here, copy your move link/, /^4In the Home Screen app, paste it/])
+    await expect(guide).not.toContainText('Safari')
+    await expectScreenAssertions(page)
+    await tap(page, guide.getByRole('button', { name: 'Start', exact: true }))
+    await expect(guide).toHaveCount(0)
+
+    await tap(page, button(page, 'Not now'))
+    await expect(card(page)).toHaveCount(0)
+    await expect.poll(() => kept(page)).toContain('"dismissed":true')
+    await page.reload()
+    await expect(page.locator('h1')).toHaveText('Porto')
+    await expect(card(page)).toHaveCount(0)
+    const mine = await ownSheet(page)
+    await expect(mine.getByRole('button')).toContainText(['Edit your name', 'Move to another phone', 'Add to Home Screen'])
+    await tap(page, mine.getByRole('button', { name: /^Add to Home Screen/ }))
+    await expect(page.getByRole('dialog', { name: 'The Home Screen app starts fresh' })).toBeVisible()
+  })
+
+  test('inside the Home Screen app nothing about installing shows, at first run or after', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }))
+    await page.goto('/')
+    await expect(page.getByRole('link', { name: 'I have an invite link' })).toBeVisible()
+    await expect(first(page)).toHaveCount(0)
+    await firstExpense(page)
+    await expect(card(page)).toHaveCount(0)
+    await expect((await ownSheet(page)).getByRole('button', { name: /^Add to Home Screen/ })).toHaveCount(0)
+  })
+})
+
+test('on Android, first run says nothing about installing first', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the Android project')
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'I have an invite link' })).toBeVisible()
+  await expect(page.getByText('On iPhone?')).toHaveCount(0)
 })

@@ -19,6 +19,7 @@ import { SyncFooter } from '../ui/SyncFooter.tsx'
 import { trails } from '../ui/TopBar.tsx'
 import { type GroupRow as GroupRowModel, type GroupsScreen, groupsScreen } from './groups-model.ts'
 import { stackOf } from './join-model.ts'
+import { InstallFirst } from './InstallGuide.tsx'
 
 const NEW_GROUP = '/new'
 const START = { words: 'Start a group', ready: true } as const
@@ -38,6 +39,8 @@ function NoGroups() {
       bottom={
         <>
           <div className="flex flex-col gap-12">
+            {/* Above Start a group on an iPhone browser (14-install-ios-new-2). */}
+            <InstallFirst />
             <Command command={START} onClick={() => navigate(NEW_GROUP)} />
             {/* The frame's 15/600 link: the button role in --ink. */}
             <Link href={PASTE_LINK_PATH} className="focus-ring flex min-h-tap items-center justify-center type-button text-ink">

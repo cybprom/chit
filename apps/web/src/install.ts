@@ -1,7 +1,7 @@
 // The install guide's state (DESIGN §10.45): the browser's held prompt, whether this is the
 // installed app, and what this phone kept. A store for useSyncExternalStore (ADR-0015).
 import { useSyncExternalStore } from 'react'
-import { type InstallFacts, isAndroid, type Kept, NOTHING_KEPT, readKept } from './install-model.ts'
+import { type InstallFacts, type Kept, NOTHING_KEPT, platformOf, readKept } from './install-model.ts'
 import { saveInstall, storedInstall } from './ledger/device.ts'
 
 type PromptEvent = Event & { prompt(): Promise<void>; readonly userChoice: Promise<{ readonly outcome: 'accepted' | 'dismissed' }> }
@@ -12,10 +12,11 @@ let loaded = false
 let snapshot: InstallFacts | undefined
 const listeners = new Set<() => void>()
 
-const standalone = (): boolean => matchMedia('(display-mode: standalone)').matches
+// iPhone browsers say so through `navigator.standalone`; others through the media query.
+const standalone = (): boolean => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 function publish(): void {
-  snapshot = { loaded, android: isAndroid(navigator.userAgent), prompt: held !== null, standalone: standalone(), ...kept }
+  snapshot = { loaded, platform: platformOf(navigator.userAgent), prompt: held !== null, standalone: standalone(), ...kept }
   for (const listener of [...listeners]) listener()
 }
 

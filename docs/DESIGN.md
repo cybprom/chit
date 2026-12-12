@@ -1063,6 +1063,7 @@ own digit widths: in Linux Chromium its tabular digits set up to a pixel apart a
 | `23` in `Sat 23 Jan` on a row, in Recent or history | Roboto Flex `type-figure-plain` | a date in a list aligns with the rows around it (assertion 25) |
 | `3`, `7` in `3 held offline`, `Catching up, 3 of 7` | Roboto Flex `type-figure-plain` | the sync count changes in place (assertion 25) |
 | `tally.app/j#…`, an invite link | Bricolage `type-body`, zero tracking, breaking anywhere | a machine string, never cut; the frames' Roboto Flex set it too tight (owner, 2026-11-26) |
+| `tally.app/m#…`, a move link | Bricolage `type-body`, zero tracking, one line cut in the middle: start…end | the exception for links (owner, 2026-12-12): a move link holds one invite per group, about 550 characters at nine groups, and shown whole it would run to a dozen lines. Its ends tell two links apart; Copy and Share always send it whole |
 | `1` … `31` in the WHEN calendar, `2026` under a month | Roboto Flex | a grid of digits to pick from |
 | `You owe`, `Recent`, `Your move`, `Needs you` | Bricolage `type-section-label` | section label |
 | `people`, `so far`, `Settle … balances`, `groups need you` | Bricolage | the words of a phrase; its digits are above |

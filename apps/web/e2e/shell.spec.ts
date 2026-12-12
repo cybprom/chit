@@ -57,14 +57,16 @@ const home = async (page: Page) => {
 }
 
 test.describe('first run asks one question (01-first-run-name-*)', () => {
-  test('one field, named by the question; the command says what is missing, then continues as the name', async ({ page }) => {
+  test('one field, named by the question; the command says what is missing, then continues as the name', async ({ page, browserName }) => {
+    // On an iPhone browser a quiet card offers installing first (DESIGN §10.45), on both screens.
+    const first = browserName === 'webkit' ? [/^On iPhone\? Add Tally to your Home Screen first/] : []
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText(QUESTION)
     await expect(page.locator('input')).toHaveCount(1)
     await expect(page.getByLabel(QUESTION)).toBeFocused()
     // Inactive: says what is missing, can still be focused and read (DESIGN §3 States).
     const inactive = button(page, 'Type a name to continue')
-    await expect(page.getByRole('button')).toHaveText(['Type a name to continue'])
+    await expect(page.getByRole('button')).toHaveText([...first, 'Type a name to continue'])
     await expect(inactive).toHaveAttribute('aria-disabled', 'true')
     await expect(inactive).not.toHaveAttribute('disabled')
     await expect(inactive).toHaveCSS('background-color', INACTIVE)
@@ -84,7 +86,7 @@ test.describe('first run asks one question (01-first-run-name-*)', () => {
 
     // 02-groups-empty: no terracotta, Start a group, and the footer.
     await expect(page.getByRole('heading', { name: 'No groups yet' })).toBeVisible()
-    await expect(page.getByRole('button')).toHaveText(['Start a group'])
+    await expect(page.getByRole('button')).toHaveText([...first, 'Start a group'])
     await expect(button(page, 'Start a group')).toHaveCSS('border-top-color', INK)
     await expect(page.locator(footer)).toHaveText('Saved on this phone')
     expect(await movePixels(page)).toBe(0)
