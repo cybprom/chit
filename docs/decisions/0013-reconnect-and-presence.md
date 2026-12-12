@@ -1,6 +1,6 @@
 # 0013 — Full-jitter backoff, chunked catch-up, TTL presence
 
-**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end)
+**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end); deployed storm completed to 20 runs 2026-12-12
 **Date:** 2026-11-14
 
 ## Context
@@ -127,21 +127,39 @@ four-phone group (`bench/fold.ts`): the difference is `deps`, a vector with an e
 phone. Out of scope here (it is the protocol), and recorded for ADR-0002.
 
 Deployed, from GitHub Actions (ubuntu-latest, 2 vCPU AMD EPYC, Node 24.22) against the
-benchmarks' Worker (the production relay in a separate namespace), commit 15fc0db, bare
-phones, 12 runs; each run's group deleted after it:
+benchmarks' Worker (the production relay in a separate namespace), bare phones, 20 runs
+on two days, because the free plan allows 100,000 SQLite rows written a day and a run
+writes ~4,000 (2.1 per record: the row and its unique index; deleting costs no rows).
+Each run's group was deleted after it, and afterwards no object in the benchmarks'
+namespace held stored data. Artifacts: `bench-deployed-2` and `bench-deployed-4`.
 
-| | converge median / p95 | frames in / out | bytes in / out | 31st phone's ack before / during, p95 |
-|---|---|---|---|---|
-| bare | 2388 / 4127 ms | 531 / 501 | 93.5 MB / 3.7 MB | 87 / 224 ms (max 481) |
+| runs | relay | converge median / p95 | frames in / out | bytes in / out | 31st phone's ack before / during, p95 |
+|---|---|---|---|---|---|
+| 1–12, 2026-12-11 | 15fc0db | 2388 / 4127 ms | 531 / 501 | 93.5 MB / 3.7 MB | 87 / 224 ms (max 481) |
+| 13–20, 2026-12-12 | a0e7ce7 | 2072 / 2654 ms | 515 / 485 | 93.0 MB / 3.7 MB | 53 / 374 ms (max 470) |
+| all 20 | | **2322 / 2654 ms** | 526 / 496 | 93.1 MB / 3.7 MB | per run: median 62 / 235 ms (max 481) |
 
-Eleven runs converged in 2.3–2.5 s and one in 4.1 s (737 frames: its phones' acks came
-back fast enough to split chunks). The 31st phone's writes were acknowledged throughout,
-at worst in under half a second: the single thread queues the storm, it does not stall.
-Twelve, not twenty, because the free plan allows 100,000 SQLite rows written a day and a
-run writes ~4,000 (2.1 per record: the row and its unique index; deleting costs no rows);
-the remaining runs, and full-Replica phones deployed, are still to do.
+Nineteen runs converged in 2.0–2.7 s and one in 4.1 s (run 12, 737 frames: its phones'
+acks came back fast enough to split chunks); with twenty runs, p95 is the 19th, so that
+outlier is the maximum, not the p95. The 31st phone's writes were acknowledged
+throughout, at worst in under half a second: the single thread queues the storm, it does
+not stall. The two days ran different relays: a0e7ce7 adds presence and protocol 2 but
+changes nothing in ingest, chunking or relaying, and a bare storm client sends no ping or
+activity. They also ran on different runner CPUs (EPYC 9V74, then 7763). Runs 13–20 used
+the seeds of runs 1–8 (the workflow does not pass `--seed`), so they replay those
+workloads rather than add eight new ones. The same seed converged up to 560 ms apart on the
+two days (run 5: 2525, then 1968 ms), which puts the run-to-run spread in the network and
+the platform, not the workload. The row in "all 20" for acks is the median of each run's p95: the script keeps
+each write's latency only within a run.
 
-Free-plan cost per storm run: ~4,000 rows written, almost no rows read (twelve runs read
+Phones are bare protocol clients, not full `Replica`s, on the deployed runs. The runner
+has two vCPUs for 31 phones, and a full phone's fold took 2.7–5.7 s on eight local cores,
+so a full run there would time the runner's folds, not the server. On real phones each
+fold runs on its own CPU, so the bare runs are the server's share of a real storm. Full
+runs from a machine with more cores are left out: each run downloads ~93 MB, and the
+owner keeps deployed benches on Actions.
+
+Free-plan cost per storm run: ~4,000 rows written, almost no rows read (the first twelve runs read
 ~470: each group is new and never wakes), and ~93 MB out of Cloudflare, which is not billed.
 
 ## Amendment 2026-12-11 — presence and a dead link, built
