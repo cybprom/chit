@@ -1,6 +1,6 @@
 # 0013 — Full-jitter backoff, chunked catch-up, TTL presence
 
-**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end); deployed storm completed to 20 runs 2026-12-12
+**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end); deployed storm completed to 20 runs 2026-12-12; byte figures relabelled 2026-12-12
 **Date:** 2026-11-14
 
 ## Context
@@ -84,10 +84,10 @@ storm below with bare clients, five runs each:
 
 | window | frames in, all phones | bytes in | converge median / p95 | 31st phone's ack during, p95 / max |
 |---|---|---|---|---|
-| 0 | 742 | 94.7 MB | 1315 / 1368 ms | 60 / 61 ms |
-| 25 ms | 605 | 85.1 MB | 1261 / 1382 ms | 57 / 64 ms |
-| 50 ms | 560 | 85.0 MB | 1251 / 1346 ms | 77 / 94 ms |
-| 100 ms | 530 | 85.2 MB | 1274 / 2436 ms | 187 / 606 ms |
+| 0 | 742 | 92.5 MiB | 1315 / 1368 ms | 60 / 61 ms |
+| 25 ms | 605 | 83.1 MiB | 1261 / 1382 ms | 57 / 64 ms |
+| 50 ms | 560 | 83.0 MiB | 1251 / 1346 ms | 77 / 94 ms |
+| 100 ms | 530 | 83.2 MiB | 1274 / 2436 ms | 187 / 606 ms |
 
 50 lost to 100 on the convergence tail and the 31st phone's worst ack; it costs any live
 write at most 50 ms before others see it, which nobody can perceive. 0 lost on frames and
@@ -117,12 +117,12 @@ Local, `wrangler dev`, Apple M1 Pro (8 cores), Node 24.6, 20 runs each:
 
 | | converge median / p95 | frames in / out | bytes in / out | 31st phone's ack before / during, p95 |
 |---|---|---|---|---|
-| bare | 1170 / 1354 ms | 576 / 546 | 85.1 MB / 3.5 MB | 7 / 53 ms (max 104) |
-| full | 4743 / 7899 ms | 527 / 497 | 85.6 MB / 3.4 MB | 16 / 440 ms (max 1566) |
+| bare | 1170 / 1354 ms | 576 / 546 | 83.1 MiB / 3.4 MiB | 7 / 53 ms (max 104) |
+| full | 4743 / 7899 ms | 527 / 497 | 83.6 MiB / 3.3 MiB | 16 / 440 ms (max 1566) |
 
 Full-mode time is the phones' folds, not the server: 31 phones' folds share eight cores
 (2.7–5.7 s of fold per phone), and `wrangler dev` shares them too. On real phones each
-folds on its own CPU. Each phone downloads ~2.8 MB, about 1.5 KB a record against ~400 B in a
+folds on its own CPU. Each phone downloads ~2.8 MiB, about 1.5 KiB a record against ~400 B in a
 four-phone group (`bench/fold.ts`): the difference is `deps`, a vector with an entry per
 phone. Out of scope here (it is the protocol), and recorded for ADR-0002.
 
@@ -135,9 +135,9 @@ namespace held stored data. Artifacts: `bench-deployed-2` and `bench-deployed-4`
 
 | runs | relay | converge median / p95 | frames in / out | bytes in / out | 31st phone's ack before / during, p95 |
 |---|---|---|---|---|---|
-| 1–12, 2026-12-11 | 15fc0db | 2388 / 4127 ms | 531 / 501 | 93.5 MB / 3.7 MB | 87 / 224 ms (max 481) |
-| 13–20, 2026-12-12 | a0e7ce7 | 2072 / 2654 ms | 515 / 485 | 93.0 MB / 3.7 MB | 53 / 374 ms (max 470) |
-| all 20 | | **2322 / 2654 ms** | 526 / 496 | 93.1 MB / 3.7 MB | per run: median 62 / 235 ms (max 481) |
+| 1–12, 2026-12-11 | 15fc0db | 2388 / 4127 ms | 531 / 501 | 91.3 MiB / 3.6 MiB | 87 / 224 ms (max 481) |
+| 13–20, 2026-12-12 | a0e7ce7 | 2072 / 2654 ms | 515 / 485 | 90.9 MiB / 3.6 MiB | 53 / 374 ms (max 470) |
+| all 20 | | **2322 / 2654 ms** | 526 / 496 | 91.0 MiB / 3.6 MiB | per run: median 62 / 235 ms (max 481) |
 
 Nineteen runs converged in 2.0–2.7 s and one in 4.1 s (run 12, 737 frames: its phones'
 acks came back fast enough to split chunks); with twenty runs, p95 is the 19th, so that
@@ -156,11 +156,11 @@ Phones are bare protocol clients, not full `Replica`s, on the deployed runs. The
 has two vCPUs for 31 phones, and a full phone's fold took 2.7–5.7 s on eight local cores,
 so a full run there would time the runner's folds, not the server. On real phones each
 fold runs on its own CPU, so the bare runs are the server's share of a real storm. Full
-runs from a machine with more cores are left out: each run downloads ~93 MB, and the
+runs from a machine with more cores are left out: each run downloads ~91 MiB, and the
 owner keeps deployed benches on Actions.
 
 Free-plan cost per storm run: ~4,000 rows written, almost no rows read (the first twelve runs read
-~470: each group is new and never wakes), and ~93 MB out of Cloudflare, which is not billed.
+~470: each group is new and never wakes), and ~91 MiB out of Cloudflare, which is not billed.
 
 ## Amendment 2026-12-11 — presence and a dead link, built
 
@@ -266,3 +266,13 @@ Cloudflare's per-minute analytics for that object (`durableObjectsPeriodicGroups
 - **A group with an idle open tab still sleeps.** The object stayed awake 10 s after the
   upload. The write after the idle read 305 rows, the whole 302-record set rebuilt from
   SQLite (ADR-0017), which happens only on a wake.
+
+## Note 2026-12-12 — byte figures relabelled
+
+`bench/storm.ts` prints bytes in KiB (1,024 bytes). Until today the storm's tables and
+prose divided that number by 1,000 and called it MB, so "93.5 MB" was 93,517 KiB, which is
+91.3 MiB (95.8 MB). Every storm byte figure above is now in KiB or MiB. Only the labels
+changed, not the measurements. The deployed figures are converted from each run's KiB.
+The coalescing and local tables kept only the rounded figure, so they are converted from
+that and are good to about 0.1 MiB. The ~400 B per record comes from `bench/fold.ts`,
+which counts plain bytes, and is unchanged.
