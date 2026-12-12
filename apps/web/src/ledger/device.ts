@@ -24,6 +24,11 @@ const ratesKey = (code: string): string => `rates:${code}`
 export const storedRates = async (code: string): Promise<string | undefined> => (await device()).storage.getMeta(ratesKey(code))
 export const saveRates = async (code: string, text: string): Promise<void> => (await device()).storage.setMeta(ratesKey(code), text)
 
+// The install guide's answers on this phone (DESIGN §10.45).
+const INSTALL_KEY = 'device:install'
+export const storedInstall = async (): Promise<string | undefined> => (await device()).storage.getMeta(INSTALL_KEY)
+export const saveInstall = async (text: string): Promise<void> => (await device()).storage.setMeta(INSTALL_KEY, text)
+
 let options: Promise<ReplicaOptions> | undefined
 const ledgers = new Map<GroupId, Promise<Ledger>>()
 

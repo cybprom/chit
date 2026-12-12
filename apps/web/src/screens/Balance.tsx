@@ -32,6 +32,7 @@ import { Joined, NotThem } from './History.tsx'
 import { type JoinLine, joinLines } from './history-model.ts'
 import { dayOfIn, thisPhoneIn } from './People.tsx'
 import { isoDate } from '../when.ts'
+import { InstallCard } from './Install.tsx'
 
 const EMPTY_TITLE = 'No expenses yet'
 const EMPTY_BODY = 'Add the first one. Everyone sees it on their own phone once they’re online.'
@@ -256,6 +257,8 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       )}
       {/* The joined note already says this phone joined, once. */}
       {screen.recent.length === 0 && joinedAs === undefined && <Joins ledger={ledger} />}
+      {/* Last, just above Add / Settle (14-install-android-1). */}
+      <InstallCard />
     </Page>
   )
 }

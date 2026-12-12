@@ -1619,12 +1619,33 @@ For each: what is missing, and the principle that should guide the choice.
     (§3 Long content). With no rate on the phone the row reads "Rate · Add one ›" in
     placeholder, and the button reads "Add a rate" (assertion 24). It replaces the frame's
     line under the amount, which did not look tappable.
-45. **Adding Tally to the Home Screen. Decided (owner, 2026-12-11); not yet drawn: needs
-    pen.dev frames first.** After the first expense is saved, a quiet card that can be
-    dismissed offers adding Tally to the Home Screen. On iOS it shows the steps (Share, then
-    Add to Home Screen). On Android it uses the browser's install prompt. The storage-risk
-    card (`10-sync-5`) points to it. Principle until drawn: a quiet card, never the dark
-    card, never terracotta; dismissed, it stays dismissed on this phone.
+45. **Adding Tally to the Home Screen. Decided (owner, 2026-12-11, -12); drawn as
+    `14-install-*`.** After this phone saves its first expense, a quiet card on the balance,
+    last above Add / Settle, offers adding Tally to the Home Screen. It is never terracotta
+    and never the dark card. Dismissed or installed, it stays gone on this phone. Inside the
+    installed app nothing about installing shows: no card, no row, no line on the
+    storage-risk card. On both phones the card reads "Add Tally to your Home Screen", "So
+    this phone keeps your entries safe. It opens like any other app." "Not now" is its only
+    dismiss, with no ×. Your own person sheet keeps a quiet "Add to Home Screen" row ("So
+    this phone keeps your entries safe") under "Edit your name" until Tally is installed;
+    the rest of that sheet is as built, not as the frame copied it.
+    - **Android:** shown only when the browser offers its install prompt
+      (`beforeinstallprompt`); without one, neither card nor row shows. "Install Tally" and
+      the row open that prompt.
+    - **iPhone, in any browser:** the Home Screen app shares no storage with the browser
+      (tested on iOS 18.4, Safari and Chrome): installed Tally starts empty, like a new
+      phone. The guide says "your browser", never a browser's name; the browser screens in
+      the frames are an example. With groups, it moves them with one move link ("Move to
+      another phone", built first). With none, it says to install before adding anything.
+    - **Desktop and other platforms:** not shown.
+    - **The drawings in the steps:** words in Bricolage, never Inter; step 2's reads "Add to
+      Home Screen" in full; `--radius-key`. Every control in the guide is at least 44px
+      (assertion 20). The card's radius is `--radius-row`, as quiet cards are.
+    - **Storage risk (`10-sync-5`):** when the storage-risk card shows, the install card
+      does not. On Android, not installed, the dark card gains a line pointing to the guide
+      ("Adding Tally to your Home Screen helps this phone keep them.", "Show me how"); on
+      iPhone the line reads "Get signal to send them." No divider above the line: there is
+      no hairline token on the dark card.
 
 ### Old item numbers
 

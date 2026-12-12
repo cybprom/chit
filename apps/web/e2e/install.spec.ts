@@ -1,0 +1,147 @@
+// The install guide on Android (14-install-android-*, 14-install-not-now-*, DESIGN §10.45).
+// The browser's prompt and the installed app are faked: a `beforeinstallprompt` event the test
+// dispatches, and `display-mode: standalone` answered by an init script.
+import { expect, type Page, test } from '@playwright/test'
+import { expectFocusRings, expectScreenAssertions, moveElements } from './assertions.ts'
+import { seed } from './seed.ts'
+import { tap, typeInto } from './touch.ts'
+
+const ME = 'Aleks R.'
+const TITLE = 'Add Tally to your Home Screen'
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const card = (page: Page) => page.getByRole('region', { name: TITLE })
+
+declare global {
+  interface Window {
+    prompted?: number
+  }
+}
+
+// What Chrome does when the page is installable; `outcome` is what the person taps in its prompt.
+async function offer(page: Page, outcome: 'accepted' | 'dismissed' = 'accepted') {
+  await page.evaluate((outcome) => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: async () => {
+        window.prompted = (window.prompted ?? 0) + 1
+      },
+      userChoice: Promise.resolve({ outcome }),
+    })
+    window.dispatchEvent(event)
+  }, outcome)
+}
+
+// What this phone kept, read from storage, so a reload never races the write.
+const kept = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string | undefined>((resolve, reject) => {
+        const open = indexedDB.open('chit')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const get = open.result.transaction('meta').objectStore('meta').get('device:install')
+          get.onsuccess = () => resolve(get.result as string | undefined)
+          get.onerror = () => reject(get.error)
+        }
+      }),
+  )
+
+async function firstExpense(page: Page) {
+  await page.goto('/')
+  await typeInto(page, page.getByLabel('What should people call you?'), ME)
+  await tap(page, button(page, `Continue as ${ME}`))
+  await tap(page, button(page, 'Start a group'))
+  await typeInto(page, page.getByLabel('Group name'), 'Porto')
+  await typeInto(page, page.getByRole('textbox', { name: 'People', exact: true }), 'Inés R.')
+  await tap(page, button(page, 'Add'))
+  await tap(page, button(page, 'Create Porto'))
+  await tap(page, button(page, 'Add the first expense'))
+  await tap(page, button(page, '9'))
+  await tap(page, button(page, 'Add 9.00'))
+  await expect(page.locator('h1')).toHaveText('Porto')
+}
+
+// Through the header, not a page load: a load would drop the browser's held prompt.
+async function ownSheet(page: Page) {
+  await tap(page, page.locator('header a[href$="/people"]'))
+  await page.locator('main li').filter({ hasText: /^.You/ }).getByRole('button').first().click()
+  const mine = page.getByRole('dialog', { name: 'You' })
+  await expect(mine).toHaveCSS('translate', 'none')
+  return mine
+}
+
+test.describe('Android', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'the browser prompt is Chrome’s')
+
+  test('after the first expense, a quiet card offers the browser’s prompt; installing removes it for good', async ({ page }) => {
+    await firstExpense(page)
+    // Without the browser's prompt there is nothing to offer.
+    await expect(card(page)).toHaveCount(0)
+    await offer(page)
+    await expect(card(page)).toBeVisible()
+    await expect(card(page)).toContainText('So this phone keeps your entries safe. It opens like any other app.')
+    await expect(card(page).getByRole('button')).toHaveText(['Install Tally', 'Not now'])
+    // Quiet: nothing in it is terracotta or the dark card (DESIGN §10.45, assertions 02, 07).
+    expect((await moveElements(page)).some((p) => p.text.includes(TITLE))).toBe(false)
+    await expect(page.locator('[data-attend]')).toHaveCount(0)
+    await expectScreenAssertions(page)
+    await expectFocusRings(page)
+    for (const b of await card(page).getByRole('button').all()) expect((await b.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+
+    await tap(page, button(page, 'Install Tally'))
+    await expect(card(page)).toHaveCount(0)
+    expect(await page.evaluate(() => window.prompted)).toBe(1)
+    await expect.poll(() => kept(page)).toContain('"installed":true')
+    // Installed is kept on this phone: the tab never offers it again.
+    await page.reload()
+    await offer(page)
+    await expect(page.locator('h1')).toHaveText('Porto')
+    await expect(card(page)).toHaveCount(0)
+    await expect((await ownSheet(page)).getByRole('button', { name: /Add to Home Screen/ })).toHaveCount(0)
+  })
+
+  test('Not now hides the card on this phone; your own sheet keeps a row that opens the prompt', async ({ page }) => {
+    await firstExpense(page)
+    await offer(page, 'dismissed')
+    await tap(page, button(page, 'Not now'))
+    await expect(card(page)).toHaveCount(0)
+    await expect.poll(() => kept(page)).toContain('"dismissed":true')
+    await page.reload()
+    await offer(page, 'dismissed')
+    await expect(page.locator('h1')).toHaveText('Porto')
+    await expect(card(page)).toHaveCount(0)
+
+    const mine = await ownSheet(page)
+    const row = mine.getByRole('button', { name: /Add to Home Screen/ })
+    await expect(row).toContainText('So this phone keeps your entries safe')
+    await tap(page, row)
+    expect(await page.evaluate(() => window.prompted)).toBe(1)
+    // Dismissed in Chrome's prompt: the prompt is spent, so nothing offers it until Chrome does again.
+    await expect(row).toHaveCount(0)
+  })
+
+  test('no card before this phone saves an expense, though the row is there', async ({ page }) => {
+    await seed(page, { name: 'Porto', you: ME, others: ['Inés R.'], spends: [{ amountMinor: 900, paidBy: 'Inés R.' }] })
+    await offer(page)
+    await expect(card(page)).toHaveCount(0)
+    await expect((await ownSheet(page)).getByRole('button', { name: /Add to Home Screen/ })).toBeVisible()
+  })
+
+  test('inside the installed app nothing about installing shows', async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window)
+      window.matchMedia = (query: string) => (query === '(display-mode: standalone)' ? ({ ...real(query), matches: true, media: query, addEventListener: () => undefined } as MediaQueryList) : real(query))
+    })
+    await firstExpense(page)
+    await offer(page)
+    await expect(card(page)).toHaveCount(0)
+    await expect((await ownSheet(page)).getByRole('button', { name: /Add to Home Screen/ })).toHaveCount(0)
+  })
+})
+
+test('on iPhone nothing shows yet: the iPhone guide waits for the move link', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', 'the iPhone project')
+  await firstExpense(page)
+  await offer(page)
+  await expect(card(page)).toHaveCount(0)
+  await expect((await ownSheet(page)).getByRole('button', { name: /Add to Home Screen/ })).toHaveCount(0)
+})

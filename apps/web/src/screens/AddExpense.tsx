@@ -47,6 +47,7 @@ import {
 import { PaidBySheet, type SheetPerson } from './PaidBySheet.tsx'
 import { SplitSheet } from './SplitSheet.tsx'
 import { WhenSheet } from './WhenSheet.tsx'
+import { expenseSaved } from '../install.ts'
 
 const KEYS = new Set<string>(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.'])
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
@@ -214,7 +215,10 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
     try {
       // Never without a rate in another currency (ADR-0006): the command is not ready without one.
       const input = { amountMinor, payers: paying, split: splitting, description: description.trim(), date, ...(foreign && ratio !== undefined ? { currency: code, rate: ratio } : {}) }
-      if (editing === undefined) await ledger.replica.addExpense(input)
+      if (editing === undefined) {
+        await ledger.replica.addExpense(input)
+        expenseSaved()
+      }
       else await ledger.replica.editExpense(editing.id, { ...input, ...(editing.values.words.note === undefined ? {} : { note: editing.values.words.note }) })
       back()
     } catch (error) {

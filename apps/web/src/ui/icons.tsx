@@ -194,3 +194,12 @@ export const Clock = ({ size }: IconProps) => (
     <path d="M12 6v6l4 2" />
   </Icon>
 )
+
+// Approved by the owner for the install guide (DESIGN §10.45).
+export const SquarePlus = ({ size }: IconProps) => (
+  <Icon size={size}>
+    <rect width="18" height="18" x="3" y="3" rx="2" />
+    <path d="M8 12h8" />
+    <path d="M12 8v8" />
+  </Icon>
+)

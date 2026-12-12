@@ -23,6 +23,7 @@ import { isoDate } from '../when.ts'
 import { amount, currencyOf, firstName } from '../format.ts'
 import { minorOf, typed } from './add-expense-model.ts'
 import { createInvite, type Invite, InviteStep } from './InviteStep.tsx'
+import { InstallRow } from './Install.tsx'
 import { type DayOf, type PersonRow, peopleScreen, personSheet, remindMessage } from './people-model.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
@@ -244,6 +245,7 @@ function PersonStep({
           <ChevronRight size={16} />
         </button>
       )}
+      {member === me && <InstallRow />}
     </>
   )
 }
