@@ -228,5 +228,23 @@ whisper flicker. The constants are chosen by that reasoning, not measured on pho
   removed, that last test fails.
 - Mutations caught: 13 in the core, 13 in the relay.
 
-Not yet observed on the deployed server: that an auto-answered ping costs no request and
-no duration, and that a group with an idle open tab still hibernates.
+### Deployed
+
+`bench/idle.ts`, from GitHub Actions against the benchmarks' Worker (the production relay
+in its own namespace), commit 4253532 plus the bench. One real driver uploaded 302
+records, then sat live and idle for three minutes and wrote once. Its group was deleted
+afterwards. Client side: 18 pings, 18 pongs, no other frame, one connect, still live.
+Cloudflare's per-minute analytics for that object (`durableObjectsPeriodicGroups`,
+`durableObjectsInvocationsAdaptiveGroups`), read once afterwards:
+
+| minute (UTC) | what happened | requests | active time | duration | rows read | rows written |
+|---|---|---|---|---|---|---|
+| 23:41 | upload, then idle | 5 | 10.0 s | 1.28 GB-s | 8 | 621 |
+| 23:42–23:44 | idle, 6 pings a minute, all answered | none recorded | none | none | none | none |
+| 23:45 | one write after the idle | 3 | 0.08 s | 0.01 GB-s | 305 | 2 |
+
+- **Auto-answered pings cost nothing.** The three idle minutes carried 18 pings and their
+  pongs, and Cloudflare recorded no request, message, active time or duration for them.
+- **A group with an idle open tab still sleeps.** The object stayed awake 10 s after the
+  upload. The write after the idle read 305 rows, the whole 302-record set rebuilt from
+  SQLite (ADR-0017), which happens only on a wake.
