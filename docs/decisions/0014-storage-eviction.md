@@ -1,6 +1,6 @@
 # 0014 — Warn on risk, export, recover by re-invite
 
-**Status:** Accepted, amended 2026-12-12 (thresholds set, the card's actions, import; see the amendment at the end)
+**Status:** Accepted, amended 2026-12-12 (thresholds set, the card's actions, import; see the amendment at the end); tested on a real iPhone 2026-12-13
 **Date:** 2026-11-14
 
 ## Context
@@ -157,7 +157,16 @@ bound to its member there.
   the Android and iPhone lines; a copy brought back on a second phone of the same member is
   sent, and the first phone, back in touch, has nothing held; offline, the copy waits across
   a reload; another member's copy adds nothing and leaves the phone syncing.
-- On a real iPhone: not yet tested.
+- **On a real iPhone (owner, 2026-12-13, preview build with two-minute waits):**
+  - **In a Safari tab:** `persist()` was refused. With an entry held offline, the card
+    appeared after the wait and read "Get signal to send it". Save a copy downloaded a
+    file, and Add a saved copy worked on a second phone.
+  - **In the Home Screen app:** `persist()` was granted, so the card never appears there,
+    as designed.
+
+  So a Safari tab is the iPhone case the card exists for, which is why it points to Add to
+  Home Screen. The three-day wait for installed apps applies only where an installed app's
+  storage is not persisted.
 
 ### Revisit if
 
