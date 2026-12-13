@@ -328,4 +328,6 @@ the socket, so a hint that is wrong costs one refused attempt and nothing on scr
   - **A wrong hint:** with the link still cut, `online` causes one more refused attempt
     and the footer stays at "Saved on this phone".
   - **Mutation check:** with the listeners removed, all four tests fail.
+- **On a real iPhone (owner, 2026-12-13, production):** after airplane mode was turned off,
+  the app synced at once, both as the Home Screen app and in a Safari tab.
 
