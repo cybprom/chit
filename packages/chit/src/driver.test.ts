@@ -193,6 +193,7 @@ const later = (fn: () => void): void => {
 const scripted = (
   respond: (frame: { t: string; protocol?: number; records?: unknown[] }, send: (text: string) => void, close: (reason: string) => void) => void,
   timing?: { runtime: ManualRuntime; ms: number },
+  ready: { readonly [replica: string]: number } = {},
 ) => {
   let connects = 0
   const open = new Set<(reason: string) => void>()
@@ -202,7 +203,7 @@ const scripted = (
       let alive = true
       later(() => {
         on.open()
-        on.message(JSON.stringify({ t: 'ready', vector: {} }))
+        on.message(JSON.stringify({ t: 'ready', vector: ready }))
       })
       const send = (text: string) =>
         timing === undefined ? later(() => alive && on.message(text)) : timing.runtime.setTimer(timing.ms, () => alive && on.message(text))
@@ -256,6 +257,27 @@ describe('a server that misbehaves', () => {
     expect(driver.status()).toMatchObject({ state: 'stopped', reason })
     runtime.advance(120_000)
     expect(s.connects()).toBe(1)
+  })
+
+  it("says hello with a digest of only its own replica's records that the server holds (ADR-0009, fourth amendment)", async () => {
+    const { runtime, replica } = await device()
+    const port = syncPort(replica)
+    const own = port.vector()[port.replica] ?? 0
+    expect(own).toBeGreaterThan(1)
+    const other = 'f'.repeat(32)
+    expect(await port.receive([{ dot: { replica: other, seq: 1 }, deps: port.vector(), author: 'x', wall: 0, body: { type: 'test.note' } }])).toBe('ok')
+    const hellos: unknown[] = []
+    const s = scripted(
+      (frame) => {
+        if (frame.t === 'hello') hellos.push(frame)
+      },
+      undefined,
+      { [port.replica]: own - 1, [other]: 4 },
+    )
+    const driver = new SyncDriver(replica, { transport: s.transport, runtime, url: 'x' })
+    driver.start()
+    await flush(driver)
+    expect(hellos).toEqual([{ t: 'hello', protocol: PROTOCOL, vector: port.vector(), common: { [port.replica]: own - 1 }, digest: port.digest({ [port.replica]: own - 1 }) }])
   })
 
   it('retries after any other close, and says hello with the protocol number', async () => {

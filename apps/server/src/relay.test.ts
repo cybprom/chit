@@ -247,7 +247,7 @@ class Client {
     this.#server = server
     this.device = as
     this.member = member
-    this.session = new Session('client', this.set, { chunk })
+    this.session = new Session('client', this.set, { chunk, replica: as.id })
   }
 
   static async join(server: Server, options: { member?: string; chunk?: number; as?: Device } = {}): Promise<Client> {
@@ -859,6 +859,31 @@ describe('ingest refuses (I17, ADR-0009)', () => {
     expect(socket.closed).toEqual({ code: CLOSE_CODE, reason: 'protocol' })
   })
 
+  // Two profiles that share a key share a replica id (ADR-0009, fourth amendment).
+  it('closes with mismatch at hello when a second device with the same key wrote something else under the same dot, and keeps the first', async () => {
+    const server = await Server.create()
+    const a = await Client.join(server)
+    server.flush()
+    const twin = await Client.join(server, { as: a.device, member: a.member })
+    server.flush()
+    expect(twin.closes).toEqual([])
+    // Each writes its next seq while offline from the other.
+    server.relay.closed(twin.socket)
+    twin.socket.closed = { code: 1000, reason: '' }
+    const first = a.write({ type: 'test.note', from: 'first' })
+    server.flush()
+    write(twin.set, twin.name, twin.member, { type: 'test.note', from: 'twin' })
+    const again = await Client.join(server, { as: a.device, member: a.member })
+    for (const record of twin.set.records()) if (again.set.ingest(record) !== 'added') throw new Error('unreachable')
+    server.flush()
+    expect(again.socket.closed).toEqual({ code: CLOSE_CODE, reason: 'mismatch' })
+    expect(again.socket.frames().filter((f) => f.t === 'records')).toEqual([])
+    const late = await Client.join(server, { member: 'm2' })
+    server.flush()
+    expect(late.set.get(first.dot)).toEqual(first)
+    expect(a.closes).toEqual([])
+  })
+
   it('forgets a closed socket and relays to the rest', async () => {
     const server = await Server.create()
     const a = await Client.join(server)
@@ -996,6 +1021,66 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       server.relay.closed(socket)
       await pending
       expect(kinds(socket)).toEqual(['challenge'])
+    })
+  })
+
+  // A signature is good for one nonce, and each socket gets its own (ADR-0018).
+  describe('a replayed answer is refused (I12)', () => {
+    it('gives every socket a fresh nonce of 16 bytes', async () => {
+      const { server } = await busy()
+      const nonces = Array.from({ length: 64 }, () => nonceOf(open(server)))
+      expect(new Set(nonces).size).toBe(64)
+      for (const nonce of nonces) expect(fromBase64Url(nonce)).toHaveLength(16)
+    })
+
+    it('refuses an auth that worked once, sent again on another socket, after a sleep, or after a restart', async () => {
+      const { server, a } = await busy()
+      const first = open(server)
+      const answer = await answerChallenge(a.device.signer, nonceOf(first), a.member)
+      await server.relay.message(first, answer)
+      expect(kinds(first)).toEqual(['challenge', 'ready'])
+      const replays: (() => void)[] = [() => undefined, () => server.hibernate(), () => server.restart()]
+      for (const before of replays) {
+        before()
+        const socket = open(server)
+        await server.relay.message(socket, answer)
+        refused(socket, 'unauthorized')
+        expect(kinds(socket)).toEqual(['challenge'])
+      }
+    })
+
+    it('refuses a redeem that worked once, sent again on another socket, and binds nothing more', async () => {
+      const { server } = await busy()
+      const token = invite(server, 'm2')
+      const b = await device()
+      const first = open(server)
+      const answer = await answerInvite(b.signer, nonceOf(first), token)
+      await server.relay.message(first, answer)
+      expect(kinds(first)).toEqual(['challenge', 'joined', 'ready'])
+      const devices = server.devices()
+      const socket = open(server)
+      await server.relay.message(socket, answer)
+      refused(socket, 'unauthorized')
+      expect(kinds(socket)).toEqual(['challenge'])
+      expect(server.devices()).toEqual(devices)
+    })
+
+    it('refuses a redeem signature presented as an auth', async () => {
+      const { server, a } = await busy()
+      const socket = open(server)
+      const redeem = JSON.parse(await answerInvite(a.device.signer, nonceOf(socket), a.member))
+      await server.relay.message(socket, JSON.stringify({ t: 'auth', publicKey: redeem.publicKey, member: a.member, signature: redeem.signature }))
+      refused(socket, 'unauthorized')
+    })
+
+    it('treats an answer sent again on its own admitted socket as a broken session frame, not a second handshake', async () => {
+      const { server, a } = await busy()
+      const socket = open(server)
+      const answer = await answerChallenge(a.device.signer, nonceOf(socket), a.member)
+      await server.relay.message(socket, answer)
+      await server.relay.message(socket, answer)
+      refused(socket, 'malformed')
+      expect(server.devices()).toHaveLength(1)
     })
   })
 
@@ -1385,6 +1470,62 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       await redeem(server, socket, a.device, invite(server, a.member))
       redeemed(socket)
       expect(server.devices()).toHaveLength(1)
+    })
+
+    it('keeps admitting a device that redeemed in time once its link expires; the expired link binds nobody new, not even another phone of the same member', async () => {
+      const { server } = await busy()
+      const token = invite(server, 'm2')
+      const b = await device()
+      await redeem(server, open(server), b, token)
+      server.clock += INVITE_TTL_MS
+      const auth = open(server)
+      await authenticate(server, auth, b, 'm2')
+      expect(kinds(auth)).toEqual(['challenge', 'ready'])
+      for (const as of [b, await device()]) {
+        const socket = open(server)
+        await redeem(server, socket, as, token)
+        refused(socket, 'expired')
+        expect(kinds(socket)).toEqual(['challenge'])
+      }
+      expect(server.devices().filter((d) => d.member === 'm2')).toEqual([{ id: b.id, member: 'm2' }])
+    })
+
+    it('expires by its own clock across a sleep, with the socket challenged before the deadline', async () => {
+      const { server } = await busy()
+      const token = invite(server, 'm2')
+      server.clock += INVITE_TTL_MS - 1
+      const socket = open(server)
+      server.hibernate()
+      server.clock += 1
+      await redeem(server, socket, await device(), token)
+      refused(socket, 'expired')
+    })
+
+    // Recovery is social (ADR-0007): the phone is gone with its key; someone else re-invites.
+    it('recovers a member whose only phone is gone: a fresh invite from another member binds a new key to the same member, which receives everything that had synced and writes as that member', async () => {
+      const server = await Server.create()
+      const maya = await Client.join(server, { member: 'maya' })
+      const theo = await Client.join(server, { member: 'theo' })
+      maya.write()
+      theo.write()
+      const lost = theo.write()
+      server.flush()
+      // Theo's phone is wiped: its socket goes, its key with it.
+      server.relay.closed(theo.socket)
+      theo.socket.closed = { code: 1006, reason: '' }
+      const old = server.inviter?.set.vector()
+      server.inviter = maya
+      const fresh = await Client.join(server, { member: 'theo' })
+      server.flush()
+      expect(fresh.socket.frames()[1]).toEqual({ t: 'joined', member: 'theo' })
+      expect(fresh.device.id).not.toBe(theo.device.id)
+      expect(fresh.set.get(lost.dot)).toEqual(lost)
+      for (const [replica, seq] of Object.entries(old ?? {})) expect(seqOf(fresh.set.vector(), replica)).toBeGreaterThanOrEqual(seq)
+      const after = fresh.write()
+      server.flush()
+      expect(fresh.closes).toEqual([])
+      expect(maya.set.get(after.dot)?.author).toBe('theo')
+      expect(server.devices().filter((d) => d.member === 'theo').map((d) => d.id).sort()).toEqual([theo.device.id, fresh.device.id].sort())
     })
 
     it('redeems across a sleep mid-challenge, and the binding survives a restart', async () => {

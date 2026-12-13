@@ -269,11 +269,13 @@ async function main(): Promise<void> {
     ['a record under another member as author', handshake({ t: 'records', records: [next({ author: 'someone-else' })] }), 'unauthorized'],
     ["a record from a device it is not", handshake({ t: 'records', records: [next({ dot: { replica: stranger.id, seq: 1 } })] }), 'unauthorized'],
     ['an older protocol', (send, frames) => frames.at(-1)?.t === 'ready' && send({ t: 'hello', protocol: MIN_PROTOCOL - 1, vector: {} }), 'protocol'],
+    // As a second profile with the same key would say it (ADR-0009, fourth amendment).
+    ['a hello whose digest disagrees with what the server holds', (send, frames) => frames.at(-1)?.t === 'ready' && send({ t: 'hello', protocol: PROTOCOL, vector: held, common: { [aKey.id]: held[aKey.id] ?? 0 }, digest: '0'.repeat(64) }), 'mismatch'],
   ]
   for (const [what, script, reason] of cases) {
     const result = await raw(group, script, { as })
     assert.deepEqual(result.close, { code: 4000, reason }, what)
-    if (reason === 'protocol') assert.deepEqual(kinds(result.frames), ['challenge', 'ready'], 'no record before the protocol check')
+    if (reason === 'protocol' || what.includes('digest')) assert.deepEqual(kinds(result.frames), ['challenge', 'ready'], 'no record before the hello is checked')
     step(`refuses ${what}: closed with ${reason}`)
   }
 

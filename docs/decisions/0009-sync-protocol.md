@@ -1,6 +1,6 @@
 # 0009 — Version-vector delta exchange over a star topology, JSON frames
 
-**Status:** Accepted, amended twice on 2026-11-16 and once on 2026-11-20 (see the amendments at the end)
+**Status:** Accepted, amended twice on 2026-11-16, once on 2026-11-20 and once on 2026-12-13 (see the amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -246,3 +246,81 @@ That way frames from an old session can never be read as part of a new one.
 - Evidence: `sync.test.ts`; `driver.test.ts`, "convergence over a faulty link". In 200
   runs with 2–4 devices: 26,675 frames, 15% dropped, 12% duplicated, 901 delivered
   out of order, 3,722 reconnects. Every run converges.
+
+## Fourth amendment — 2026-12-13: a digest in `hello`
+
+The text above is left as written. Where it and this section disagree, this section holds.
+
+### What was missing
+
+The third amendment states the limit: a mismatch is caught only when one side offers a dot
+the other already holds, so two parties holding different records under one dot are never
+caught while vector exchange has nothing to offer. Two devices that share a replica id do
+exactly this. Two tabs of one browser profile share the device key, so they share the
+replica id, and each can write `R:5` with different content. If one has synced, the other's
+vector equals the server's, and both believe they have converged.
+
+### Options
+
+**What the digest covers.**
+
+- **A. The whole record set, compared only when the vectors are equal.** Misses the same
+  divergence once either side has written one more record.
+- **B. Everything both sides hold: the meet of the two vectors.** Catches divergence
+  anywhere, at any vector. The cost is a hash over every shared record. Measured on an M1
+  Pro under Node 24, with the core's SHA-256 and records shaped like real expenses: 142 ms
+  for 5,000 records (4 MiB), 528 ms for 20,000, the first time a set is asked. The server
+  rebuilds its set on every wake (ADR-0017), so it would pay this again after each sleep.
+  A phone is several times slower.
+- **C. The client's own replica's records within the meet.** A reused replica id can only
+  show in that replica's records, and the device that reuses it is the one saying hello.
+  The cost scales with what one phone wrote, not with the group's history.
+
+**How it is computed.**
+
+- **D. SHA-256 over every covered record's canonical JSON, in dot order.** One pass, no
+  cache: every hello pays for every byte.
+- **E. SHA-256 over each covered record's own SHA-256, in dot order.** Each record's hash is
+  computed once per process and kept beside it in the set; a later hello hashes 32 bytes a
+  record. Order-independent like D, because dot order is fixed by the dots.
+- **F. A sum of per-record hashes.** Incremental, but a weaker fingerprint for no gain here.
+
+### Decision
+
+**C, with B's wire shape, and E.**
+
+- `hello` becomes `hello { protocol: 3, vector, common, digest }`. `common` is a vector;
+  `digest` is 64 lowercase hex digits. A hello with neither field is still valid, as
+  protocols 1 and 2 send it; a hello with one but not the other is malformed.
+- The client sets `common` from the `ready` it answers: the meet of its own vector and the
+  server's, kept to its own replica's entry. A session given no replica covers the whole
+  meet, which the tests use; the driver always gives it the Replica's.
+- `RecordSet.digest(vector)` is SHA-256 over the concatenated SHA-256 of each record the
+  vector covers, replicas in `compareText` order, seqs ascending, as hex. A record is hashed
+  as JSON with its keys sorted at every depth, encoded as UTF-8, so key order does not count,
+  as `sameContent` already decides. A vector naming a record the set lacks is an error.
+- The server checks a hello that carries a digest before it sends a record. If `common` is
+  not within both the hello's vector and its own, the session closes with `malformed`. If
+  its own digest of `common` differs, it closes with `mismatch`, which is final (third
+  amendment, §5). The server checks whatever `common` names; it does not hold clients to
+  their own replica.
+- `PROTOCOL` is 3. `MIN_PROTOCOL` stays 1. Deploy the server before the web app: an older
+  server reads the new hello as malformed and the client retries until it is deployed.
+
+A loses because one more write hides the divergence again. B loses on cost, paid on every
+wake of the server, to catch altered records in other replicas, which this amendment was
+not for. D loses to E on repeated hellos. F is weaker and saves nothing measurable.
+
+### Consequences
+
+- Of two devices sharing a replica id, the second to say hello after their records
+  diverge is stopped with `mismatch` and shows the refused card ("This phone and the server
+  disagree about what was saved"). The first keeps syncing. Both writing while live is
+  already caught at ingest.
+- Divergence in another replica's records is not compared. Only a server or storage fault
+  could cause it.
+- A client on protocol 1 or 2 is not checked until it updates.
+- A record's hash is kept in memory for the life of the set: 32 bytes a record.
+- Evidence: `set.test.ts` and `sync.test.ts` ("the digest in hello"), `digest.test.ts`,
+  `driver.test.ts`, the relay's integration test of two devices with one key, and the
+  wrangler-dev check against the real Worker.

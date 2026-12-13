@@ -146,7 +146,7 @@ export const answerChallenge = async (signer: Signer, nonce: string, member: str
   return JSON.stringify(frame)
 }
 
-const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+export const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
 const hex16 = (bytes: Uint8Array): string => hex(bytes.subarray(0, 16))
 
 export const deviceIdOf = (publicKey: Uint8Array): ReplicaId => hex16(sha256(publicKey))

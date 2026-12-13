@@ -292,6 +292,7 @@ export class Replica {
       wall: (seq) => r.#set.get({ replica: r.#replica, seq })?.wall,
       vector: () => r.#set.vector(),
       delta: (vector) => r.#set.delta(vector),
+      digest: (vector) => r.#set.digest(vector),
       receive: (records) => r.#receive(records),
       subscribe: (listener) => r.subscribe(listener),
     }

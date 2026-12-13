@@ -325,7 +325,9 @@ client                                   server (GroupObject)
   │ ─ or redeem { publicKey, token, sig } ► │  invite known and unexpired:
   │ ◄─ joined { member } ────────────────── │  bind (ADR-0019)
   │ ◄─ ready { vector: serverVector } ───── │
-  │ ── hello { protocol: 1, vector } ─────► │  refused if the protocol is too old
+  │ ── hello { protocol: 3, vector,       ► │  refused if the protocol is too old;
+  │            common, digest }             │  mismatch if its records under
+  │                                         │  `common` differ (ADR-0009, 4th)
   │ ◄─ records [...] (chunks, causal order) │  what client lacks
   │ ── records [...] (chunks) ────────────► │  what server lacks
   │ ◄─ ack { vector } ───────────────────── │  after durable write
@@ -357,8 +359,8 @@ These must hold. A change that breaks one needs an ADR first. Each names its tes
 | I9 | The settlement plan is a pure function of net balances and member ids. | Property test: permute input order |
 | I10 | A payment's amount never changes after it is written. | Immutability (I1) |
 | I11 | Ingest checks shape and authorship. Only the fold decides meaning. A semantically invalid record, or one whose body `type` is unknown, is stored and ignored, never dropped. | Server and client share `record.ts` validation |
-| I12 | The server sends a group's records only to a socket authenticated as a device bound to a member of that group. | `relay.ts`; relay integration tests; wrangler-dev check (ADR-0018) |
-| I13 | The server accepts a record only if its replica belongs to the same member as the authenticated device, and `author` is that member. | `relay.ts`; relay integration tests; wrangler-dev check (ADR-0018) |
+| I12 | The server sends a group's records only to a socket authenticated as a device bound to a member of that group. | `relay.ts`; relay integration tests; wrangler-dev check (ADR-0018); each row in `SECURITY.md` |
+| I13 | The server accepts a record only if its replica belongs to the same member as the authenticated device, and `author` is that member. | `relay.ts`; relay integration tests; wrangler-dev check (ADR-0018); each row in `SECURITY.md` |
 | I14 | `packages/chit` has zero runtime dependencies and no DOM or Node types. | `tsconfig`, CI check on `package.json` |
 | I15 | A local write is durable before the UI shows it. A short undo window (DESIGN §10.36) shows only an intention: balances, cards and history change only once its record is written. Known limit: closing the app during the window, including swiping it away on iOS, can lose the action; the screen then still shows it as not done, so nothing false is shown (owner, 2026-12-08). | Storage contract test |
 | I16 | An incremental fold, if ever added, equals the full fold. | Property test, added with the optimisation |

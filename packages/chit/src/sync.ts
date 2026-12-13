@@ -1,17 +1,19 @@
 // The sync protocol as a pure state machine: frames in, frames and effects out (ADR-0009).
 // No timers, no sockets, no storage. A driver performs the effects and keeps time.
-import { type Dot, dominates, seqOf, type VersionVector } from './clock.ts'
+import { type Dot, dominates, type ReplicaId, seqOf, type VersionVector } from './clock.ts'
 import { hasExactly, isCount, isName, isObject, isRecord, type Record } from './record.ts'
 
-// 2 added the ping and presence frames (ADR-0013). A server still serves 1, and sends
-// presence only to a peer that said 2.
-export const PROTOCOL = 2
+// 2 added the ping and presence frames (ADR-0013); 3 the digest in hello (ADR-0009, fourth
+// amendment). A server still serves 1, sends presence only to a peer that said 2 or later,
+// and checks a digest only when a hello carries one.
+export const PROTOCOL = 3
 export const MIN_PROTOCOL = 1
 export const CHUNK = 256
 
 export type Frame =
   | { readonly t: 'ready'; readonly vector: VersionVector }
-  | { readonly t: 'hello'; readonly protocol: number; readonly vector: VersionVector }
+  // `common`: what both sides hold, as the client saw it; `digest`: its records' fingerprint.
+  | { readonly t: 'hello'; readonly protocol: number; readonly vector: VersionVector; readonly common?: VersionVector; readonly digest?: string }
   | { readonly t: 'records'; readonly records: readonly Record[] }
   | { readonly t: 'ack'; readonly vector: VersionVector }
 
@@ -40,9 +42,21 @@ export type Output =
 export interface Source {
   vector(): VersionVector
   delta(vector: VersionVector): Record[]
+  // As RecordSet.digest.
+  digest(vector: VersionVector): string
 }
 
 const isVector = (x: unknown): x is VersionVector => isObject(x) && Object.keys(x).every((replica) => isName(replica) && isCount(x[replica]))
+
+const isDigest = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)
+
+const meet = (a: VersionVector, b: VersionVector): VersionVector =>
+  Object.fromEntries(
+    Object.keys(a).flatMap((replica) => {
+      const seq = Math.min(seqOf(a, replica), seqOf(b, replica))
+      return seq > 0 ? [[replica, seq]] : []
+    }),
+  )
 
 export function parseFrame(text: string): Frame | undefined {
   let x: unknown
@@ -56,10 +70,13 @@ export function parseFrame(text: string): Frame | undefined {
     case 'ready':
     case 'ack':
       return hasExactly(x, ['t', 'vector']) && isVector(x.vector) ? { t: x.t, vector: x.vector } : undefined
-    case 'hello':
-      return hasExactly(x, ['t', 'protocol', 'vector']) && Number.isSafeInteger(x.protocol) && typeof x.protocol === 'number' && isVector(x.vector)
-        ? { t: 'hello', protocol: x.protocol, vector: x.vector }
+    case 'hello': {
+      if (!Number.isSafeInteger(x.protocol) || typeof x.protocol !== 'number' || !isVector(x.vector)) return undefined
+      if (hasExactly(x, ['t', 'protocol', 'vector'])) return { t: 'hello', protocol: x.protocol, vector: x.vector }
+      return hasExactly(x, ['t', 'protocol', 'vector', 'common', 'digest']) && isVector(x.common) && isDigest(x.digest)
+        ? { t: 'hello', protocol: x.protocol, vector: x.vector, common: x.common, digest: x.digest }
         : undefined
+    }
     case 'records':
       return hasExactly(x, ['t', 'records']) && Array.isArray(x.records) && x.records.every(isRecord) ? { t: 'records', records: x.records } : undefined
     default:
@@ -87,6 +104,7 @@ export class Session {
   readonly role: Role
   readonly #source: Source
   readonly #chunk: number
+  readonly #replica: ReplicaId | undefined
   #phase: Phase = 'handshake'
   // A lower bound on what the peer holds: it only grows, so a stale ack is harmless.
   #peer: VersionVector | undefined
@@ -100,10 +118,13 @@ export class Session {
   // Both sides' vectors when the peer's first became known, for progress().
   #start: { readonly mine: VersionVector; readonly theirs: VersionVector } | undefined
 
-  constructor(role: Role, source: Source, options: { readonly chunk?: number } = {}) {
+  // `replica`: the one a client writes as. Its hello's digest covers only that replica's
+  // records, where a reused replica id shows; without it, everything both sides hold.
+  constructor(role: Role, source: Source, options: { readonly chunk?: number; readonly replica?: ReplicaId } = {}) {
     this.role = role
     this.#source = source
     this.#chunk = options.chunk ?? CHUNK
+    this.#replica = options.replica
   }
 
   // A server session whose object slept while its socket stayed open. `peer` need only be
@@ -175,16 +196,26 @@ export class Session {
 
   #take(frame: Frame): Output[] {
     switch (frame.t) {
-      case 'ready':
+      case 'ready': {
         if (this.role !== 'client') return this.#close('malformed')
         if (this.#peer !== undefined) return []
         this.#peer = frame.vector
         this.#start = { mine: this.#source.vector(), theirs: frame.vector }
-        return [send({ t: 'hello', protocol: PROTOCOL, vector: this.#source.vector() }), ...this.#pump()]
+        const vector = this.#source.vector()
+        const both = meet(vector, frame.vector)
+        const own = this.#replica === undefined ? 0 : seqOf(both, this.#replica)
+        const common = this.#replica === undefined ? both : own > 0 ? { [this.#replica]: own } : {}
+        return [send({ t: 'hello', protocol: PROTOCOL, vector, common, digest: this.#source.digest(common) }), ...this.#pump()]
+      }
       case 'hello':
         if (this.role !== 'server') return this.#close('malformed')
         if (this.#peer !== undefined) return []
         if (frame.protocol < MIN_PROTOCOL) return this.#close('protocol')
+        if (frame.common !== undefined) {
+          // Neither side can hold what the other's vector lacks in common.
+          if (!dominates(frame.vector, frame.common) || !dominates(this.#source.vector(), frame.common)) return this.#close('malformed')
+          if (this.#source.digest(frame.common) !== frame.digest) return this.#close('mismatch')
+        }
         this.#peerProtocol = frame.protocol
         this.#peer = frame.vector
         this.#start = { mine: this.#source.vector(), theirs: frame.vector }

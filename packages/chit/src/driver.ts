@@ -203,7 +203,7 @@ export class SyncDriver {
     connection.link = transport.connect(url, {
       open: () => {
         if (!current()) return
-        connection.session = new Session('client', this.#port, this.#options.chunk === undefined ? {} : { chunk: this.#options.chunk })
+        connection.session = new Session('client', this.#port, { replica: this.#port.replica, ...(this.#options.chunk === undefined ? {} : { chunk: this.#options.chunk }) })
         this.#run(connection, connection.session.open(), true)
       },
       message: (text) => {

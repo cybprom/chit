@@ -18,6 +18,8 @@ const write = (set: RecordSet, replica: string): Record => {
 
 const text = (frame: Frame): string => JSON.stringify(frame)
 
+const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+
 const sent = (out: readonly Output[]): Frame[] => out.flatMap((o) => (o.kind === 'send' ? [JSON.parse(o.text) as Frame] : []))
 const closed = (out: readonly Output[]) => out.find((o) => o.kind === 'close')
 const receives = (out: readonly Output[]): (readonly Record[])[] => out.flatMap((o) => (o.kind === 'receive' ? [o.records] : []))
@@ -33,8 +35,8 @@ const apply = (set: RecordSet, records: readonly Record[]): Received => {
 }
 
 // Two sessions joined by a perfect wire, stepped until quiet.
-const pair = (clientSet: RecordSet, serverSet: RecordSet, chunk = 3) => {
-  const client = new Session('client', clientSet, { chunk })
+const pair = (clientSet: RecordSet, serverSet: RecordSet, chunk = 3, replica?: string) => {
+  const client = new Session('client', clientSet, replica === undefined ? { chunk } : { chunk, replica })
   const server = new Session('server', serverSet, { chunk })
   const log: { from: 'client' | 'server'; frame: Frame }[] = []
   const closes: string[] = []
@@ -73,7 +75,7 @@ describe('a session between two correct parties', () => {
     const ready = sent(server.open())
     expect(ready).toEqual([{ t: 'ready', vector: {} }])
     const hello = sent(client.frame(text({ t: 'ready', vector: {} })))
-    expect(hello).toEqual([{ t: 'hello', protocol: PROTOCOL, vector: {} }])
+    expect(hello).toEqual([{ t: 'hello', protocol: PROTOCOL, vector: {}, common: {}, digest: EMPTY }])
   })
 
   it('makes both sides hold the same records', () => {
@@ -291,6 +293,103 @@ describe('frames it cannot accept', () => {
       expect(closed(server.frame(text({ t: 'hello', protocol, vector: {} })))).toBeUndefined()
       expect(server.peerProtocol()).toBe(protocol)
     }
+  })
+})
+
+// Two devices with one replica id hold different records under one dot (ADR-0009, fourth
+// amendment).
+describe('the digest in hello', () => {
+  const record = (replica: string, seq: number, note: string, deps: VersionVector = {}): Record => ({ dot: { replica, seq }, deps, author: 'm', wall: 0, body: { type: 'test.note', note } })
+  const setOf = (...records: Record[]): RecordSet => {
+    const set = new RecordSet()
+    for (const r of records) expect(set.ingest(r)).toBe('added')
+    return set
+  }
+  const helloFrom = (client: Session, ready: VersionVector) => {
+    client.open()
+    const [hello] = sent(client.frame(text({ t: 'ready', vector: ready })))
+    if (hello?.t !== 'hello') throw new Error('no hello')
+    return hello
+  }
+
+  it('covers what both sides hold: the meet of its own vector and the one ready named', () => {
+    const own = setOf(record('a', 1, 'x'), record('a', 2, 'y'), record('b', 1, 'z'))
+    const hello = helloFrom(new Session('client', own), { a: 1, c: 4 })
+    expect(hello).toEqual({ t: 'hello', protocol: PROTOCOL, vector: { a: 2, b: 1 }, common: { a: 1 }, digest: own.digest({ a: 1 }) })
+  })
+
+  it('covers only its own replica when it says which it writes as, as the driver does', () => {
+    const own = setOf(record('a', 1, 'x'), record('a', 2, 'y'), record('b', 1, 'z'))
+    expect(helloFrom(new Session('client', own, { replica: 'a' }), { a: 1, b: 1 })).toMatchObject({ common: { a: 1 }, digest: own.digest({ a: 1 }) })
+    expect(helloFrom(new Session('client', own, { replica: 'c' }), { a: 1, b: 1 })).toMatchObject({ common: {}, digest: EMPTY })
+    // Another replica's records are not compared: the cost stays with what this device wrote.
+    const p = pair(setOf(record('a', 1, 'x'), record('b', 1, 'other')), setOf(record('a', 1, 'x'), record('b', 1, 'z')), 3, 'a')
+    p.open()
+    expect(p.closes).toEqual([])
+    expect(p.log.find((l) => l.frame.t === 'hello')?.frame).toMatchObject({ common: { a: 1 } })
+  })
+
+  it('two replicas with one replica id write different records, then both sync; the second is stopped with mismatch at hello, on both ends', () => {
+    const server = new RecordSet()
+    const first = setOf(record('r', 1, 'first'))
+    const second = setOf(record('r', 1, 'second'))
+    const one = pair(first, server)
+    one.open()
+    expect(one.closes).toEqual([])
+    expect(server.get({ replica: 'r', seq: 1 })).toEqual(first.get({ replica: 'r', seq: 1 }))
+    // Equal vectors, so no record is ever offered: only the digest can tell.
+    const two = pair(second, server)
+    two.open()
+    expect(two.closes).toEqual(['server:mismatch'])
+    expect(two.server.phase).toBe('closed')
+    expect(two.log.filter((l) => l.frame.t === 'records')).toEqual([])
+    expect(server.get({ replica: 'r', seq: 1 })).toEqual(first.get({ replica: 'r', seq: 1 }))
+    // The first syncs again unhindered.
+    const again = pair(first, server)
+    again.open()
+    expect(again.closes).toEqual([])
+  })
+
+  it.each([
+    ['the client is ahead', [record('r', 1, 'theirs')], [record('r', 1, 'mine'), record('r', 2, 'more', { r: 1 })]],
+    ['the server is ahead', [record('r', 1, 'theirs'), record('r', 2, 'more', { r: 1 })], [record('r', 1, 'mine')]],
+    ['another replica differs too', [record('r', 1, 'theirs'), record('q', 1, 'q')], [record('r', 1, 'mine'), record('q', 1, 'q'), record('q', 2, 'q2', { q: 1 })]],
+  ])('stops with mismatch when %s, before the server stores or sends a record', (_, held, mine) => {
+    const server = setOf(...held)
+    const before = server.records()
+    const p = pair(setOf(...mine), server)
+    p.open()
+    expect(p.closes).toEqual(['server:mismatch'])
+    expect(p.log.filter((l) => l.from === 'server' && l.frame.t === 'records')).toEqual([])
+    expect(server.records()).toEqual(before)
+  })
+
+  it('lets a session through when only records outside the common part differ', () => {
+    const server = setOf(record('a', 1, 'x'))
+    const client = setOf(record('a', 1, 'x'), record('b', 1, 'y'))
+    const p = pair(client, server)
+    p.open()
+    expect(p.closes).toEqual([])
+    expect(server.vector()).toEqual({ a: 1, b: 1 })
+  })
+
+  it('does not check a hello that carries no digest, as protocol 2 sent', () => {
+    const server = new Session('server', setOf(record('r', 1, 'theirs')))
+    server.open()
+    expect(closed(server.frame(text({ t: 'hello', protocol: 2, vector: { r: 1 } })))).toBeUndefined()
+  })
+
+  it.each([
+    ['a digest without common', { t: 'hello', protocol: PROTOCOL, vector: {}, digest: EMPTY }],
+    ['common without a digest', { t: 'hello', protocol: PROTOCOL, vector: {}, common: {} }],
+    ['a digest in capitals', { t: 'hello', protocol: PROTOCOL, vector: {}, common: {}, digest: EMPTY.toUpperCase() }],
+    ['a digest one digit short', { t: 'hello', protocol: PROTOCOL, vector: {}, common: {}, digest: EMPTY.slice(1) }],
+    ['common beyond its own vector', { t: 'hello', protocol: PROTOCOL, vector: {}, common: { r: 1 }, digest: EMPTY }],
+    ['common beyond what the server holds', { t: 'hello', protocol: PROTOCOL, vector: { r: 2 }, common: { r: 2 }, digest: EMPTY }],
+  ])('closes with malformed on a hello with %s', (_, hello) => {
+    const server = new Session('server', setOf(record('r', 1, 'theirs')))
+    server.open()
+    expect(closed(server.frame(JSON.stringify(hello)))).toEqual({ kind: 'close', reason: 'malformed' })
   })
 })
 

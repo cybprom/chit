@@ -1,4 +1,6 @@
+import { hex, sha256 } from './auth.ts'
 import { compareText, type Dot, type ReplicaId, seqOf, type VersionVector } from './clock.ts'
+import { recordHash } from './digest.ts'
 import { type Record, sameContent } from './record.ts'
 
 // 'gap' and 'missing-deps' are "not yet": nothing changed, offer the record again later.
@@ -7,7 +9,8 @@ import { type Record, sameContent } from './record.ts'
 export type IngestResult = 'added' | 'held' | 'gap' | 'missing-deps' | 'mismatch'
 
 // lamport is derived at ingest, never carried by the record (ADR-0002, second amendment).
-type Entry = { readonly record: Record; readonly lamport: number }
+// hash: the record's, kept once asked for.
+type Entry = { readonly record: Record; readonly lamport: number; hash?: Uint8Array }
 
 const deltaOrder = (a: Entry, b: Entry): number =>
   a.lamport - b.lamport || compareText(a.record.dot.replica, b.record.dot.replica) || a.record.dot.seq - b.record.dot.seq
@@ -86,6 +89,27 @@ export class RecordSet {
     const missing: Entry[] = []
     for (const [replica, held] of this.#byReplica) missing.push(...held.slice(seqOf(vector, replica)))
     return missing.sort(deltaOrder).map((entry) => entry.record)
+  }
+
+  // SHA-256 over each covered record's hash, in dot order. Two sets that hold the same
+  // records under the dots `vector` names agree, whatever order they arrived in (ADR-0009,
+  // fourth amendment). Throws for a vector naming a record not held.
+  digest(vector: VersionVector): string {
+    const replicas = Object.keys(vector).sort(compareText)
+    const count = replicas.reduce((sum, replica) => sum + seqOf(vector, replica), 0)
+    const joined = new Uint8Array(count * 32)
+    let at = 0
+    for (const replica of replicas) {
+      const held = this.#byReplica.get(replica) ?? []
+      const upto = seqOf(vector, replica)
+      if (upto > held.length) throw new Error(`digest: ${replica}:${upto} is not held`)
+      for (const entry of held.slice(0, upto)) {
+        entry.hash ??= recordHash(entry.record)
+        joined.set(entry.hash, at)
+        at += 32
+      }
+    }
+    return hex(sha256(joined))
   }
 
   records(): Record[] {

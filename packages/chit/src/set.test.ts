@@ -487,3 +487,93 @@ describe('delta', () => {
     )
   })
 })
+
+// A record set's fingerprint over the dots a vector names (ADR-0009, fourth amendment).
+describe('digest', () => {
+  const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+  const meet = (a: { [r: string]: number }, b: { [r: string]: number }) =>
+    Object.fromEntries(Object.keys(a).flatMap((r) => (Math.min(seqOf(a, r), seqOf(b, r)) > 0 ? [[r, Math.min(seqOf(a, r), seqOf(b, r))]] : [])))
+
+  it('is the SHA-256 of nothing for an empty set or an empty vector', () => {
+    const set = new RecordSet()
+    expect(set.digest({})).toBe(EMPTY)
+    write(set, 'a')
+    expect(set.digest({})).toBe(EMPTY)
+  })
+
+  it('is the same for two sets with the same records, whatever order they arrived in', () => {
+    fc.assert(
+      fc.property(ops, (script) => {
+        const all = everything(play(script))
+        const reversed = new RecordSet()
+        const replicas = Object.keys(all.vector()).sort().reverse()
+        // Another causal order: drain replicas in reverse name order, as deps allow.
+        let queue = all.records()
+        while (queue.length > 0) {
+          queue.sort((x, y) => replicas.indexOf(x.dot.replica) - replicas.indexOf(y.dot.replica))
+          queue = queue.filter((r) => reversed.ingest(r) !== 'added')
+        }
+        expect(reversed.digest(all.vector())).toBe(all.digest(all.vector()))
+      }),
+      RUNS,
+    )
+  })
+
+  it('counts only the records the vector covers, so two peers agree on what both hold', () => {
+    let compared = 0
+    fc.assert(
+      fc.property(ops, (script) => {
+        const [a, b] = three(play(script))
+        const common = meet(a.vector(), b.vector())
+        if (Object.keys(common).length > 0) compared += 1
+        expect(a.digest(common)).toBe(b.digest(common))
+      }),
+      RUNS,
+    )
+    // The property means little if most histories share nothing.
+    expect(compared).toBeGreaterThan(RUNS.numRuns / 3)
+  })
+
+  it('ignores the order keys were written in, as sameContent does', () => {
+    const a = new RecordSet()
+    const b = new RecordSet()
+    a.ingest({ dot: { replica: 'r', seq: 1 }, deps: {}, author: 'm', wall: 5, body: { type: 't', x: 1, y: [1, { p: 'é', q: '😀' }] } })
+    b.ingest({ body: { y: [1, { q: '😀', p: 'é' }], x: 1, type: 't' }, wall: 5, author: 'm', deps: {}, dot: { seq: 1, replica: 'r' } } as Record)
+    expect(b.digest({ r: 1 })).toBe(a.digest({ r: 1 }))
+  })
+
+  it.each([
+    ['author', { author: 'other' }],
+    ['wall', { wall: 6 }],
+    ['body', { body: { type: 't', x: 2, s: 'e' } }],
+    ['a string in the body, by one accent', { body: { type: 't', x: 1, s: 'é' } }],
+    ['deps', { deps: { q: 1 } }],
+  ])('differs when one record under one dot differs in its %s', (_, change) => {
+    const base: Record = { dot: { replica: 'r', seq: 1 }, deps: {}, author: 'm', wall: 5, body: { type: 't', x: 1, s: 'e' } }
+    const a = new RecordSet()
+    const b = new RecordSet()
+    for (const set of [a, b]) set.ingest({ dot: { replica: 'q', seq: 1 }, deps: {}, author: 'm', wall: 0, body: { type: 't' } })
+    a.ingest(base)
+    b.ingest({ ...base, ...change })
+    expect(b.digest({ q: 1, r: 1 })).not.toBe(a.digest({ q: 1, r: 1 }))
+    expect(b.digest({ q: 1 })).toBe(a.digest({ q: 1 }))
+  })
+
+  it('is the same however often it is asked, and after the set grows past the vector', () => {
+    const set = new RecordSet()
+    write(set, 'a')
+    write(set, 'b')
+    const vector = set.vector()
+    const first = set.digest(vector)
+    write(set, 'a')
+    expect(set.digest(vector)).toBe(first)
+    expect(set.digest(set.vector())).not.toBe(first)
+  })
+
+  it('throws for a vector naming a record the set does not hold', () => {
+    const set = new RecordSet()
+    write(set, 'a')
+    expect(() => set.digest({ a: 2 })).toThrow()
+    expect(() => set.digest({ b: 1 })).toThrow()
+  })
+})

@@ -17,7 +17,7 @@ supersedes it and link both ways.
 | [0006](0006-currency.md) | Group currency; rate frozen into the expense version | Accepted, amended 2026-11-25 and 2026-12-11 (twice) |
 | [0007](0007-auth-model.md) | Device keys, members separate from devices, invites in the ledger | Accepted, amended 2026-11-21, 2026-11-26 and 2026-12-04 |
 | [0008](0008-sync-server.md) | Raw Cloudflare Durable Objects, one per group | Accepted, amended 2026-11-20 |
-| [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended 2026-11-16 (twice) and 2026-11-20 |
+| [0009](0009-sync-protocol.md) | Version-vector delta exchange over a star topology, JSON frames | Accepted, amended 2026-11-16 (twice), 2026-11-20 and 2026-12-13 |
 | [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted, amended 2026-11-16 |
 | [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted, amended 2026-11-26, 2026-12-12 |
 | [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted, amended 2026-11-21 and 2026-11-23; visual parts superseded by 0020 |
