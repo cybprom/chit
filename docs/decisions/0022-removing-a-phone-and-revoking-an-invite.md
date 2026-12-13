@@ -1,6 +1,6 @@
 # 0022 — A member removes their own phones; anyone revokes an invite; the server reads both
 
-**Status:** Accepted, amended 2026-12-05
+**Status:** Accepted, amended 2026-12-05 and 2026-12-13
 **Date:** 2026-12-04
 
 ## Context
@@ -176,3 +176,41 @@ names no one as having cancelled it, because whoever cancelled may not be the in
 
 A cancel written offline still takes effect only once it reaches the server; until then
 the link works.
+
+## Amendment, 2026-12-13: a used link can be cancelled
+
+`revokeInvites(member)` revoked only links "that no phone has joined through". But a used
+link keeps working until it expires (ADR-0019: redeeming does not use a link up), so a
+recovery link that leaked could attach another phone as that person for the rest of its 7
+days, and nothing short of removing the phone that used it could stop it (owner).
+
+**Options.**
+
+- **A. Cancel reaches used links too.** `revokeInvites` writes `invite.revoke` for every
+  link of the member not yet revoked. The server already stores a revoke for any hash, so
+  nothing changes there: a later redeem is refused with `cancelled`, as for an unused link
+  (amendment 2026-12-05). Phones that already joined are untouched; removing one stays a
+  separate action.
+- **B. A link stops working once one phone has joined through it.** Shuts the gap with no
+  tap, but breaks "a second redemption of the same link binds another device to the same
+  member" (ADR-0007), which the invite flow and the tests rely on.
+- **C. Cancelling a used link also removes the phone that used it.** Joins two actions with
+  different costs: removal loses that phone's unsynced records.
+
+**Decision: A.**
+
+- The person sheet offers "Cancel this link" while any link of that person is not revoked
+  and either no phone has joined through it, as before, or it was made within the last 7
+  days. That is when a used link can still bind someone. The date is the inviter's clock,
+  display data only (ADR-0002); it decides whether the row shows, never whether a revoke
+  is written.
+- A cancel writes a revoke for every such link of the person, used or not, older or not.
+
+B loses because a second phone joining by the same link is intended. C loses because
+cancelling a link must never cost anyone their records.
+
+**Consequences.**
+
+- After a recovery, the person sheet of the recovered member offers "Cancel this link" for
+  up to a week. Tapping it changes nothing for the phone that joined.
+- A revoked link answers `cancelled` whether or not anyone used it.

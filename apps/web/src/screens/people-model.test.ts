@@ -99,6 +99,26 @@ describe('phones and links (ADR-0022, owner 2026-12-04)', () => {
     expect(personSheet(revoked(view, g.id('Hanna L.')), g.me, g.id('Hanna L.'), TODAY, () => TODAY)).toMatchObject({ line: 'Added by you · no phone yet', cancel: null })
   })
 
+  // While it can still bind another phone: 7 days from the day it was made (ADR-0022,
+  // amendment 2026-12-13).
+  it('offers to cancel a link someone already joined through, for 7 days from the day it was made', async () => {
+    const g = await skiHouse()
+    await g.replica.createInvite(g.id('Priya S.'))
+    const made = g.replica.getSnapshot()
+    const link = made.people.find((p) => p.member === g.id('Priya S.'))?.invites[0] ?? null
+    const view: View = {
+      ...made,
+      people: made.people.map((p): PersonView => (p.member === g.id('Priya S.') ? { ...p, phones: [{ event: 'r:1', member: p.member, device: 'k', invite: link, was: null, removed: null, added: 9 }] } : p)),
+    }
+    const on = (day: string) => personSheet(view, g.me, g.id('Priya S.'), TODAY, (e) => (e === link?.event ? day : TODAY))
+    expect(on(TODAY)).toMatchObject({ invite: 'Invite another phone', cancel: 'Cancel this link' })
+    expect(on('2026-11-19')?.cancel).toBe('Cancel this link')
+    expect(on('2026-11-18')?.cancel).toBeNull()
+    expect(personSheet(revoked(view, g.id('Priya S.')), g.me, g.id('Priya S.'), TODAY, () => TODAY)?.cancel).toBeNull()
+    // A link nobody used keeps its Cancel however old it is.
+    expect(personSheet(view, g.me, g.id('Hanna L.'), TODAY, () => '2026-01-01')?.cancel).toBe('Cancel this link')
+  })
+
   it('lists my own phones on my sheet, this one first and never removable, the others each with Remove', async () => {
     const g = await skiHouse()
     const created = g.replica.getSnapshot()

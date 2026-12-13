@@ -22,7 +22,7 @@ export type PersonSheet = {
   readonly line: string
   readonly body: string | null
   readonly invite: string | null
-  // "Cancel this link", while one of their links is live and unused (ADR-0022).
+  // "Cancel this link", while one of their links is live: unused, or used and under 7 days old (ADR-0022).
   readonly cancel: string | null
   // My own phones, on my own sheet only: nobody else may remove them (ADR-0022).
   readonly phones: readonly PhoneLine[]
@@ -45,7 +45,11 @@ export type DayOf = (event: string) => string | undefined
 type Status = { readonly phone: boolean; readonly invited: string | undefined; readonly open: boolean }
 
 // Phones not removed, links not revoked (ADR-0022). `open`: a live link nobody has used.
-const statusOf = (view: View, id: MemberId, dayOf: DayOf): Status => {
+// A used link can still bind another phone until the server's 7 days run out. Counted here
+// from the day it was made, which is display data (ADR-0022, amendment 2026-12-13).
+const USED_LINK_DAYS = 7
+
+const statusOf = (view: View, id: MemberId, dayOf: DayOf, today: string): Status => {
   const person = view.people.find((p) => p.member === id)
   const used = new Set(person?.phones.map((p) => p.invite?.event))
   const live = person?.invites.filter((i) => i.revoked === null) ?? []
@@ -53,7 +57,7 @@ const statusOf = (view: View, id: MemberId, dayOf: DayOf): Status => {
   return {
     phone: person?.phones.some((p) => p.removed === null) ?? false,
     invited: last === undefined ? undefined : (dayOf(last.event) ?? ''),
-    open: live.some((i) => !used.has(i.event)),
+    open: live.some((i) => !used.has(i.event) || (dayOf(i.event) ?? '') >= daysBefore(today, USED_LINK_DAYS)),
   }
 }
 
@@ -73,7 +77,7 @@ export function peopleScreen(view: View, me: MemberId, today: string, dayOf: Day
     const face = faceOf(view, m.id, m.id === me ? 'You' : m.name)
     if (m.id === me) return { member: m.id, face, name: 'You', line: `This phone · others see you as ${m.name}`, chip: null }
     const first = firstName(m.name)
-    const { phone, invited } = statusOf(view, m.id, dayOf)
+    const { phone, invited } = statusOf(view, m.id, dayOf, today)
     if (phone) {
       const chip: Chip | null = owesMe(view, me, m.id) === null ? null : { kind: 'remind', label: 'Remind', name: `Remind ${first}` }
       return { member: m.id, face, name: m.name, line: 'Joined', chip }
@@ -88,7 +92,7 @@ export function personSheet(view: View, me: MemberId, id: MemberId, today: strin
   const m = view.members.find((x) => x.id === id)
   if (m === undefined) return null
   const group = view.group?.name ?? ''
-  const { phone, invited, open } = statusOf(view, id, dayOf)
+  const { phone, invited, open } = statusOf(view, id, dayOf, today)
   const cancel = open ? 'Cancel this link' : null
   if (id === me) {
     const mine = view.people.find((p) => p.member === me)?.phones.filter((p) => p.removed === null) ?? []

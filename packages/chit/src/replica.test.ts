@@ -1228,20 +1228,25 @@ describe('removing a phone and revoking invites (ADR-0022)', () => {
     expect((await mine(o, r)).length).toBe(before)
   })
 
-  it("revokes every live invite of a member that no phone came through, and nothing twice", async () => {
+  // A used link still binds another phone until it expires (ADR-0022, amendment 2026-12-13).
+  it('revokes every live invite of a member, used or not, nothing twice, and leaves the phones that came through them', async () => {
     const { o, r, sam } = await setup()
     const first = await r.createInvite(sam)
     const used = await r.createInvite(sam)
     const third = await r.createInvite(sam)
-    await phoneOf(r, sam, 'sam', tokenHashOf(used))
+    const key = await phoneOf(r, sam, 'sam', tokenHashOf(used))
     const before = (await mine(o, r)).length
     await r.revokeInvites(sam)
     expect((await mine(o, r)).slice(before)).toEqual([
       { type: 'invite.revoke', tokenHash: tokenHashOf(first) },
+      { type: 'invite.revoke', tokenHash: tokenHashOf(used) },
       { type: 'invite.revoke', tokenHash: tokenHashOf(third) },
     ])
+    const phone = r.getSnapshot().people.find((p) => p.member === sam)?.phones.find((p) => p.device === key)
+    expect(phone?.removed).toBeNull()
+    expect(phone?.invite?.revoked).not.toBeNull()
     await r.revokeInvites(sam)
-    expect((await mine(o, r)).length).toBe(before + 2)
+    expect((await mine(o, r)).length).toBe(before + 3)
     expect(await reasonOf(() => r.revokeInvites('nobody'))).toBe('unknown-member')
   })
 

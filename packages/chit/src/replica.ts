@@ -450,13 +450,13 @@ export class Replica {
     })
   }
 
-  // Every live invite for the member that no phone came through (ADR-0022).
+  // Every invite for the member not yet revoked, used or not; phones that came through one
+  // stay (ADR-0022, amendment 2026-12-13).
   async revokeInvites(memberId: MemberId): Promise<void> {
     await this.#commit(() => {
       const person = this.#view.people.find((p) => p.member === memberId)
       if (person === undefined) throw new ReplicaError('unknown-member')
-      const used = new Set(person.phones.map((p) => p.invite?.hash))
-      return person.invites.filter((i) => i.revoked === null && !used.has(i.hash)).map((i) => ({ type: 'invite.revoke', tokenHash: i.hash }))
+      return person.invites.filter((i) => i.revoked === null).map((i) => ({ type: 'invite.revoke', tokenHash: i.hash }))
     })
   }
 

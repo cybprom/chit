@@ -1655,6 +1655,29 @@ describe('the auth boundary (I12, I13, ADR-0018)', () => {
       refused(unknown, 'not-known')
     })
 
+    it('answers cancelled for a link a phone already joined through, and that phone keeps syncing', async () => {
+      const { server, b } = await phones()
+      const token = invite(server, 'm3')
+      const joined = await Client.join(server, { member: 'm3', as: await device() })
+      // Client.join redeemed a fresh link; this one is redeemed by hand to be the used one.
+      const used = open(server)
+      await redeem(server, used, joined.device, token)
+      expect(kinds(used)).toEqual(['challenge', 'joined', 'ready'])
+      b.write(revokeInvite(token))
+      server.flush()
+      const late = open(server)
+      await redeem(server, late, await device(), token)
+      refused(late, 'cancelled')
+      expect(kinds(late)).toEqual(['challenge'])
+      const auth = open(server)
+      await authenticate(server, auth, joined.device, 'm3')
+      expect(kinds(auth)).toEqual(['challenge', 'ready'])
+      const record = joined.write()
+      server.flush()
+      expect(joined.closes).toEqual([])
+      expect(b.set.get(record.dot)).toEqual(record)
+    })
+
     it('stores a malformed invite.revoke and the link still works (I11)', async () => {
       const { server, b } = await phones()
       const token = invite(server, 'm3')
