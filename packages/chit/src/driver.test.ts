@@ -682,9 +682,15 @@ const pinged = (runtime: ManualRuntime) => {
   const heard: { t: string; adding?: boolean }[] = []
   let push: (text: string) => void = () => undefined
   let drop: () => void = () => undefined
+  let down = false
   const transport = {
     connect: (_url: string, on: { open(): void; message(text: string): void; close(reason: string): void }) => {
       connects += 1
+      // No network: the attempt fails, as a socket opened in airplane mode does.
+      if (down) {
+        runtime.setTimer(1, () => on.close('going away'))
+        return { send: () => undefined, close: () => undefined }
+      }
       let alive = true
       let held: { [replica: string]: number } = {}
       const send = (text: string) => runtime.setTimer(1, () => alive && !silent && on.message(text))
@@ -719,6 +725,9 @@ const pinged = (runtime: ManualRuntime) => {
     },
     push: (text: string) => push(text),
     drop: () => drop(),
+    down: (on: boolean) => {
+      down = on
+    },
   }
 }
 
@@ -767,6 +776,147 @@ describe('a live link, heartbeat and presence (ADR-0013)', () => {
     await step(BACKOFF.cap + 1000)
     expect(driver.status().state).toBe('live')
     expect(server.connects()).toBeGreaterThan(1)
+  })
+
+  describe('a nudge from the platform: online, tab shown again, page restored', () => {
+    // Fails every attempt for two minutes, so the backoff has grown to its cap.
+    const outage = async (seed = 5) => {
+      const runtime = new ManualRuntime(seed)
+      const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, signer: new MemorySigner('r0') }, { name: 'L', currency: 'EUR', member: 'M' })
+      const server = pinged(runtime)
+      const driver = new SyncDriver(replica, { transport: server.transport, runtime, url: 'x' })
+      const step = async (ms: number) => {
+        for (let t = 0; t < ms; t += 10) {
+          runtime.advance(Math.min(10, ms - t))
+          for (let i = 0; i < 5; i++) await driver.idle()
+        }
+      }
+      driver.start()
+      await step(100)
+      expect(driver.status().state).toBe('live')
+      server.down(true)
+      server.drop()
+      await step(120_000)
+      expect(driver.status().state).toBe('offline')
+      server.down(false)
+      return { server, driver, step }
+    }
+    const timeToLive = async (driver: SyncDriver, step: (ms: number) => Promise<void>, within: number) => {
+      for (let t = 0; t <= within; t += 10) {
+        if (driver.status().state === 'live') return t
+        await step(10)
+      }
+      return -1
+    }
+
+    it('goes live within about a second once the network is back, however far the backoff grew', async () => {
+      for (let seed = 1; seed <= 20; seed++) {
+        const { driver, step } = await outage(seed)
+        driver.nudge()
+        const t = await timeToLive(driver, step, 1000)
+        expect(t).toBeGreaterThanOrEqual(0)
+        expect(t).toBeLessThanOrEqual(BACKOFF.base + 100)
+      }
+    })
+
+    it('without one, the same outages are mostly still waiting out their backoff a second later', async () => {
+      let waiting = 0
+      for (let seed = 1; seed <= 20; seed++) {
+        const { driver, step } = await outage(seed)
+        if ((await timeToLive(driver, step, 1000)) < 0) waiting += 1
+      }
+      expect(waiting).toBeGreaterThan(15)
+    })
+
+    it('says nothing by itself: the state stays offline until the socket opens', async () => {
+      const { driver } = await outage()
+      driver.nudge()
+      expect(driver.status().state).toBe('offline')
+    })
+
+    it('pings at once while live, so a dead link leaves live within the pong wait', async () => {
+      const { server, driver, step } = await setup()
+      driver.start()
+      await step(100)
+      server.silence(true)
+      driver.nudge()
+      await step(PONG_MS + 100)
+      expect(driver.status().state).not.toBe('live')
+    })
+
+    it('leaves a live link alone, and many nudges make one ping and no new attempt', async () => {
+      const { server, driver, step } = await setup()
+      driver.start()
+      await step(100)
+      for (let i = 0; i < 10; i++) driver.nudge()
+      await step(PONG_MS * 2)
+      expect(driver.status().state).toBe('live')
+      expect(server.connects()).toBe(1)
+    })
+
+    it('many nudges while offline make one attempt', async () => {
+      const { server, driver, step } = await outage()
+      const before = server.connects()
+      for (let i = 0; i < 10; i++) driver.nudge()
+      await step(BACKOFF.base + 100)
+      expect(server.connects()).toBe(before + 1)
+      expect(driver.status().state).toBe('live')
+    })
+
+    it('replaces an attempt whose socket never opened', async () => {
+      const runtime = new ManualRuntime(5)
+      const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, signer: new MemorySigner('r0') }, { name: 'L', currency: 'EUR', member: 'M' })
+      const server = pinged(runtime)
+      let hang = true
+      const transport = {
+        connect: (url: string, on: Parameters<typeof server.transport.connect>[1]) =>
+          hang ? { send: () => undefined, close: () => undefined } : server.transport.connect(url, on),
+      }
+      const driver = new SyncDriver(replica, { transport, runtime, url: 'x' })
+      driver.start()
+      runtime.advance(60_000)
+      await driver.idle()
+      expect(driver.status().state).toBe('connecting')
+      hang = false
+      driver.nudge()
+      for (let t = 0; t < BACKOFF.base + 100; t += 10) {
+        runtime.advance(10)
+        for (let i = 0; i < 5; i++) await driver.idle()
+      }
+      expect(driver.status().state).toBe('live')
+    })
+
+    it('leaves an open session that is still catching up alone', async () => {
+      const runtime = new ManualRuntime(5)
+      const replica = await Replica.createGroup({ storage: new MemoryStorage(), runtime, signer: new MemorySigner('r0') }, { name: 'L', currency: 'EUR', member: 'M' })
+      let connects = 0
+      const transport = {
+        connect: (_u: string, on: { open(): void }) => {
+          connects += 1
+          runtime.setTimer(1, () => on.open())
+          return { send: () => undefined, close: () => undefined }
+        },
+      }
+      const driver = new SyncDriver(replica, { transport, runtime, url: 'x' })
+      driver.start()
+      runtime.advance(100)
+      await driver.idle()
+      expect(driver.status().state).toBe('connecting')
+      driver.nudge()
+      runtime.advance(BACKOFF.base + 100)
+      await driver.idle()
+      expect(connects).toBe(1)
+    })
+
+    it('does nothing once stopped', async () => {
+      const { server, driver, step } = await outage()
+      driver.stop()
+      const before = server.connects()
+      driver.nudge()
+      await step(BACKOFF.cap)
+      expect(server.connects()).toBe(before)
+      expect(driver.status().state).toBe('offline')
+    })
   })
 
   it('sends no ping before the session is live', async () => {

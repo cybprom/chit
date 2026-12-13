@@ -45,6 +45,10 @@ const OPACITY_PROPERTY = /(?<![\w-])opacity\s*:/g
 const CONFIRM = /(?<![\w$])(?:window\.)?(?:confirm|alert)\s*\(/g
 // ARCHITECTURE §9: online state comes from the socket, never the browser's guess.
 const ONLINE = /(?<![\w$])navigator\s*\.\s*onLine\b|addEventListener\(\s*['"`](?:online|offline)['"`]|\.on(?:online|offline)\b/g
+// The one exception: the online event as a hint to reconnect now, in the module that only
+// nudges the sync drivers (DESIGN §3 Sync footer). It never says anything on screen.
+const ONLINE_HINT = /^addEventListener\(\s*['"`]online['"`]/
+const RECONNECT = 'ledger/reconnect.ts'
 const CLOCK =
   /(?<![\w$])(?:toLocaleTimeString|get(?:UTC)?(?:Hours|Minutes)|timeStyle|hour12|hourCycle)\b|(?<![\w$-])(?:hour|minute)\s*:\s*['"`]|HH:mm/g
 
@@ -134,7 +138,8 @@ export function checkSource(file: string, source: string): Violation[] {
   if (!css) {
     for (const m of code.matchAll(CONFIRM)) add('confirm', m.index, m[0])
     for (const m of code.matchAll(CLOCK)) add('clock', m.index, m[0])
-    for (const m of code.matchAll(ONLINE)) add('online', m.index, m[0])
+    const reconnect = file.split(sep).join('/').endsWith(RECONNECT)
+    for (const m of code.matchAll(ONLINE)) if (!(reconnect && ONLINE_HINT.test(m[0]))) add('online', m.index, m[0])
     for (const m of code.matchAll(/<[A-Za-z][\w.]*(?:\s[^<>]*?)?\s(primary|muted|error|success|warning)(?=[\s=/>])/g)) {
       add('variant', m.index, m[1] ?? m[0])
     }

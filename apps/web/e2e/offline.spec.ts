@@ -270,3 +270,42 @@ test.describe('the sync footer from socket and session (DESIGN §3 Sync footer)'
     await expect(page.locator(footer)).toHaveText('Saved on this phone')
   })
 })
+
+// The browser's word that the network is back, or the tab shown again, is a hint to retry
+// now instead of waiting out a backoff grown during the outage (ADR-0013 amendment).
+test.describe('the network back after a long outage (ADR-0013)', () => {
+  // Six refused attempts: the next waits up to 30 s without a hint.
+  const outage = async (page: Page, context: BrowserContext) => {
+    const network = await link(context)
+    await seed(page, LISBON)
+    await expect(page.locator(footer)).toHaveText('Up to date')
+    await network.cut()
+    await expect(page.locator(footer)).toHaveText('Saved on this phone')
+    await expect.poll(network.refused, { timeout: 60_000 }).toBeGreaterThanOrEqual(6)
+    return network
+  }
+  const hints = {
+    online: () => dispatchEvent(new Event('online')),
+    'returning to the tab': () => document.dispatchEvent(new Event('visibilitychange')),
+    'the page restored from the back-forward cache': () => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })),
+  }
+
+  for (const [hint, fire] of Object.entries(hints)) {
+    test(`on ${hint}, the session is live within about a second`, async ({ page, context }) => {
+      test.setTimeout(120_000)
+      const network = await outage(page, context)
+      network.restore()
+      await page.evaluate(fire)
+      await expect(page.locator(footer)).toHaveText('Up to date', { timeout: 1500 })
+    })
+  }
+
+  test('the hint says nothing itself: with the socket still cut, the footer stays saved on this phone', async ({ page, context }) => {
+    test.setTimeout(120_000)
+    const network = await outage(page, context)
+    const before = network.refused()
+    await page.evaluate(hints.online)
+    await expect.poll(network.refused, { timeout: 1500 }).toBeGreaterThan(before)
+    await expect(page.locator(footer)).toHaveText('Saved on this phone')
+  })
+})

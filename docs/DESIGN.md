@@ -750,13 +750,21 @@ RING        2px solid --ink, set 2px outside the element, following its
             radius (outline, never box-shadow or ring). Inside the dark
             card the ring is --page (owner, 2026-11-23): --ink would sit
             on --ink and vanish
-APPEARS     on :focus-visible only
+APPEARS     only for keyboard-driven focus: on :focus-visible, and not
+            on focus the app moves after a touch or click (a sheet's
+            first control, its opener on close, Put it back) until a
+            key is pressed (owner, 2026-12-13)
 EVERYWHERE  buttons (all three kinds), rows, chips, keypad keys
 FIELDS      a focused text field shows one indicator: its border turns
             1.5px --ink. No ring on a field (owner, 2026-11-23; frame 11
             drew both)
 NEVER       --terracotta, dashed, removed
 ```
+
+Browsers disagree on script focus after a tap: Chrome draws no ring, Safari does. So the app
+marks focus that arrives while the last input was a touch or click, and the ring rules skip it
+until a key is pressed or focus leaves (`ui/modality.ts`). Focus itself still moves, for screen
+readers and the next Tab; a phone starts as touch.
 
 Frame 11 draws the ring 3px out (padding 3 inside a 2px stroke). The token board says
 2px; the token wins. On the dark card the ring is `--page`: `card-attend` sets
@@ -793,6 +801,16 @@ STATE  DOT              WORDS                                    FRAME
                         (the moment of saving with no signal)
 --     hollow           Waiting for signal to join               04-join-5-waiting-for-signal
 ```
+
+**Where the state comes from (owner, 2026-12-13).** Every state above comes from the socket
+and the session, never from the browser's guess about the network (`navigator.onLine`, the
+`online` and `offline` events; ARCHITECTURE §9). The browser's guess is allowed one other
+use: as a hint to **retry now**. On `online`, on the page becoming visible and on
+`pageshow`, the app asks every sync driver to try again within the first backoff window
+instead of waiting out one grown during the outage (ADR-0013). The hint changes nothing on
+screen. If the browser is wrong, the footer stays at "Saved on this phone" until a socket
+opens. `scripts/check-design.ts` allows the `online` listener in `ledger/reconnect.ts` only,
+which reaches the drivers and nothing that renders.
 
 **State 07, refused for good (owner, 2026-11-26).** The server has closed this phone's
 connection with a final reason (`unauthorized`, `protocol`, `mismatch`, `revoked`); nothing will retry.

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './styles/index.css'
 import { App } from './routes.tsx'
 import { watchInstall } from './install.ts'
+import { watchReconnect } from './ledger/reconnect.ts'
 import { watchStorage } from './storage.ts'
 import { watchModality } from './ui/modality.ts'
 
@@ -24,6 +25,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorke
 watchInstall()
 watchStorage()
 watchModality()
+watchReconnect()
 
 const root = document.getElementById('root')
 if (root) {

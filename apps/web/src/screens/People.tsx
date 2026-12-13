@@ -4,7 +4,7 @@
 // cancelling a link, each with the short undo (ADR-0022). Nothing here is a money move, so no
 // terracotta (assertion 05).
 import type { GroupId, MemberId } from 'chit-ledger'
-import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { type FormEvent, lazy, type ReactNode, Suspense, useId, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useDevice, useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { groupPath } from '../route.ts'
@@ -31,6 +31,8 @@ import { MOVE_ROW, MOVE_ROW_HINT } from './move-model.ts'
 import { type DayOf, type PersonRow, peopleScreen, personSheet, remindMessage } from './people-model.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
+// Preview builds only: folds away in production, chunk and all (check-preview).
+const DiagnosticsRow = import.meta.env.VITE_PREVIEW === '1' ? lazy(() => import('../preview/DiagnosticsRow.tsx')) : null
 const CHIP = `focus-ring min-h-tap shrink-0 rounded-pill bg-field px-12 type-section-label text-ink ${RELEASE} hover:bg-chip-hover active:bg-selected`
 const CONFIRM = `focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
 const SECONDARY = `focus-ring flex h-button w-full items-center justify-center rounded-pill bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`
@@ -265,6 +267,11 @@ function PersonStep({
       )}
       {member === me && <ImportRow ledger={ledger} />}
       {member === me && <InstallRow onGuide={onGuide} />}
+      {import.meta.env.VITE_PREVIEW === '1' && DiagnosticsRow !== null && member === me && (
+        <Suspense fallback={null}>
+          <DiagnosticsRow />
+        </Suspense>
+      )}
     </>
   )
 }

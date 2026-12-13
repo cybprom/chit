@@ -1,6 +1,6 @@
 # 0013 — Full-jitter backoff, chunked catch-up, TTL presence
 
-**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end); deployed storm completed to 20 runs 2026-12-12; byte figures relabelled 2026-12-12
+**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end); deployed storm completed to 20 runs 2026-12-12; byte figures relabelled 2026-12-12; retry on the platform's hint 2026-12-13
 **Date:** 2026-11-14
 
 ## Context
@@ -276,3 +276,56 @@ changed, not the measurements. The deployed figures are converted from each run'
 The coalescing and local tables kept only the rounded figure, so they are converted from
 that and are good to about 0.1 MiB. The ~400 B per record comes from `bench/fold.ts`,
 which counts plain bytes, and is unchanged.
+
+## Amendment 2026-12-13 — retry when the platform says the network may be back
+
+Turning airplane mode off on an iPhone left the app offline for a long time, until it was
+closed and reopened. During an outage every attempt fails, so the full-jitter backoff
+grows to its 30 s cap. When the network returns, the next attempt can still be up to 30 s
+away. A phone that was asleep or in the background also has its timers throttled, so the
+wait is longer still. Reopening the app worked only because a new page starts at attempt 0.
+
+### Options
+
+- **A. Wait out the backoff.** Simple, and correct eventually. It is the delay reported.
+- **B. Lower the cap.** Every phone in an outage would retry more often for as long as it
+  lasts. That is the load the cap exists to bound (the storm above).
+- **C. Show the browser's guess.** Rejected again (ARCHITECTURE §9): `navigator.onLine` is
+  wrong in both directions, as the footer tests show.
+- **D. Use the platform's events as a hint to retry now.** The `online` event,
+  `visibilitychange` to visible, and `pageshow`. Each resets the backoff and schedules the
+  next attempt in the first window, `[0, BACKOFF.base)`. Phones that all hear `online`
+  together are still spread by the jitter.
+
+### Decision
+
+**D.** `SyncDriver.nudge()`:
+
+- **Waiting on a retry:** it replaces that retry with one in the first window and resets
+  the attempt count.
+- **A socket that has not opened:** it replaces the socket the same way. One opened just
+  before the network went away may never report open or close.
+- **An open session still catching up:** it leaves the session alone.
+- **A live session:** it sends a ping. A link that died while the phone slept then leaves
+  "Up to date" within `PONG_MS`, not the full ping interval plus `PONG_MS`.
+- **Once stopped:** it does nothing.
+- **Many nudges in a row:** they make one attempt.
+
+The web app calls it for every group from `ledger/reconnect.ts`, and also restarts the
+backoff of any waiting join. A nudge never sets a state. The footer still comes only from
+the socket, so a hint that is wrong costs one refused attempt and nothing on screen.
+
+### Evidence
+
+- **Unit tests** (`driver.test.ts`, "a nudge from the platform"):
+  - **After a two-minute outage:** a nudge goes live within 600 ms, for each of 20 seeds.
+    Without one, more than 15 of the 20 are still waiting a second later.
+  - **The other cases:** the ping while live, the unopened socket, the session that is
+    catching up, the stopped driver, and many nudges.
+- **E2E** (`offline.spec.ts`, "the network back after a long outage"):
+  - **Live within 1.5 s:** after six refused attempts, the footer reads "Up to date" within
+    1.5 s of each hint: `online`, `visibilitychange` and `pageshow`.
+  - **A wrong hint:** with the link still cut, `online` causes one more refused attempt
+    and the footer stays at "Saved on this phone".
+  - **Mutation check:** with the listeners removed, all four tests fail.
+

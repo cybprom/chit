@@ -163,6 +163,27 @@ export class SyncDriver {
     this.#changed()
   }
 
+  // A hint from the platform that the network may be back. Retries within the first backoff
+  // window instead of waiting out a grown one; while live, pings so a dead link shows within
+  // PONG_MS. The state still comes only from the socket (ADR-0013).
+  nudge(): void {
+    const connection = this.#connection
+    if (connection?.live === true) {
+      this.#send(connection, PING)
+      this.#pong.update(true, false)
+      return
+    }
+    if (connection !== undefined && connection.session !== undefined) return
+    if (connection !== undefined) {
+      this.#close()
+    } else if (this.#retry !== undefined) {
+      this.#options.runtime.clearTimer(this.#retry)
+      this.#retry = undefined
+    }
+    this.#attempt = 0
+    this.#drop(undefined)
+  }
+
   // Resolves once every received chunk handed to the Replica has been stored. For tests.
   async idle(): Promise<void> {
     for (;;) {

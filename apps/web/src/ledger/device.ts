@@ -397,6 +397,17 @@ function retrySoon(): void {
   }, wait)
 }
 
+// The network may be back: every driver and any waiting join retry within the first
+// backoff window. A hint only; nothing shown changes until a socket says so (ADR-0013).
+export function nudgeAll(): void {
+  for (const ledger of known) ledger.driver.nudge()
+  if (retryTimer === undefined) return
+  clearTimeout(retryTimer)
+  retryTimer = undefined
+  retries = 0
+  retrySoon()
+}
+
 // Every group of a move link not already on this phone, one after another: each is its own
 // join, so one that waits or is refused leaves the others to finish (ADR-0019 amendment
 // 2026-12-12). Your name is that member's already, so nothing renames it.

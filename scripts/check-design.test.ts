@@ -53,6 +53,17 @@ describe('check-design', () => {
     expect(() => execFileSync('node', [script, fixtures('clean')], { stdio: 'pipe' })).not.toThrow()
   })
 
+  // The browser's online event may only nudge a reconnect, in the one module that does that;
+  // what the footer says still comes only from the socket (DESIGN §3 Sync footer).
+  it('lets ledger/reconnect.ts listen for online, and nothing else read the browser’s guess', () => {
+    const listen = "addEventListener('online', nudge)"
+    expect(checkSource('ledger/reconnect.ts', listen)).toEqual([])
+    expect(checkSource('ui/SyncFooter.tsx', listen).map((v) => v.rule)).toEqual(['online'])
+    for (const read of ['const up = navigator.onLine', "addEventListener('offline', nudge)", 'window.ononline = nudge']) {
+      expect(checkSource('ledger/reconnect.ts', read).map((v) => v.rule), read).toEqual(['online'])
+    }
+  })
+
   it('passes apps/web/src as it stands', () => {
     expect(checkTree(fileURLToPath(new URL('../apps/web/src', import.meta.url)))).toEqual([])
   })

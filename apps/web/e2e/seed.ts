@@ -127,9 +127,13 @@ export const SQUARE = {
 export async function link(context: BrowserContext) {
   let up = true
   let silent = false
+  let refused = 0
   const open = new Set<WebSocketRoute>()
   await context.routeWebSocket(SYNC_SOCKETS, async (ws) => {
-    if (!up) return ws.close({ code: 1001 })
+    if (!up) {
+      refused += 1
+      return ws.close({ code: 1001 })
+    }
     const server = ws.connectToServer()
     ws.onMessage((message) => {
       if (!silent) server.send(message)
@@ -154,6 +158,8 @@ export async function link(context: BrowserContext) {
     restore() {
       up = true
     },
+    // Attempts turned away while cut: each one doubles the driver's backoff window.
+    refused: () => refused,
   }
 }
 
