@@ -1,5 +1,6 @@
 // First run, the group list and create group (01-, 02-, 03-*) on live data, against DESIGN §5.
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectFocusRings, expectScreenAssertions, INACTIVE, INK, LINE, moveElements, movePixels, PLACEHOLDER, SURFACE } from './assertions.ts'
 import { expectFiguresFace } from './figures.ts'
 import { link } from './seed.ts'

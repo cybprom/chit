@@ -1,7 +1,8 @@
 // The install guide on Android (14-install-android-*, 14-install-not-now-*, DESIGN §10.45).
 // The browser's prompt and the installed app are faked: a `beforeinstallprompt` event the test
 // dispatches, and `display-mode: standalone` answered by an init script.
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectFocusRings, expectScreenAssertions, moveElements } from './assertions.ts'
 import { seed } from './seed.ts'
 import { tap, typeInto } from './touch.ts'

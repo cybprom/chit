@@ -1,5 +1,6 @@
 // Reopening a settlement on both phones (09-reopen-*), against DESIGN §4 and §5.
-import { type Browser, expect, type Page, test } from '@playwright/test'
+import { type Browser, expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { darkCards, expectScreenAssertions, movePixels } from './assertions.ts'
 import { twoPhones } from './seed.ts'
 

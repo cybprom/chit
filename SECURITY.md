@@ -36,7 +36,7 @@ Server rows are tests in `apps/server/src/relay.test.ts`, under "the auth bounda
 | Only the creator's key registers an empty group. Anyone else holding the group id and its salt is refused, as is the creator with no salt or the wrong one. | trust on first use, by genesis | yes |
 | A phone of one group is refused by another; a key bound in two groups is held to the member each bound it to. | groups are separate | yes |
 | An invite is redeemable only once the server has stored the record that made it, for 7 days by the server's clock from when it first learned it. An expired link binds nobody, not even another phone of the same member; a phone that redeemed in time keeps working. | invite redemption: not-known …, refuses with expired …, counts from when it learned …, keeps admitting a device that redeemed in time …, expires by its own clock across a sleep | yes (not-known) |
-| A cancelled link is refused, whichever reached the server first, and even once expired. | answers cancelled for a link anyone revoked … | — |
+| A cancelled link is refused, whichever reached the server first, and even once expired. A link someone already joined through can be cancelled too; the phone that joined keeps working. | answers cancelled for a link anyone revoked …; answers cancelled for a link a phone already joined through …; e2e `recovery.spec.ts` | — |
 | A removed phone is closed at once and refused for good: auth, a fresh invite, and after a restart. | removing a phone and revoking an invite | — |
 | Presence reaches only authenticated sessions. | closes an unauthenticated socket that says it is adding … | — |
 
@@ -71,9 +71,10 @@ These are accepted limits, not bugs. Each follows from a decision named beside i
   The real Theo can remove that phone. The intruder can also remove Theo's phone first, and
   the server keeps whichever removal it stores first (ADR-0007, ADR-0022).
 - **An invite link is a bearer credential for 7 days.** Whoever opens it becomes that
-  person. Redeeming a link does not use it up (ADR-0019). Once a phone has joined through
-  a link, the person sheet can no longer cancel it. Only removing that phone revokes it.
-  So a used recovery link that leaks can attach another phone until it expires.
+  person, and redeeming a link does not use it up (ADR-0019). Anyone in the group can
+  cancel it, used or not, from the person's sheet; for a used link the sheet offers this
+  for 7 days from the day the link was made (ADR-0022, amendment 2026-12-13). Until a
+  cancel reaches the server, the link works.
 - **The preview in a link is not authenticated.** The group name, inviter and amounts
   shown before joining come from the link itself. A crafted link can show anything; the
   phone joins whatever group the token belongs to (ADR-0007, ADR-0021).
@@ -81,16 +82,26 @@ These are accepted limits, not bugs. Each follows from a decision named beside i
 - **Recovery needs someone left.** If no phone in a group is still bound, for example a
   group of one whose only phone was wiped, nobody can invite, and the group cannot be
   reached again. A creator whose storage is lost before the group's first sync loses the
-  group (ADR-0018).
+  group (ADR-0018). The defence today is a second phone of your own, added with the move
+  link ("Move to another phone", ADR-0019 amendment 2026-12-12) before the first is lost.
+  An identity recovered with the platform's passkey is planned after v1; it needs a person
+  that exists across groups, which v1 does not have.
 - **What never synced is lost with the phone.** A wiped phone's unsynced records are gone;
   a removed phone keeps its own and cannot send them (ADR-0007, ADR-0022). Save a copy is
   the only backup (ADR-0014).
-- **Anything that runs in the app's origin can use the key.** The key cannot be exported,
-  but script running on the app's page can sign with it. The app sets no Content Security
-  Policy.
+- **Script in the app's origin can use the key.** The key cannot be exported, but any
+  script running on the app's page can sign with it. A Content Security Policy limits what
+  can run: only the app's own script and style files, no inline script or style, no eval,
+  connections only to the app and the sync server (which also serves rates), no framing.
+  Every built page carries it as a meta tag; the deployed app and preview also send it as a
+  header with `frame-ancestors 'none'`, checked after each deploy by `scripts/check-csp.ts`.
+  The e2e suite fails any test that triggers a violation (`e2e/fixtures.ts`, `csp.spec.ts`).
+  It does not defend against a compromised build or dependency: those are the app's own
+  files. The dev server runs without it.
 - **No rate limits.** Anyone can open sockets that stay open, unauthenticated, for 10
   seconds each. A bound member can write without limit, and can ask the server to hash
-  whatever part of the group a hello names. Cloudflare's platform limits are the only bound.
+  whatever part of the group a hello names. Cloudflare's platform limits are the only bound
+  for now; Cloudflare rate-limiting rules are planned before launch.
 - **Members cannot be removed**, only phones. Removing a phone does not recall what it
   already received (ADR-0007, ARCHITECTURE §12).
 - **Replica-id checks cover a device's own records.** A difference in another device's
@@ -102,3 +113,9 @@ These are accepted limits, not bugs. Each follows from a decision named beside i
 - **Exchange rates come from third parties.** A rate source that lies changes the
   suggested conversion, which is shown as approximate and frozen into the expense only
   when someone saves it (ADR-0006).
+
+## Reporting a vulnerability
+
+Please report privately through GitHub's private vulnerability reporting: the repository's
+Security tab, "Report a vulnerability". It is enabled when the repository becomes public.
+Please do not open a public issue for a vulnerability.

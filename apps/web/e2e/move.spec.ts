@@ -2,7 +2,8 @@
 // holds an invite for your own member in every group; pasting it on a new phone joins them all
 // as you, each through the existing redemption.
 import { randomBytes } from 'node:crypto'
-import { type Browser, expect, type Page, test } from '@playwright/test'
+import { type Browser, expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectScreenAssertions } from './assertions.ts'
 import { link, seed } from './seed.ts'
 import { tap } from './touch.ts'

@@ -1,5 +1,6 @@
 // The balance screen (05-balance-*) on live data, against DESIGN §5.
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { darkCards, expectFocusRings, expectScreenAssertions, INK, moveElements, movePixels } from './assertions.ts'
 import { EMPTY, FLAT, FOUR_DEBTS, LISBON, link, ONE_DEBT, ready, SKI_HOUSE, SQUARE, SQUARE_FOR_ME, seed, twoPhones } from './seed.ts'
 

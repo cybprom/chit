@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { HEARTBEAT_MS, PING_MS, PONG_MS, PRESENCE_TTL_MS } from 'chit-ledger'
 import { twoPhones } from './seed.ts'
 import { tap } from './touch.ts'

@@ -4,7 +4,8 @@
 // answer is what the test says, and Date.now runs `offset` ms away from real time, so
 // records can be written days ago while the driver, socket and server stay real.
 import { readFile } from 'node:fs/promises'
-import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectFocusRings, expectScreenAssertions } from './assertions.ts'
 import { link, ready, seed } from './seed.ts'
 import { tap, typeInto } from './touch.ts'

@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectFiguresFace } from './figures.ts'
 import { tabToNext } from './touch.ts'
 

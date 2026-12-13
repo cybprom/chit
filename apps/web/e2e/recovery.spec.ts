@@ -1,6 +1,7 @@
 // Recovery is social (ADR-0007): a phone loses everything, someone else in the group
 // invites that person's other phone, and the wiped phone comes back as the same member.
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { link, ready, seed } from './seed.ts'
 
 const footer = '[data-sync-footer]'
@@ -18,6 +19,12 @@ const balance = async (page: Page) => ({
   headline: await page.locator('main h2 + p').first().textContent(),
   rows: await page.locator('main li').allTextContents(),
 })
+
+const hidden = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
 
 // As iOS evicting a tab's storage, or the person clearing the site's data: every database
 // and the key in it are gone, and the next load is a first run. From a page of the same
@@ -38,7 +45,7 @@ async function wipe(page: Page) {
   })
 }
 
-test('a wiped phone rejoins by a fresh invite to the same member: balances intact, no duplicate member, and it writes as that member again', async ({ browser }) => {
+test('a wiped phone rejoins by a fresh invite to the same member: balances intact, no duplicate member; the used link can be cancelled, and the phone writes as that member again', async ({ browser }) => {
   test.setTimeout(180_000)
   const aleks = await browser.newContext()
   const a = await aleks.newPage()
@@ -98,6 +105,24 @@ test('a wiped phone rejoins by a fresh invite to the same member: balances intac
   // Two keys joined as Theo: the wiped one and the new one.
   await a.goto(`/g/${id}/history`)
   await expect(a.locator('[data-joined]').filter({ hasText: 'A new phone joined as Theo B.' })).toHaveCount(2)
+
+  // The recovery link is used but could still attach another phone for days: Aleks
+  // cancels it (ADR-0022, amendment 2026-12-13). Theo's new phone is not touched.
+  await a.goto(`/g/${id}/people`)
+  await people(a).filter({ hasText: 'Theo B.' }).getByRole('button').first().click()
+  const sheet = a.getByRole('dialog', { name: 'Theo B.' })
+  await sheet.getByRole('button', { name: 'Cancel this link' }).click()
+  await expect(sheet.getByRole('status')).toContainText('Cancelling the link ·')
+  await hidden(a)
+  await expect(sheet.getByRole('button', { name: 'Cancel this link' })).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+  await a.goto(`/g/${id}`)
+  await expect(a.locator(footer)).toHaveText('Up to date', { timeout: 30_000 })
+  const stranger = await browser.newContext()
+  const s = await stranger.newPage()
+  await ready(s)
+  expect(await s.evaluate((url) => window.tally?.join(url), url)).toBe('cancelled')
+  await stranger.close()
 
   // What the new phone writes is Theo's, and reaches Aleks.
   await t.evaluate(() => window.tally?.spend({ amountMinor: 1200, paidBy: 'Theo B.', among: ['Aleks R.', 'Theo B.'], description: 'Pastéis' }))

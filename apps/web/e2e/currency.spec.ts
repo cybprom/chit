@@ -1,6 +1,7 @@
 // Another currency on the add form (06-add-expense-other-currency, -sheet-currency; DESIGN
 // §10.14; ADR-0006). The rate feed is stubbed at the browser: the Worker's own tests cover it.
-import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { type BrowserContext, expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectScreenAssertions } from './assertions.ts'
 import { EMPTY, seed } from './seed.ts'
 

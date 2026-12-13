@@ -1,6 +1,7 @@
 // The installable app with no network (ADR-0011), and the sync footer's states 01–04 from the
 // socket and session (DESIGN §3 Sync footer, §10.12; assertion 19).
-import { type BrowserContext, expect, type Page, test, type WebSocketRoute } from '@playwright/test'
+import { type BrowserContext, expect, type Page, type WebSocketRoute } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectFiguresFace } from './figures.ts'
 import { LISBON, link, ready, seed } from './seed.ts'
 import { tap, typeInto } from './touch.ts'

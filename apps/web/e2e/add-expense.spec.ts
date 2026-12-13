@@ -1,7 +1,8 @@
 // Add expense (06-add-expense-*) and the create-group currency sheet, driven only by taps on
 // what is visible (touch.ts). The one console call reads the stored date, which no screen
 // shows yet.
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { expectScreenAssertions, INACTIVE, INK, moveElements, SCRIM, SURFACE } from './assertions.ts'
 import { expectFiguresFace } from './figures.ts'
 import { link } from './seed.ts'

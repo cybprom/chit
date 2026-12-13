@@ -1,7 +1,8 @@
 // Focus the app moves after a touch shows no ring; keyboard focus always does (DESIGN §3 Focus,
 // assertion 12). Safari rings an element focused by script after a tap, so a sheet's Cancel on
 // open, its opener on close and Put it back after Remove each showed one (owner's iPhone).
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { seed } from './seed.ts'
 import { tabToNext, tap, touchDrag } from './touch.ts'
 

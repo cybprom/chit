@@ -1,5 +1,6 @@
 // A claim on both phones (09-settle-1 … -3, 09-never-arrived-*), against DESIGN §5.
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { darkCards, expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
 import { SQUARE_FOR_ME, seed, twoPhones } from './seed.ts'
 

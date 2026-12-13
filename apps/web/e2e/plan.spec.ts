@@ -1,6 +1,7 @@
 // The settlement plan (09-settle-1-action-view, 09-settle-nothing-to-simplify,
 // 09-settle-audit-2-every-position) on live data, against DESIGN §5.
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { darkCards, expectFocusRings, expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
 import { FLAT_4B, LISBON, SKI_HOUSE, seed } from './seed.ts'
 

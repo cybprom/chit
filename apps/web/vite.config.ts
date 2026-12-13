@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { headersFile, policy } from './src/build/csp.ts'
+import { DEFAULT_SYNC_URL } from './src/sync-url.ts'
 
 // The manifest's colours come from the theme, so they cannot drift from it (DESIGN §10.30).
 const theme = readFileSync(new URL('src/styles/theme.css', import.meta.url), 'utf8')
@@ -12,8 +14,19 @@ const token = (name: string): string => {
   return value
 }
 
-export default defineConfig({
+// Built pages only: the dev server's Fast Refresh needs an inline script and its own socket.
+const csp = (syncUrl: string): Plugin => ({
+  name: 'tally-csp',
+  apply: 'build',
+  transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy(syncUrl) }, injectTo: 'head-prepend' }],
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: '_headers', source: headersFile(syncUrl) })
+  },
+})
+
+export default defineConfig(({ mode }) => ({
   plugins: [
+    csp(loadEnv(mode, process.cwd(), 'VITE_').VITE_SYNC_URL ?? DEFAULT_SYNC_URL),
     react(),
     tailwindcss(),
     // ADR-0011: the shell, every route chunk and both fonts are precached.
@@ -42,4 +55,4 @@ export default defineConfig({
   ],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
-})
+}))

@@ -6,6 +6,7 @@ import { mergeOf } from '../expense.ts'
 import type { InviteLink } from '../invite-link.ts'
 import { inviteOfMove, type MoveLink } from '../move-link.ts'
 import { SyncStore } from './sync-store.ts'
+import { DEFAULT_SYNC_URL } from '../sync-url.ts'
 
 const runtime: Runtime = {
   now: () => Date.now(),
@@ -14,7 +15,7 @@ const runtime: Runtime = {
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
-const SYNC_BASE = import.meta.env.VITE_SYNC_URL ?? 'ws://127.0.0.1:8787/g/'
+const SYNC_BASE = import.meta.env.VITE_SYNC_URL ?? DEFAULT_SYNC_URL
 
 export type Ledger = { readonly replica: Replica; readonly sync: SyncStore; readonly driver: SyncDriver }
 

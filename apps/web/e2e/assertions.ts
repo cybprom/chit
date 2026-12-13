@@ -3,6 +3,8 @@
 import { expect, type Page } from '@playwright/test'
 import { expectFiguresFace } from './figures.ts'
 import { tabToNext } from './touch.ts'
+import { screenshot } from './fixtures.ts'
+import { decodePng } from './png.ts'
 
 const rgb = (hex: string): string => {
   const n = Number.parseInt(hex.slice(1), 16)
@@ -50,33 +52,20 @@ export async function moveElements(page: Page) {
 // ever fills (assertion 06), and antialiased edges elsewhere (text fringes on Linux, circle
 // edges) land near the light wash one pixel at a time.
 export async function movePixels(page: Page): Promise<number> {
-  const png = (await page.screenshot({ fullPage: true })).toString('base64')
-  return page.evaluate(async (data) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${data}`
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    const { width, height } = image
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext('2d')
-    if (context === null) throw new Error('no canvas')
-    context.drawImage(image, 0, 0)
-    const { data: px } = context.getImageData(0, 0, width, height)
-    const near = (i: number, [r, g, b]: number[], within: number) =>
-      Math.abs((px[i] ?? 0) - (r ?? 0)) + Math.abs((px[i + 1] ?? 0) - (g ?? 0)) + Math.abs((px[i + 2] ?? 0) - (b ?? 0)) <= within
-    const fill = new Uint8Array(width * height)
-    for (let p = 0; p < width * height; p++) fill[p] = near(p * 4, [169, 75, 37], 24) || near(p * 4, [247, 231, 221], 6) ? 1 : 0
-    let count = 0
-    for (let y = 1; y < height - 1; y++) {
-      for (let x = 1; x < width - 1; x++) {
-        let solid = true
-        for (let dy = -1; dy <= 1 && solid; dy++) for (let dx = -1; dx <= 1 && solid; dx++) solid = fill[(y + dy) * width + x + dx] === 1
-        if (solid) count += 1
-      }
+  const { width, height, rgba: px } = decodePng(await screenshot(page, { fullPage: true }))
+  const near = (i: number, [r, g, b]: number[], within: number) =>
+    Math.abs((px[i] ?? 0) - (r ?? 0)) + Math.abs((px[i + 1] ?? 0) - (g ?? 0)) + Math.abs((px[i + 2] ?? 0) - (b ?? 0)) <= within
+  const fill = new Uint8Array(width * height)
+  for (let p = 0; p < width * height; p++) fill[p] = near(p * 4, [169, 75, 37], 24) || near(p * 4, [247, 231, 221], 6) ? 1 : 0
+  let count = 0
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      let solid = true
+      for (let dy = -1; dy <= 1 && solid; dy++) for (let dx = -1; dx <= 1 && solid; dx++) solid = fill[(y + dy) * width + x + dx] === 1
+      if (solid) count += 1
     }
-    return count
-  }, png)
+  }
+  return count
 }
 
 // 06: terracotta is a fill and nothing else: never text, a border, an outline or a caret.

@@ -2,7 +2,8 @@
 // opens at a fixed tall height and keeps it while a search filters, and never sits under
 // the keyboard. Two ways a keyboard takes room: Android Chrome resizes the page
 // (interactive-widget=resizes-content), iOS Safari only shrinks the visual viewport.
-import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test'
+import { type BrowserContext, expect, type Locator, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { EMPTY, seed } from './seed.ts'
 
 test.use({ serviceWorkers: 'block' })

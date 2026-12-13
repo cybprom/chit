@@ -1,5 +1,6 @@
 // Inviting and joining (04-invite-*, 04-edit-name-*, 04-join-*), through the real server.
-import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { type BrowserContext, expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { darkCards, expectScreenAssertions, movePixels } from './assertions.ts'
 import { link, ready, seed } from './seed.ts'
 import { SYNC_SOCKETS } from './ports.ts'

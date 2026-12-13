@@ -1,6 +1,7 @@
 // Three people pay as the settlement plan says, on three phones; then nobody owes anybody on
 // any screen (ADR-0005 amendment 2026-12-11, DESIGN §10.34).
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { link, ready, seed } from './seed.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })

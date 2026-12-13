@@ -2,9 +2,11 @@
 // the footer sit in one centred column on a page background that runs to the window's edges.
 // From the wide breakpoint (768) a breadcrumb bar spans the window above the column and is
 // the way back; below it, the phone layout and its in-column back link.
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { screenshot, test } from './fixtures.ts'
 import { expectFocusRings, expectScreenAssertions, PAGE, SCRIM } from './assertions.ts'
 import { LISBON, ONE_DEBT, seed } from './seed.ts'
+import { decodePng } from './png.ts'
 
 const WIDE = 768
 const COLUMN = 480
@@ -48,25 +50,9 @@ async function expectBleed(page: Page, colour: string) {
   expect(top).toBeGreaterThan(0)
   const side = (w - COLUMN) / 2
   for (const x of [0, side + COLUMN]) {
-    const png = (await page.screenshot({ clip: { x, y: top, width: side, height: HEIGHT - top } })).toString('base64')
-    const off = await page.evaluate(
-      async ({ data, want }) => {
-        const image = new Image()
-        image.src = `data:image/png;base64,${data}`
-        await image.decode()
-        const canvas = document.createElement('canvas')
-        canvas.width = image.width
-        canvas.height = image.height
-        const context = canvas.getContext('2d')
-        if (context === null) throw new Error('no canvas')
-        context.drawImage(image, 0, 0)
-        const px = context.getImageData(0, 0, image.width, image.height).data
-        let count = 0
-        for (let i = 0; i < px.length; i += 4) if (`rgb(${px[i]}, ${px[i + 1]}, ${px[i + 2]})` !== want) count += 1
-        return count
-      },
-      { data: png, want: colour },
-    )
+    const { rgba: px } = decodePng(await screenshot(page, { clip: { x, y: top, width: side, height: HEIGHT - top } }))
+    let off = 0
+    for (let i = 0; i < px.length; i += 4) if (`rgb(${px[i]}, ${px[i + 1]}, ${px[i + 2]})` !== colour) off += 1
     expect(off).toBe(0)
   }
 }

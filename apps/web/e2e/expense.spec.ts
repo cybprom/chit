@@ -1,6 +1,7 @@
 // Expense detail, edit, remove and the group history (07-expense-*, 05-history-*), driven by
 // taps on what is visible (touch.ts). Seeded through the console hook, as balance.spec is.
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
 import { darkCards, expectScreenAssertions, INK, moveElements } from './assertions.ts'
 import { link, seed } from './seed.ts'
 import { tap } from './touch.ts'
