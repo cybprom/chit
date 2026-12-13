@@ -243,7 +243,8 @@
 @utility behind-sheet { opacity: 0.45; }
 
 @utility focus-ring {
-  &:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
+  /* Not focus the app moved after a touch (ui/modality.ts). */
+  &:focus-visible:not([data-quiet-focus]) { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 2px; }
 }
 /* A field's box around its input and anything sharing the row (an icon, a chip): focus in
    the input turns the border 1.5px --ink, a field's one focus indicator (DESIGN §3 Focus).

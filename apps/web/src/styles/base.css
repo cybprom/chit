@@ -46,8 +46,12 @@
   }
 
   /* A control without focus-ring still gets the DESIGN §3 ring, never the browser's. */
-  :focus-visible {
+  :focus-visible:not([data-quiet-focus]) {
     outline: 2px solid var(--focus-color, var(--ink));
     outline-offset: 2px;
+  }
+  /* Focus the app moved after a touch: no ring of ours, and not the browser's either. */
+  [data-quiet-focus]:focus-visible {
+    outline: none;
   }
 }
