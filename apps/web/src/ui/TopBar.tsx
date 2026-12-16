@@ -20,10 +20,11 @@ export type Crumb = { readonly label: string; readonly href?: string }
 const TALLY: Crumb = { label: 'Tally', href: '/' }
 const GROUPS: Crumb = { label: 'Groups', href: '/' }
 
-// Every screen's trail, in one place (owner, 2026-11-25). Only the balance's is drawn. First
-// run has none: its trail would be one crumb that leads nowhere.
+// Every screen's trail, in one place (owner, 2026-11-25, -12-16; DESIGN §3 Width). Only the
+// balance's is drawn. First run and "open somewhere else" have none; sheets have none of their own.
 export const trails = {
   groups: [TALLY, { label: 'Groups' }],
+  join: [TALLY, { label: 'Join' }],
   newGroup: [TALLY, GROUPS, { label: 'New group' }],
   group: (name: string): Crumb[] => [TALLY, GROUPS, { label: name }],
   addExpense: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Add expense' }],

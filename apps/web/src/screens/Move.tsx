@@ -13,6 +13,7 @@ import { Command } from '../ui/Command.tsx'
 import { LinkIcon } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { Page } from '../ui/Page.tsx'
+import { trails } from '../ui/TopBar.tsx'
 import { settledGroup } from './groups-model.ts'
 import { moveBody, moveCommand, moveNote, moveTitle } from './move-model.ts'
 
@@ -89,6 +90,7 @@ export function MovePreview({ move, url }: { move: MoveLink; url: string }) {
   }
   return (
     <Page
+      trail={trails.join}
       bare
       bottom={
         <div className="flex flex-col gap-12">
@@ -107,7 +109,7 @@ export function MovePreview({ move, url }: { move: MoveLink; url: string }) {
         <span className="shrink-0 type-secondary text-ink-secondary">Pasted</span>
       </div>
       <p className="type-body text-ink-secondary">Your move link</p>
-      <h1 className="type-title break-words text-ink">{moveTitle(move)}</h1>
+      <h1 className="type-title wrap-break-word text-ink">{moveTitle(move)}</h1>
       <p className="type-body text-ink-secondary">{moveBody(move)}</p>
       <div className="flex items-center gap-12 rounded-row bg-surface p-16">
         <Initials face={face} size="row" />

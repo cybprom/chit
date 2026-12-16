@@ -587,6 +587,11 @@ FROM 768     the same centred column, with the breadcrumb top bar
              back. Forms keep Cancel. First run has no bar at any
              width: its trail would be one crumb that leads nowhere.
              Never a second pane (§10.22)
+TRAILS       a screen inside a group: Tally / Groups / {group} / {screen},
+             deeper screens adding their parent ({expense}, Settle up);
+             joining through a link: Tally / Join; "Tally is open
+             somewhere else" has no bar, as first run; a sheet has no
+             trail of its own (owner, 2026-12-16)
 ```
 
 ### Lists

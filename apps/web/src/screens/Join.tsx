@@ -17,6 +17,7 @@ import { CalendarX, ChevronLeft, Pencil } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Link } from '../ui/Link.tsx'
 import { Page } from '../ui/Page.tsx'
+import { trails } from '../ui/TopBar.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
 import {
   askLabel,
@@ -59,7 +60,7 @@ function Stack({ link, words }: { link: InviteLink; words?: string }) {
 // One sentence where the result would have been (DESIGN §10.11).
 function Sentence({ text }: { text: string }) {
   return (
-    <Page bare bottom={<Command command={{ words: 'Done', ready: true }} onClick={() => navigate('/', { replace: true })} />}>
+    <Page trail={trails.join} bare bottom={<Command command={{ words: 'Done', ready: true }} onClick={() => navigate('/', { replace: true })} />}>
       <Wordmark />
       <p className="type-body text-ink">{text}</p>
     </Page>
@@ -70,6 +71,7 @@ function Preview({ link, name, onRename, onJoin }: { link: InviteLink; name: str
   const face = { key: 'you', initial: initial(name), colour: link.hint.colour as PersonColour }
   return (
     <Page
+      trail={trails.join}
       bare
       bottom={
         <div className="flex flex-col gap-12">
@@ -80,7 +82,7 @@ function Preview({ link, name, onRename, onJoin }: { link: InviteLink; name: str
     >
       <Wordmark />
       <Stack link={link} words={invitedBy(link.hint)} />
-      <h1 className="type-title break-words text-ink">{joiningTitle(link.hint, name)}</h1>
+      <h1 className="type-title wrap-break-word text-ink">{joiningTitle(link.hint, name)}</h1>
       <p className="type-body text-ink-secondary">{previewBody(link.hint, name)}</p>
       {/* A quiet card (DESIGN §3 Surface); the frame's 40px circle is the row size here. */}
       <div className="flex items-center gap-12 rounded-row bg-surface p-16">
@@ -107,7 +109,7 @@ function Naming({ link, name, onBack, onUse }: { link: InviteLink; name: string;
     if (ready) onUse(draft.trim())
   }
   return (
-    <Page form bottom={<Command command={ready ? { words: 'Use this name', ready: true } : { words: 'Type a name to continue', ready: false }} submit={ids.form} />}>
+    <Page trail={trails.join} form bottom={<Command command={ready ? { words: 'Use this name', ready: true } : { words: 'Type a name to continue', ready: false }} submit={ids.form} />}>
       <nav>
         <button type="button" onClick={onBack} className="focus-ring inline-flex min-h-tap items-center gap-6 type-body text-ink-secondary">
           <ChevronLeft size={20} />
@@ -132,6 +134,7 @@ function Waiting({ pending }: { pending: PendingJoin }) {
   const [now] = useState(() => Date.now())
   return (
     <Page
+      trail={trails.join}
       bare
       bottom={
         <>
@@ -142,7 +145,7 @@ function Waiting({ pending }: { pending: PendingJoin }) {
     >
       <div className="flex flex-1 flex-col justify-center gap-14">
         <Stack link={pending.link} />
-        <h1 className="type-title break-words text-ink">{joiningTitle(pending.link.hint, pending.name)}</h1>
+        <h1 className="type-title wrap-break-word text-ink">{joiningTitle(pending.link.hint, pending.name)}</h1>
         {waitingWords(pending.link.hint, pending.reason, now, pending.move === true).map((line) => (
           <p key={line} className="type-body text-ink-secondary">
             {line}
@@ -162,6 +165,7 @@ function Ended({ link, why }: { link: InviteLink; why: 'expired' | 'cancelled' }
   const ask = async () => setCopied((await shareText(expired ? askMessage(link.hint) : cancelledMessage(link.hint))) === 'copied')
   return (
     <Page
+      trail={trails.join}
       bare
       bottom={
         <div className="flex flex-col gap-12">
