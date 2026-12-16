@@ -98,3 +98,65 @@ jobs:
           tar xzf hermes.tar.gz
           echo "HERMES=$RUNNER_TEMP/hermes/hermes" >> "$GITHUB_ENV"
       - run: pnpm check:hermes
+
+  # Production: the relay, then the web app, which an older relay may not serve (ADR-0024).
+  # Only for a push to main, and only once every test job has passed.
+  deploy:
+    needs: [check, server, e2e, hermes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      APP_URL: https://chit.ilerioluwa.com
+      VITE_SYNC_URL: wss://chit-sync.ilerioluwac.workers.dev/g/
+    steps:
+      - uses: actions/checkout@v7
+      # A slow or re-run older commit must not replace a newer one.
+      - name: This commit is still the head of main
+        id: head
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$head"
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not deployed: main has moved on to $head, whose own run deploys it."
+          fi
+      - uses: pnpm/action-setup@v5
+        if: steps.head.outputs.current
+      - uses: actions/setup-node@v7
+        if: steps.head.outputs.current
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.head.outputs.current
+      - name: Deploy the sync relay
+        if: steps.head.outputs.current
+        run: pnpm --filter chit-server exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Build and deploy the web app
+        if: steps.head.outputs.current
+        run: pnpm --filter chit-web run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: The domain serves this build
+        if: steps.head.outputs.current
+        run: node scripts/check-live.ts "$APP_URL" apps/web/dist
+      - name: Content Security Policy
+        if: steps.head.outputs.current
+        run: node scripts/check-csp.ts "$APP_URL" "$VITE_SYNC_URL"
+      - name: Two phones sync through the deployed app
+        if: steps.head.outputs.current
+        run: pnpm --filter chit-web run check:live-sync "$APP_URL"
+        env:
+          # The runner's own Chrome, so nothing is downloaded.
+          PLAYWRIGHT_CHANNEL: chrome

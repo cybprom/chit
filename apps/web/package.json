@@ -13,6 +13,7 @@
     "deploy:preview": "test -n \"$VITE_SYNC_URL\" && VITE_PREVIEW=1 vite build --outDir dist-preview --emptyOutDir && ../server/node_modules/.bin/wrangler pages deploy dist-preview --branch preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.sw.json",
     "test:e2e": "playwright test",
+    "check:live-sync": "node e2e/live.ts",
     "icons": "node --experimental-strip-types e2e/app-icons.ts"
   },
   "dependencies": {

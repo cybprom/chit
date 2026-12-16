@@ -1,6 +1,6 @@
 # 0024 — The web app is hosted on Cloudflare Pages, not as a Worker
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-16
 **Date:** 2026-12-16
 
 ## Context
@@ -60,3 +60,26 @@ loses because it adds a provider and gains nothing.
 - Cloudflare retires Pages, or Workers accept a subdomain by CNAME. Cloudflare now steers new
   static projects to Workers, so expect new features there first. The build is plain static
   files, so moving back is a config file and a deploy command.
+
+## Amendment, 2026-12-16: production deploys from CI
+
+Production is now deployed by the CI workflow, not from a laptop: a push to `main` deploys
+once every test job has passed, the relay first and then the web app. The upload stays a
+direct upload of our own build; the hosting does not change. The preview is still deployed
+by hand.
+
+**Alternative: connect the Pages project to the repository,** so Cloudflare builds every
+push. It lost because it would not wait for our tests, would deploy the web app without the
+relay it depends on, and needs a new project, as a direct-upload project cannot be
+converted.
+
+- **Order.** The relay serves older apps, but an older relay refuses a newer app
+  (ADR-0009), so a run that stops between the two leaves a working pair.
+- **One at a time.** Deploys queue and a running one is never cancelled. A commit that is no
+  longer the head of `main` is not deployed, so a slow or re-run older run cannot undo a
+  newer one. The cost: re-running an old run is not a way to roll back.
+- **After it,** the run waits until the domain serves the build just uploaded, then checks
+  the policy header and has two phones join and sync through the real app. A failure marks
+  the run failed; it does not roll back, as the relay may already hold newer records.
+- **The sync check leaves one small group on the relay per deploy.** The relay has no way to
+  delete a group in production, and gaining one for a test would be worse than the group.
