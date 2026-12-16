@@ -3,10 +3,10 @@
 // shows yet.
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
-import { expectScreenAssertions, INACTIVE, INK, moveElements, SCRIM, SURFACE } from './assertions.ts'
+import { expectFocusRings, expectScreenAssertions, INACTIVE, INK, moveElements, SCRIM, SURFACE } from './assertions.ts'
 import { expectFiguresFace } from './figures.ts'
 import { link } from './seed.ts'
-import { centre, expectStill, tap, touchDrag, typeInto } from './touch.ts'
+import { centre, expectStill, tabToNext, tap, touchDrag, typeInto } from './touch.ts'
 
 const footer = '[data-sync-footer]'
 const ME = 'Aleks R.'
@@ -402,6 +402,23 @@ test.describe('add expense: motion and the list rule (owner, 2026-11-25)', () =>
       await expect(when).toHaveCount(0)
     })).toBe(false)
     await expect(keypad(page)).toHaveCount(1)
+  })
+
+  test('by keyboard, Tab out of the description brings the keypad back, so every key is reached with its ring (assertion 12)', async ({ page }) => {
+    await addScreen(page)
+    await page.getByLabel('What was it for?').focus()
+    await expect(keypad(page)).toHaveCount(0)
+    await tabToNext(page)
+    await expect(keypad(page)).toHaveCSS('translate', 'none')
+    const stops = ['When']
+    while (stops.at(-1) !== 'Delete' && stops.length < 20) stops.push(...(await expectFocusRings(page, 1)))
+    expect(stops).toEqual(expect.arrayContaining(['1', '0', 'Decimal point', 'Delete']))
+    // By touch, leaving the description does not bring it back: only the amount does.
+    await tap(page, page.getByLabel('What was it for?'))
+    await expect(keypad(page)).toHaveCount(0)
+    await tap(page, page.locator('main li button', { hasText: /^When/ }))
+    await expect(page.getByRole('dialog', { name: 'When was it?' })).toBeVisible()
+    await expect(keypad(page)).toHaveCount(0)
   })
 
   test('under reduced motion the keypad shows and hides at once', async ({ page }) => {

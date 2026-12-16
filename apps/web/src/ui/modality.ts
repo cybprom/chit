@@ -6,6 +6,9 @@
 const QUIET = 'quietFocus'
 let pointer = false
 
+// Whether the last input was a key rather than a touch or click.
+export const byKeyboard = (): boolean => !pointer
+
 export function watchModality(): void {
   // A phone opens with no input yet; its first focus follows a tap.
   pointer = matchMedia('(hover: none)').matches

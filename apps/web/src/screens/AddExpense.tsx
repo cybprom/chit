@@ -13,6 +13,7 @@ import { expensePath, groupPath, navigate } from '../route.ts'
 import { Command } from '../ui/Command.tsx'
 import { Field, FieldBox, Input, SheetFieldBox } from '../ui/Field.tsx'
 import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
+import { byKeyboard } from '../ui/modality.ts'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
 import { listItem } from '../ui/ListSection.tsx'
@@ -333,7 +334,7 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
       </section>
       <Field label="What was it for?" htmlFor={descriptionId}>
         <FieldBox>
-          <Input id={descriptionId} placeholder="Dinner, taxi, groceries…" value={description} onChange={setDescription} onFocus={() => setKeypad(false)} onEnter={save} />
+          <Input id={descriptionId} placeholder="Dinner, taxi, groceries…" value={description} onChange={setDescription} onFocus={() => setKeypad(false)} onBlur={() => { if (byKeyboard()) setKeypad(true) }} onEnter={save} />
         </FieldBox>
       </Field>
       <ul className="rounded-card bg-surface px-4">
