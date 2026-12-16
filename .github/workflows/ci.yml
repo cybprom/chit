@@ -54,9 +54,25 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: |
+          version=$(pnpm --filter chit-web exec playwright --version)
+          echo "version=${version##* }" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browsers
+        id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
       # Twice this step hung, never the tests: a re-run fixes it, so fail fast and say so.
       - name: Install Playwright browsers
-        run: pnpm --filter chit-web exec playwright install --with-deps chromium webkit
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter chit-web exec playwright install chromium webkit
+        timeout-minutes: 8
+      # System packages are outside the cache.
+      - name: Install the browsers' system packages
+        run: pnpm --filter chit-web exec playwright install-deps chromium webkit
         timeout-minutes: 8
       - name: Playwright e2e in Chromium and WebKit on the preview build and Chromium on the dev server
         # Assigned first, so a failing script fails the step instead of running every spec.
