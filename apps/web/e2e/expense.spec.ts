@@ -13,7 +13,7 @@ const SKI = { name: 'Ski house, Jan', you: 'Aleks R.', others: NINE, spends: [{ 
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const recentRow = (page: Page, title: string) => page.locator('section', { has: page.getByRole('heading', { name: 'Recent' }) }).getByRole('link', { name: new RegExp(title) })
-const details = (page: Page) => page.locator('main > div > ul').first().locator('li')
+const details = (page: Page) => page.locator('main > div > div > ul').first().locator('li')
 const lines = (page: Page) => page.locator('[data-history] li p')
 const ink = async (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).color)
 

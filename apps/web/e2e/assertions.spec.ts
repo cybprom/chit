@@ -295,6 +295,7 @@ async function audit(page: Page, screen: Screen) {
   expect((await inkFillPixels(page)) > 0, '--ink fills only the dark card (07)').toBe(attend > 0)
   await expectUniformDigits(page)
   await expectKeyboardReachesAll(page)
+  await expectEverythingInALandmark(page)
 }
 
 const desktop = (width: number) => ({ viewport: { width, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false })
@@ -619,6 +620,18 @@ test.describe('interaction states (11-interaction-states, DESIGN §3 States)', (
   })
 })
 
+// Every control and the live region sit in a landmark: the main column, the breadcrumb, or
+// an open sheet. Moving by landmarks never skips the next move.
+async function expectEverythingInALandmark(page: Page) {
+  const outside = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('a[href], button, input, textarea, [role="status"]')]
+      .filter((el) => el.getClientRects().length > 0 && el.closest('[aria-hidden="true"]') === null)
+      .filter((el) => el.closest('main, nav, dialog') === null)
+      .map((el) => el.getAttribute('aria-label') ?? (el.textContent?.trim() || el.tagName)),
+  )
+  expect(outside, 'controls outside every landmark').toEqual([])
+}
+
 // The three core screens as a screen reader meets them: landmarks, headings, every control
 // named, initials beside a name hidden, the figures read whole, the inactive command still
 // there, the sync footer the one live region. A person's VoiceOver pass is noted separately.
@@ -640,8 +653,9 @@ test.describe('the accessibility tree of the three core screens', () => {
         - list:
           - listitem:
             - link "Porto Inés pays you 103.90"
-      - status
+        - status
     `)
+    await expectEverythingInALandmark(page)
   })
 
   test('balance', async ({ page }) => {
@@ -662,10 +676,11 @@ test.describe('the accessibility tree of the three core screens', () => {
         - list:
           - listitem:
             - link "Taxi to Alfama Theo paid 36.00"
-      - button "Add"
-      - button "Pay Theo 18.00"
-      - status: Up to date
+        - button "Add"
+        - button "Pay Theo 18.00"
+        - status: Up to date
     `)
+    await expectEverythingInALandmark(page)
   })
 
   test('add expense', async ({ page }) => {
@@ -684,12 +699,13 @@ test.describe('the accessibility tree of the three core screens', () => {
             - button "Paid by You"
           - listitem:
             - button /Split Equally, all/
-      - button "Type an amount" [disabled]
-      - status
-      - button "1"
-      - button "Decimal point"
-      - button "0"
-      - button "Delete"
+        - button "Type an amount" [disabled]
+        - status
+        - button "1"
+        - button "Decimal point"
+        - button "0"
+        - button "Delete"
     `)
+    await expectEverythingInALandmark(page)
   })
 })

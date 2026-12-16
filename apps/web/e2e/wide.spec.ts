@@ -17,7 +17,7 @@ const desktop = { deviceScaleFactor: 1, isMobile: false, hasTouch: false }
 const at = (width: number) => ({ viewport: { width, height: HEIGHT }, ...desktop })
 
 const breadcrumb = (page: Page) => page.getByRole('navigation', { name: 'Breadcrumb' })
-const column = (page: Page) => page.locator('main').locator('..')
+const column = (page: Page) => page.locator('main')
 const backLink = (page: Page) => page.locator('main').getByRole('link', { name: 'Groups', exact: true })
 const cancel = (page: Page) => page.getByRole('button', { name: 'Cancel', exact: true })
 
