@@ -38,7 +38,7 @@ describe('expense detail (07-expense-2)', () => {
   it('shows the expense, its details and what happened, with Edit and Remove', async () => {
     const { g, id } = await skiHouse()
     const s = screenOf(g, id)
-    expect(s).toMatchObject({ group: 'Ski house, Jan', title: 'Fondue night', removed: false, glyph: '€', amount: '42.50', removedNote: null, when: 'Yesterday', split: 'Equally, all nine', share: '4.72', contested: null })
+    expect(s).toMatchObject({ group: 'Ski house, Jan', title: 'Fondue night', removed: false, glyph: '€', amount: '42.50', spoken: '42.50 euros', removedNote: null, when: 'Yesterday', split: 'Equally, all nine', share: '4.72', contested: null })
     expect(s.actions).toEqual({ kind: 'live', edit: true })
     expect(text(s.paidBy.words)).toBe('You')
     // Two people get the extra cent; which two rotates with the write (assertion 22).
@@ -117,7 +117,7 @@ describe('expense detail (07-expense-2)', () => {
     const id = await g.replica.addExpense(input(4502, { currency: 'CHF', rate: { numerator: 1065, denominator: 1000 }, description: 'Raclette' }))
     const s = screenOf(g, id)
     // 45.02 × 1.065 = 47.9463: €47.95, the frame's figure.
-    expect(s).toMatchObject({ glyph: '€', amount: '47.95', actions: { kind: 'live', edit: true } })
+    expect(s).toMatchObject({ glyph: '€', amount: '47.95', spoken: '47.95 euros', actions: { kind: 'live', edit: true } })
     expect(s?.original).toEqual(['CHF ', { figure: '45.02' }, ' at 1 CHF = ', { figure: '1.065' }, ' EUR'])
   })
 

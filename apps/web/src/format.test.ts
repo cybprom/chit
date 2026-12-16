@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amount, currencies, currencyOf, firstName, initial, initials } from './format.ts'
+import { amount, currencies, currencyOf, firstName, initial, initials, spokenAmount } from './format.ts'
 
 describe('amount', () => {
   it('prints minor units with the currency’s digits and no sign (assertion 08)', () => {
@@ -28,6 +28,23 @@ describe('currencyOf', () => {
 
   it('falls back to the code itself for a currency the platform does not know', () => {
     expect(currencyOf('not a code')).toEqual({ glyph: 'not a code', digits: 2 })
+  })
+})
+
+describe('spokenAmount', () => {
+  it('says the figure with its currency in words', () => {
+    expect(spokenAmount('6.50', 'GBP')).toBe('6.50 pounds')
+    expect(spokenAmount('1,284.50', 'EUR')).toBe('1,284.50 euros')
+    expect(spokenAmount('1,500', 'JPY')).toBe('1,500 Japanese yen')
+  })
+
+  it('keeps the country where currencies share a word', () => {
+    expect(spokenAmount('5.00', 'USD')).toBe('5.00 US dollars')
+    expect(spokenAmount('5.00', 'EGP')).toBe('5.00 Egyptian pounds')
+  })
+
+  it('falls back to the code for a currency the platform does not know', () => {
+    expect(spokenAmount('5.00', 'not a code')).toBe('5.00 not a code')
   })
 })
 

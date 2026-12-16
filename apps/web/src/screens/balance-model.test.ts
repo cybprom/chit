@@ -199,7 +199,7 @@ describe('balanceScreen: quiet lists', () => {
 
 describe('balanceScreen: the hero', () => {
   it('totals my net position, direction in the label (assertion 08)', async () => {
-    expect(screenOf(await lisbon()).hero).toEqual({ label: 'Overall, you’re owed', glyph: '€', amount: '128.40', note: null })
+    expect(screenOf(await lisbon()).hero).toEqual({ label: 'Overall, you’re owed', glyph: '€', amount: '128.40', spoken: '128.40 euros', note: null })
     const g = await testGroup(ME)
     await g.member('Theo B.')
     await g.spend('Theo B.', 3600, [ME, 'Theo B.'])
@@ -399,7 +399,7 @@ describe('balanceScreen: empty states', () => {
     await g.spend(ME, 3600, [ME, 'Theo B.'])
     const s = screenOf(g)
     expect(s.state).toBe('square')
-    expect(s.hero).toEqual({ label: 'Everyone is square', glyph: '€', amount: '0.00', note: 'Nothing owed either way.' })
+    expect(s.hero).toEqual({ label: 'Everyone is square', glyph: '€', amount: '0.00', spoken: '0.00 euros', note: 'Nothing owed either way.' })
     expect(s.move).toBeNull()
     expect(s.add).toBe('Add an expense')
     expect(s.settled).toBeNull()

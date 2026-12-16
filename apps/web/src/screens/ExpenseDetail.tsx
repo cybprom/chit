@@ -12,10 +12,11 @@ import { AttendCard } from '../ui/AttendCard.tsx'
 import { Archive, CircleSlash } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { ListSection, listItem } from '../ui/ListSection.tsx'
+import { OneItem, rowLabel } from '../ui/OneItem.tsx'
 import { Page } from '../ui/Page.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
-import { Sentence, Words } from '../ui/Words.tsx'
+import { Sentence, textOf, Words } from '../ui/Words.tsx'
 import { isoDate } from '../when.ts'
 import { inputOf } from './add-expense-model.ts'
 import { type DetailActions, type ExpenseScreen, expenseScreen } from './expense-model.ts'
@@ -25,13 +26,13 @@ const BUTTON = `focus-ring flex h-button items-center justify-center rounded-pil
 
 // A row of the details list: label left, value right, as the add form's rows without the
 // chevron, since nothing here opens.
-function Detail({ label, children, last = false }: { label: string; children: ReactNode; last?: boolean }) {
+function Detail({ label, value, children, last = false }: { label: string; value: string; children: ReactNode; last?: boolean }) {
   return (
     <li className={listItem(last)}>
-      <div className="flex min-h-tap items-center gap-10 px-12 py-6">
+      <OneItem label={rowLabel(label, value, null)} className="flex min-h-tap items-center gap-10 px-12 py-6">
         <span className="shrink-0 type-body text-ink-secondary">{label}</span>
         <span className="flex min-w-0 flex-1 items-center justify-end gap-8 type-row-name-move text-ink">{children}</span>
-      </div>
+      </OneItem>
     </li>
   )
 }
@@ -70,10 +71,10 @@ function Head({ screen }: { screen: ExpenseScreen }) {
   return (
     <section className="flex flex-col gap-6">
       <h1 className={`type-title break-words ${ink}`}>{screen.title}</h1>
-      <p className="flex items-center gap-4">
+      <OneItem label={screen.spoken} className="flex items-center gap-4">
         <span className="type-symbol-move text-ink-secondary">{screen.glyph}</span>
         <span className={`type-move ${ink}`}>{screen.amount}</span>
-      </p>
+      </OneItem>
       {screen.original !== null && (
         <p className="type-secondary text-ink-secondary">
           <Sentence parts={screen.original} />
@@ -150,12 +151,12 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
         </p>
       )}
       <ul className="rounded-card bg-surface px-4">
-        <Detail label="When">
+        <Detail label="When" value={screen.when}>
           <span className="truncate">
             <Words text={screen.when} />
           </span>
         </Detail>
-        <Detail label="Paid by">
+        <Detail label="Paid by" value={textOf(screen.paidBy.words)}>
           {screen.paidBy.faces.length === 1 && screen.paidBy.faces[0] !== undefined ? (
             <Initials face={screen.paidBy.faces[0]} size="value" />
           ) : (
@@ -165,16 +166,16 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
             <Sentence parts={screen.paidBy.words} />
           </span>
         </Detail>
-        <Detail label="Split">
+        <Detail label="Split" value={screen.split}>
           <span className="truncate">
             <Words text={screen.split} />
           </span>
         </Detail>
-        <Detail label="Your share" last={screen.extra === null}>
+        <Detail label="Your share" value={screen.share} last={screen.extra === null}>
           <span className="type-figure-plain">{screen.share}</span>
         </Detail>
         {screen.extra !== null && (
-          <Detail label={screen.extra.label} last>
+          <Detail label={screen.extra.label} value={screen.extra.value} last>
             <span className="truncate">{screen.extra.value}</span>
           </Detail>
         )}

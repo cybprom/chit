@@ -30,7 +30,7 @@ test.describe('the action rule (assertions 01–05)', () => {
     // The pixel count sees fill when there is some: a row and a button's worth.
     expect(await movePixels(page)).toBeGreaterThan(10_000)
     const painted = await moveElements(page)
-    expect(painted.map((p) => p.tag).sort()).toEqual(['BUTTON', 'LI'])
+    expect(painted.map((p) => p.tag).sort()).toEqual(['BUTTON', 'DIV'])
     const row = painted.find((p) => p.fill === 'wash')?.text ?? ''
     expect(row).toBe('TTheo B.You pay Theo18.00')
     expect(painted.find((p) => p.fill === 'terracotta')?.text).toBe('Pay Theo 18.00')

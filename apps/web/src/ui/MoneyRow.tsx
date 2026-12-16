@@ -7,8 +7,9 @@ import { ArrowRightLeft, ChevronDown, ChevronRight, ChevronUp } from './icons.ts
 import { Initials, type InitialsSize, InitialsStack } from './Initials.tsx'
 import { Link } from './Link.tsx'
 import { LIST_ITEM, listItem } from './ListSection.tsx'
+import { OneItem, rowLabel } from './OneItem.tsx'
 import { signalWash } from './signal.ts'
-import { type Segment, Sentence, Words } from './Words.tsx'
+import { type Segment, Sentence, textOf, Words } from './Words.tsx'
 
 // Neutral rows are divided by 1px --line in the gap between them, the last with none
 // (DESIGN §3 Lists); washed rows are cards 6 apart (DESIGN §3 Surface).
@@ -21,10 +22,11 @@ const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile px-12 py-
 
 // `last`, when given, places the hairline itself: rows folded behind "N more" are a second
 // list, and the line runs across the join (DESIGN §3 Lists).
-type RowProps = { lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined; wrap?: boolean; note?: string | null | undefined }
+// `label`: the row said whole, when it opens nothing; a link already reads whole.
+type RowProps = { label: string; lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined; wrap?: boolean; note?: string | null | undefined }
 
 // `wrap`: a line that is a sentence wraps rather than lose its end (DESIGN §3 Long content).
-function Row({ lead, title, line, amount, signal, href, trail, removed = false, last, wrap = false, note }: RowProps) {
+function Row({ label, lead, title, line, amount, signal, href, trail, removed = false, last, wrap = false, note }: RowProps) {
   const item = last === undefined ? LIST_ITEM : listItem(last)
   // A removed expense keeps its words and figure, in --ink-secondary (07-expense-5).
   const ink = removed ? 'text-ink-secondary' : 'text-ink'
@@ -40,11 +42,11 @@ function Row({ lead, title, line, amount, signal, href, trail, removed = false, 
     </>
   )
   if (href === undefined)
-    return signal ? (
-      <li className={`${WASHED} ${signalWash(signal)}`}>{content}</li>
-    ) : (
-      <li className={item}>
-        <div className={NEUTRAL}>{content}</div>
+    return (
+      <li className={signal ? '' : item}>
+        <OneItem label={label} className={signal ? `${WASHED} ${signalWash(signal)}` : NEUTRAL}>
+          {content}
+        </OneItem>
       </li>
     )
   // A washed row keeps its wash under the pointer: the signal does not flicker (DESIGN §10, local).
@@ -73,6 +75,7 @@ export function GroupRow({
   return (
     <Row
       href={href}
+      label={rowLabel(name, line, amount)}
       lead={<InitialsStack faces={faces} more={more} size="inline" on={signal ? 'wash' : 'surface'} />}
       title={name}
       line={line}
@@ -112,7 +115,7 @@ export function PersonRow({
   last?: boolean | undefined
   note?: string | null | undefined
 }) {
-  return <Row lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} last={last} note={note} />
+  return <Row label={rowLabel(name, line, amount)} lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} last={last} note={note} />
 }
 
 // Four or more of your moves, or the plan's payment standing for every balance it replaces,
@@ -120,6 +123,7 @@ export function PersonRow({
 export function SummaryRow({ title, line, amount, signal, href }: { title: string; line: readonly Segment[]; amount: string | null; signal: ActionSignal; href?: string | undefined }) {
   return (
     <Row
+      label={rowLabel(title, textOf(line), amount)}
       lead={
         <span aria-hidden="true" className="flex size-initials-row shrink-0 items-center justify-center rounded-pill bg-field text-ink-secondary">
           <ArrowRightLeft size={16} />
@@ -139,12 +143,12 @@ export function SummaryRow({ title, line, amount, signal, href }: { title: strin
 export function CompactRow({ face, name, line, amount, last }: { face: Face; name: string; line: string; amount: string; last?: boolean | undefined }) {
   return (
     <li className={last === undefined ? LIST_ITEM : listItem(last)}>
-      <div className="flex items-center gap-10 px-10 py-4">
+      <OneItem label={rowLabel(name, line, amount)} className="flex items-center gap-10 px-10 py-4">
         <Initials face={face} size="value" />
         <span className="min-w-0 flex-1 truncate type-row-name text-ink">{name}</span>
         <span className="shrink-0 type-secondary text-ink-secondary">{line}</span>
         <span className="shrink-0 type-row-figure text-ink">{amount}</span>
-      </div>
+      </OneItem>
     </li>
   )
 }

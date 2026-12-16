@@ -55,7 +55,7 @@ test.describe('expense detail (07-expense-*)', () => {
     await tap(page, button(page, 'Edit'))
     await expect(page).toHaveURL(/\/edit$/)
     await expect(page.getByRole('heading', { name: 'Edit expense' })).toBeVisible()
-    await expect(page.locator('[data-amount]')).toHaveText('Amount€42.50')
+    await expect(page.locator('[data-amount]')).toHaveText('€42.50')
     await expect(page.getByLabel('What was it for?')).toHaveValue('Fondue night')
     await expect(page.locator('[data-was]')).toHaveCount(0)
     await expect(button(page, 'Save 42.50')).toBeVisible()

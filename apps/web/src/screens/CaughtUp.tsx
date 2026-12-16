@@ -8,6 +8,7 @@ import { useLedger, useView } from '../ledger/hooks.ts'
 import { expensePath, groupPath, navigate } from '../route.ts'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { Check, GitMerge } from '../ui/icons.tsx'
+import { OneItem, rowLabel } from '../ui/OneItem.tsx'
 import { Page } from '../ui/Page.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { Sentence } from '../ui/Words.tsx'
@@ -54,10 +55,10 @@ function CaughtUpOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId })
       </ul>
       <section aria-label="Now" className="flex flex-col gap-4 rounded-field bg-selected px-16 py-14">
         <p className="type-secondary text-ink-secondary">Now</p>
-        <p className="flex items-baseline justify-between gap-12 type-row-name-move text-ink">
+        <OneItem label={rowLabel(screen.now.title, null, screen.now.amount)} className="flex items-baseline justify-between gap-12 type-row-name-move text-ink">
           <span className="min-w-0 break-words">{screen.now.title}</span>
           <span className="shrink-0 type-figure-inline">{screen.now.amount}</span>
-        </p>
+        </OneItem>
         <p className="type-secondary text-ink-secondary">
           <Sentence parts={screen.now.share} />
         </p>

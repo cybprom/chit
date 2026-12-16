@@ -16,7 +16,7 @@ const people = (page: Page) => page.locator('main li')
 // The headline, each balance row and the recent expenses, as this phone shows them.
 const balance = async (page: Page) => ({
   headings: await page.locator('main h2').allTextContents(),
-  headline: await page.locator('main h2 + p').first().textContent(),
+  headline: await page.locator('main h2 + [role~="img"]').first().textContent(),
   rows: await page.locator('main li').allTextContents(),
 })
 

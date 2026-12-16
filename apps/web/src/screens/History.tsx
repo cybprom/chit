@@ -10,7 +10,7 @@ import { ListSection, ListSheet } from '../ui/ListSection.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { PersonRow } from '../ui/MoneyRow.tsx'
 import { Check, Clock } from '../ui/icons.tsx'
-import { Sentence } from '../ui/Words.tsx'
+import { Sentence, textOf } from '../ui/Words.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SheetFrame } from '../ui/Sheet.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
@@ -89,7 +89,7 @@ export function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; l
 // (09-reopen-1); while my request to reopen it waits, the pill carries the clock (09-reopen-4).
 function Barrier({ line, onOpen }: { line: SettlementLine; onOpen: (event: { currentTarget: HTMLElement }) => void }) {
   return (
-    <section aria-label={line.title.map((part) => (typeof part === 'string' ? part : part.figure)).join('')} className="flex flex-col items-center gap-8">
+    <section aria-label={textOf(line.title)} className="flex flex-col items-center gap-8">
       <div className="flex w-full items-center gap-8">
         <span aria-hidden="true" className="rule-barrier flex-1" />
         {/* The pill as drawn, in a button the height of a tap. */}

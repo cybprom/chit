@@ -21,6 +21,18 @@ export function amount(minor: number, digits: number): string {
   return digits === 0 ? grouped : `${grouped}.${text.slice(-digits)}`
 }
 
+// An amount as a screen reader says it: "6.50 pounds". Other pounds and every dollar keep
+// their country, as several share the word.
+export function spokenAmount(figure: string, code: string): string {
+  try {
+    const parts = new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'name' }).formatToParts(0)
+    const name = parts.find((part) => part.type === 'currency')?.value ?? code
+    return `${figure} ${name === 'British pounds' ? 'pounds' : name}`
+  } catch {
+    return `${figure} ${code}`
+  }
+}
+
 const words = (name: string): string[] => name.trim().split(/\s+/).filter(Boolean)
 
 export function initials(name: string): string {

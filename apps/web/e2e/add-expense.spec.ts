@@ -59,7 +59,7 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
   test('opens with the keypad up, the amount taking input and everything else pre-answered (06-add-expense-empty)', async ({ page }) => {
     await addScreen(page)
     await expect(amount(page)).toBeFocused()
-    await expect(amount(page)).toHaveText('Amount€0.00')
+    await expect(amount(page)).toHaveText('€0.00')
     await expect(button(page, 'Currency, EUR')).toHaveText('EUR')
     await expect(row(page, 'When')).toHaveText('WhenToday')
     await expect(row(page, 'Paid by')).toHaveText('Paid byYYou')
@@ -150,7 +150,7 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
     await expect(caret).toHaveCSS('animation-name', 'caret-blink')
     expect((await caret.boundingBox())?.x ?? 0).toBeLessThan((await digits.boundingBox())?.x ?? 0)
     await keys(page, '4')
-    await expect(amount(page)).toHaveText('Amount€4')
+    await expect(amount(page)).toHaveText('€4')
     const typed = amount(page).locator('span', { hasText: '4' })
     expect((await caret.boundingBox())?.x ?? 0).toBeGreaterThan((await typed.boundingBox())?.x ?? 0)
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -440,13 +440,13 @@ test.describe('add expense: motion and the list rule (owner, 2026-11-25)', () =>
     // The moment the sheet is gone (a tap during its slide lands on the sheet), with no wait for focus.
     await expect(when).toHaveCount(0)
     await keys(page, '2')
-    await expect(amount(page)).toHaveText('Amount€42')
+    await expect(amount(page)).toHaveText('€42')
     const paid = await openSheet(page, 'Paid by', 'Who paid?')
     await tap(page, paid.getByRole('button', { name: 'Theo B.' }))
     await expect(paid).toHaveCount(0)
     await tap(page, amount(page))
     await keys(page, '9')
-    await expect(amount(page)).toHaveText('Amount€429')
+    await expect(amount(page)).toHaveText('€429')
   })
 
   test('a highlighted row’s fill never touches a hairline, and no hairline is hidden (DESIGN §3 Lists)', async ({ page }) => {
@@ -528,7 +528,7 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
     await expect(page.locator('h1')).toHaveText('Kyoto')
     // The yen has no minor unit: the glyph beside the amount, and no decimal key.
     await tap(page, button(page, 'Add the first expense'))
-    await expect(amount(page)).toHaveText(/^Amount¥0$/)
+    await expect(amount(page)).toHaveText(/^¥0$/)
     await expect(button(page, 'Decimal point')).toHaveCount(0)
   })
 

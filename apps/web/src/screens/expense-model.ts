@@ -3,7 +3,7 @@
 import { convert, type ExpenseView, type MemberId, rateText, scale, type Values, type View } from 'chit-ledger'
 import { type HistoryContext, type Line, whatHappened } from '../copy/history.ts'
 import { extraOf, lastRemoval, shownValues } from '../expense.ts'
-import { amount, currencyOf } from '../format.ts'
+import { amount, currencyOf, spokenAmount } from '../format.ts'
 import { type Face, faceOf, stack } from '../people.ts'
 import type { Segment } from '../ui/Words.tsx'
 import { dateWords } from '../when.ts'
@@ -20,6 +20,7 @@ export type ExpenseScreen = {
   readonly removed: boolean
   readonly glyph: string
   readonly amount: string
+  readonly spoken: string
   // In another currency: the amount as typed and its rate, under the group-currency figure
   // (DESIGN §10.14).
   readonly original: readonly Segment[] | null
@@ -125,6 +126,7 @@ export function expenseScreen(view: View, me: MemberId, e: ExpenseView & { reado
     removed,
     glyph,
     amount: fig(shown?.total ?? money.amountMinor),
+    spoken: spokenAmount(fig(shown?.total ?? money.amountMinor), shown === undefined ? money.currency : group),
     original,
     uncounted,
     removedNote: removed && remover !== undefined ? `Removed by ${remover === me ? 'you' : short(remover)}. It no longer counts for anyone.` : null,

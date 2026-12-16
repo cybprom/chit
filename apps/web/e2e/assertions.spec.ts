@@ -667,10 +667,11 @@ test.describe('the accessibility tree of the three core screens', () => {
         - heading "Lisbon, March" [level=1]
         - link "You and three friends"
         - heading "Overall, you owe" [level=2]
-        - paragraph: € 18.00
+        - img "18.00 euros"
         - heading "You owe" [level=2]
         - list:
-          - listitem: Theo B. You pay Theo 18.00
+          - listitem:
+            - img "Theo B., you pay Theo 18.00"
         - heading "Recent" [level=2]
         - link "See all"
         - list:
@@ -683,6 +684,29 @@ test.describe('the accessibility tree of the three core screens', () => {
     await expectEverythingInALandmark(page)
   })
 
+  test('the plan and an expense: each figure and each row is one item', async ({ page }) => {
+    const id = await seed(page, SKI_HOUSE)
+    await go(page, `/g/${id}/settle`)
+    await expect(page.getByRole('region', { name: 'Your move' }).getByRole('img', { name: '22.20 euros', exact: true })).toBeVisible()
+    const others = page.getByRole('listitem').filter({ hasText: ' pays ' }).getByRole('img')
+    await expect(others.first()).toHaveAccessibleName(/^\S+ pays \S+ [\d,]+\.\d\d$/)
+    await seed(page, ONE_DEBT)
+    await page.getByRole('link', { name: /Taxi to Alfama/ }).click()
+    await expect(page.locator('main')).toMatchAriaSnapshot(`
+      - heading "Taxi to Alfama" [level=1]
+      - img "36.00 euros"
+      - list:
+        - listitem:
+          - img /When, .+/
+        - listitem:
+          - img "Paid by, Theo"
+        - listitem:
+          - img /Split, Equally/
+        - listitem:
+          - img "Your share, 18.00"
+    `)
+  })
+
   test('add expense', async ({ page }) => {
     await addForm(page)
     await expect(page.locator('body')).toMatchAriaSnapshot(`
@@ -690,7 +714,7 @@ test.describe('the accessibility tree of the three core screens', () => {
         - button "Cancel"
         - heading "New expense" [level=1]
         - button "Currency, EUR"
-        - button "Amount € 0.00"
+        - button "Amount, 0.00 euros"
         - textbox "What was it for?"
         - list:
           - listitem:

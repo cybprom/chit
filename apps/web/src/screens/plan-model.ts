@@ -2,7 +2,7 @@
 // 09-settle-nothing-to-simplify) and every position (09-settle-audit-2-every-position).
 // My move is what the plan asks of me (DESIGN §10.34); the only signal is the obligation's.
 import { compareText, type Debt, type MemberId, type View } from 'chit-ledger'
-import { amount, currencyOf, firstName } from '../format.ts'
+import { amount, currencyOf, firstName, spokenAmount } from '../format.ts'
 import { type BalanceObligation, byAmount, paysAsOwed } from '../obligation.ts'
 import { type Face, faceOf } from '../people.ts'
 import type { Segment } from '../ui/Words.tsx'
@@ -10,7 +10,7 @@ import { inWords, listOf, type Move } from './balance-model.ts'
 
 export type Payment = { readonly from: Face; readonly to: Face; readonly words: string; readonly amount: string }
 export type Why = { readonly title: string; readonly body: readonly Segment[]; readonly replaces: string }
-export type MyMove = { readonly payments: readonly Payment[]; readonly why: Why | null }
+export type MyMove = { readonly payments: readonly (Payment & { readonly spoken: string })[]; readonly why: Why | null }
 
 export type PlanScreen = {
   readonly title: string
@@ -55,7 +55,7 @@ export function planScreen(view: View, me: MemberId, obligation: BalanceObligati
     pays.length === 0
       ? null
       : {
-          payments: pays.map((d) => ({ from: face(me), to: face(d.to), words: `Pay ${name(d.to)}`, amount: money(d.amountMinor) })),
+          payments: pays.map((d) => ({ from: face(me), to: face(d.to), words: `Pay ${name(d.to)}`, amount: money(d.amountMinor), spoken: spokenAmount(money(d.amountMinor), view.group?.currency ?? '') })),
           why: paysAsOwed(view, me) ? null : whyOf(view, me, pays, money, first),
         }
 

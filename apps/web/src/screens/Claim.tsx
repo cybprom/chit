@@ -10,7 +10,7 @@ import { Undo2 } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { useShortUndo } from '../ui/short-undo.ts'
 import { signalWash } from '../ui/signal.ts'
-import { Sentence } from '../ui/Words.tsx'
+import { Sentence, textOf } from '../ui/Words.tsx'
 import type { ClaimCard } from './claim-model.ts'
 import { Pending } from './People.tsx'
 
@@ -67,7 +67,7 @@ export function ClaimCards({ cards, replica, onPutBack }: { cards: readonly Clai
     return (
       <section
         key={`${card.kind}:${card.payment}`}
-        aria-label={card.title.map((part) => (typeof part === 'string' ? part : part.figure)).join('')}
+        aria-label={textOf(card.title)}
         className={`flex flex-col gap-14 rounded-row p-16 ${card.signal ? signalWash(card.signal) : 'border border-line bg-surface'}`}
       >
         <div className="flex items-start gap-10">

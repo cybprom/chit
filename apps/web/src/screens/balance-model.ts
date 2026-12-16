@@ -2,7 +2,7 @@
 // obligation passed in (DESIGN §10.1).
 import { compareText, type CountedExpenseView, type Debt, type MemberId, type View } from 'chit-ledger'
 import { rowMoney } from '../expense.ts'
-import { amount, currencyOf, firstName } from '../format.ts'
+import { amount, currencyOf, firstName, spokenAmount } from '../format.ts'
 import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup } from '../obligation.ts'
 import { type Face, faceOf as faceIn, stack } from '../people.ts'
 import { heroNote } from './claim-model.ts'
@@ -10,7 +10,7 @@ import type { Segment } from '../ui/Words.tsx'
 
 export type Members = { readonly faces: readonly Face[]; readonly more: number; readonly words: string }
 export type ContestedCard = { readonly id: string; readonly title: string; readonly body: readonly Segment[]; readonly action: string }
-export type Hero = { readonly label: string; readonly glyph: string; readonly amount: string; readonly note: string | null }
+export type Hero = { readonly label: string; readonly glyph: string; readonly amount: string; readonly spoken: string; readonly note: string | null }
 export type MoneyRow = {
   readonly member: MemberId
   readonly face: Face
@@ -78,6 +78,7 @@ export const people = (n: number): string => `${n} ${n === 1 ? 'person' : 'peopl
 export function balanceScreen(view: View, me: MemberId, obligation: BalanceObligation | null): BalanceScreen {
   const { glyph, digits } = currencyOf(view.group?.currency ?? '')
   const money = (minor: number) => amount(minor, digits)
+  const spoken = (minor: number) => spokenAmount(money(minor), view.group?.currency ?? '')
   const member = (id: MemberId) => view.members.find((m) => m.id === id)
   // On my own phone I am "You" (tally-flows.md).
   const nameOf = (id: MemberId): string => (id === me ? 'You' : (member(id)?.name ?? ''))
@@ -155,8 +156,8 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
     state === 'empty'
       ? null
       : state === 'square'
-        ? { label: 'Everyone is square', glyph, amount: money(0), note: 'Nothing owed either way.' }
-        : { label: net < 0 ? 'Overall, you owe' : 'Overall, you’re owed', glyph, amount: money(net), note: heroNote(view, me) }
+        ? { label: 'Everyone is square', glyph, amount: money(0), spoken: spoken(0), note: 'Nothing owed either way.' }
+        : { label: net < 0 ? 'Overall, you owe' : 'Overall, you’re owed', glyph, amount: money(net), spoken: spoken(net), note: heroNote(view, me) }
 
   const expenseRows = counted(view).flatMap((e) => {
     // Several payers are all named, in member order; the face is the first's.

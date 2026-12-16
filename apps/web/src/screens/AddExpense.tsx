@@ -5,7 +5,7 @@
 import { CURRENCIES, type ExpenseId, ExpenseError, exponentOf, type GroupId, type Payer, rateText, ratioOf, sameContent, type SplitInput, type Values } from 'chit-ledger'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { addCommand } from '../commands.ts'
-import { amount, currencies, currencyOf } from '../format.ts'
+import { amount, currencies, currencyOf, spokenAmount } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useRateTable, useView } from '../ledger/hooks.ts'
 import { faceOf, stack } from '../people.ts'
@@ -312,12 +312,12 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
           ref={amountButton}
           type="button"
           data-amount
+          aria-label={`Amount, ${spokenAmount(shown, code)}`}
           // biome-ignore lint/a11y/noAutofocus: the screen opens with the amount taking input
           autoFocus
           onClick={typeAmount}
           className="focus-ring flex max-w-full min-w-0 items-center gap-4 rounded-tile"
         >
-          <span className="sr-only">Amount</span>
           <span className={`${long ? 'type-symbol-move' : 'type-symbol-entry'} text-ink-secondary`}>{glyph}</span>
           {/* Before the placeholder while nothing is typed, after the digits once they are. */}
           {keypad && entry === '' && <Caret />}

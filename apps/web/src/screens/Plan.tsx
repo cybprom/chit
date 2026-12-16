@@ -14,6 +14,7 @@ import { ArrowRight } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { Link } from '../ui/Link.tsx'
 import { ListSection, ListSheet, listItem } from '../ui/ListSection.tsx'
+import { OneItem, rowLabel } from '../ui/OneItem.tsx'
 import { Page } from '../ui/Page.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { Sentence } from '../ui/Words.tsx'
@@ -48,10 +49,10 @@ function Move({ move, glyph, audit, group }: { move: MyMove; glyph: string; audi
             <Initials face={p.to} size="row" />
             <span className="min-w-0 truncate type-sheet-title text-ink">{p.words}</span>
           </p>
-          <p className="flex items-center gap-4">
+          <OneItem label={p.spoken} className="flex items-center gap-4">
             <span className="type-symbol-move text-ink-secondary">{glyph}</span>
             <span className="type-move text-ink">{p.amount}</span>
-          </p>
+          </OneItem>
         </div>
       ))}
       {(move.why !== null || audit) && (
@@ -79,7 +80,7 @@ function Move({ move, glyph, audit, group }: { move: MyMove; glyph: string; audi
 function Other({ row, last }: { row: Payment; last: boolean }) {
   return (
     <li className={listItem(last)}>
-      <div className="flex items-center gap-10 px-12 py-8">
+      <OneItem label={rowLabel(row.words, null, row.amount)} className="flex items-center gap-10 px-12 py-8">
         <Initials face={row.from} size="inline" />
         <span className="text-ink-secondary">
           <ArrowRight size={14} />
@@ -87,7 +88,7 @@ function Other({ row, last }: { row: Payment; last: boolean }) {
         <Initials face={row.to} size="inline" />
         <span className="min-w-0 flex-1 truncate type-body text-ink">{row.words}</span>
         <span className="shrink-0 type-row-figure text-ink-secondary">{row.amount}</span>
-      </div>
+      </OneItem>
     </li>
   )
 }

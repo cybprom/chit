@@ -1,6 +1,9 @@
 // Money inside a sentence is a figure (DESIGN §6 ruling 1).
 export type Segment = string | { readonly figure: string }
 
+// The same sentence as plain text, for a label.
+export const textOf = (parts: readonly Segment[]): string => parts.map((part) => (typeof part === 'string' ? part : part.figure)).join('')
+
 // A words-face line whose digits take the figures face at the line's size and weight
 // ("Settle 5 balances", "3 held offline"; assertion 25).
 export function Words({ text }: { text: string }) {

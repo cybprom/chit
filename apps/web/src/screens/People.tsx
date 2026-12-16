@@ -124,6 +124,7 @@ function ReceivedStep({ ledger, member, owed, onDone }: { ledger: Ledger; member
   const [text, setText] = useState(amount(owed, digits))
   const id = useId()
   const labelId = useId()
+  const glyphId = useId()
   const formId = useId()
   const amountMinor = minorOf(typed(text.replace(/,/g, ''), digits), digits)
   const ready = amountMinor > 0
@@ -137,8 +138,8 @@ function ReceivedStep({ ledger, member, owed, onDone }: { ledger: Ledger; member
         Amount
       </span>
       <SheetFieldBox>
-        <span className="type-row-figure text-ink-secondary">{glyph}</span>
-        <Input id={id} labelledBy={labelId} value={text} onChange={(t) => setText(typed(t.replace(/,/g, ''), digits))} fill="field" figures autoFocus />
+        <span id={glyphId} aria-hidden="true" className="type-row-figure text-ink-secondary">{glyph}</span>
+        <Input id={id} labelledBy={`${labelId} ${glyphId}`} value={text} onChange={(t) => setText(typed(t.replace(/,/g, ''), digits))} fill="field" figures autoFocus />
       </SheetFieldBox>
       <p className="type-secondary text-ink-secondary">{`It counts at once. To take it back later, ${first} has to agree.`}</p>
       <Command command={ready ? { words: `${first} paid me`, amount: amount(amountMinor, digits), ready: true } : { words: 'Type an amount', ready: false }} submit={formId} />

@@ -249,7 +249,25 @@ async function expectPlaceholdersLabelled(page: Page) {
 // Every assertion that reads off the rendered screen as it stands: 06, 08–11, 13–15, 20,
 // 23–25. The action rule (01–05) and the attend rule (07) depend on the screen's data, so
 // each screen's own tests make them.
+// A screen reader meets a large figure with its symbol, and a money row, as one stop: each
+// sits in a control, or in a single item whose label says it. A typed figure is its field's.
+async function expectFiguresReadWhole(page: Page) {
+  const pieces = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('main :is(.type-display, .type-move, .type-entry, .type-share, .type-symbol-display, .type-symbol-move, .type-symbol-entry, .type-row-figure, .type-row-figure-move)')]
+      .filter((el) => el.matches(':not(input)') && el.closest('[data-field], [aria-hidden="true"]') === null)
+      .filter((el) => {
+        const item = el.closest('a[href], button, [role~="img"]')
+        const label = item?.getAttribute('aria-label')
+        const figure = /\d/.test(el.textContent ?? '')
+        return item === null || (label === null && !item.matches('a[href], button')) || (figure && typeof label === 'string' && !label.includes(el.textContent ?? ''))
+      })
+      .map((el) => el.parentElement?.textContent ?? ''),
+  )
+  expect(pieces, 'figures read in pieces').toEqual([])
+}
+
 export async function expectScreenAssertions(page: Page) {
+  await expectFiguresReadWhole(page)
   await expectTerracottaOnlyAsFill(page)
   await expectNoSigns(page)
   await expectTabular(page)

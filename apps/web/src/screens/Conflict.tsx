@@ -12,6 +12,7 @@ import { AttendCard } from '../ui/AttendCard.tsx'
 import { Command } from '../ui/Command.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { Initials } from '../ui/Initials.tsx'
+import { OneItem, rowLabel } from '../ui/OneItem.tsx'
 import { Page } from '../ui/Page.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
 import { Sentence } from '../ui/Words.tsx'
@@ -111,10 +112,10 @@ function ConflictOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId })
         {screen.versions.map((v) => (
           <Version key={v.event} card={v}>
             <hr className="border-line" />
-            <p className="flex flex-col">
+            <OneItem label={rowLabel('Your share', null, v.share)} className="flex flex-col">
               <span className="type-secondary text-ink-secondary">Your share</span>
               <span className="type-share text-ink">{v.share}</span>
-            </p>
+            </OneItem>
           </Version>
         ))}
       </ul>
