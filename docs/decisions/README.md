@@ -23,7 +23,7 @@ supersedes it and link both ways.
 | [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted, amended 2026-11-21 and 2026-11-23; visual parts superseded by 0020 |
 | [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted, amended 2026-12-11 (twice) and 2026-12-12 |
 | [0014](0014-storage-eviction.md) | Warn on risk, export, recover by re-invite | Accepted, amended 2026-12-12 |
-| [0015](0015-web-state.md) | The replica is the store; no query cache, no animation library | Accepted |
+| [0015](0015-web-state.md) | The replica is the store; no query cache, no animation library | Accepted; motion half superseded by 0025 |
 | [0016](0016-expense-merge-rules.md) | Expense merge rules: a version carries only the groups it changes | Accepted, supersedes 0003; amended 2026-11-23 |
 | [0017](0017-server-state-and-hibernation.md) | The relay rebuilds its set from SQLite; a session survives hibernation as a saved lower bound | Accepted |
 | [0018](0018-auth-handshake.md) | A signed nonce before `ready`; only the creator's key binds an empty group | Accepted, amended 2026-12-04 |
@@ -33,6 +33,7 @@ supersedes it and link both ways.
 | [0022](0022-removing-a-phone-and-revoking-an-invite.md) | A member removes their own phones; anyone revokes an invite; the server reads both | Accepted, amended 2026-12-05 and 2026-12-13 |
 | [0023](0023-one-tab-writes-at-a-time.md) | One tab writes at a time: a Web Lock, handed over on request | Accepted |
 | [0024](0024-web-app-on-pages.md) | The web app is hosted on Cloudflare Pages, not as a Worker | Accepted, amended 2026-12-16 |
+| [0025](0025-motion.md) | Motion shows cause and effect, built on the platform with no library | Accepted, supersedes the motion half of 0015 |
 
 ## Template
 

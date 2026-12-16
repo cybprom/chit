@@ -1,0 +1,157 @@
+# 0025 — Motion shows cause and effect, built on the platform
+
+**Status:** Accepted
+**Date:** 2026-12-17
+
+Supersedes the motion half of [0015](0015-web-state.md). Its state half stands.
+
+## Context
+
+ADR-0015 chose CSS transitions and no animation library because the motion specification
+was four transitions, and because springs and layout animation were "things the design
+forbids". DESIGN §3 went further: numbers never roll, a settlement "simply appears", and
+everything but sheets, the summary row and a new Recent row cuts.
+
+Those rules kept the app calm, and they also hid what it does. The moments that make Chit
+worth using are changes: a balance agreeing across phones, eleven debts becoming four
+payments, two versions becoming one. Each is a cut today, so a person sees a different
+screen and has to work out what happened.
+
+The owner asked for ten motions (2026-12-17) under one principle: **playful in how it
+responds, calm about the money.** ADR-0015 named this as its own reason to reopen.
+
+Facts about the app that shape the answer:
+
+- The balance is a different screen from the form that changes it, so the figure is mounted
+  fresh on return. "Never on load" taken literally would mean an expense you add never rolls
+  the balance.
+- A payment is confirmed on the balance, after an 8 second undo (DESIGN §10.36). The
+  settlement line is drawn in History, another screen.
+- Choosing a version ends on the expense's own screen, not the decision screen.
+
+## Options
+
+**What a motion may say.**
+(a) Keep the ban and polish the cuts. Safe, and the app goes on hiding its best moments.
+(b) Animate freely, with a library's defaults. Lively, but balances bounce, taps wait and
+every screen performs on opening.
+(c) Motion only where something changed, from what it was to what it is.
+
+**How it is built.**
+(a) The platform: CSS transitions with `linear()` springs, the Web Animations API, and
+same-document View Transitions. No bytes, and compositor-driven for transforms. Without
+support for one of them the app cuts, as it does today.
+(b) The Motion library. Measured with esbuild at version 15.0.3, minified and gzipped, React
+excluded: 3.7 KB for `motion/mini`, 33.1 KB for the full `animate`, 59.7 KB for `motion/react`
+with `AnimatePresence`.
+
+**How a screen change is animated.**
+(a) Keep both screens mounted and animate between them. Every screen would need to live on
+after its route has gone, with its own focus, inertness and subscriptions.
+(b) View Transitions: the browser holds a picture of the old element while the new screen
+is already real.
+
+## Decision
+
+**Meaning: (c).** A motion belongs to a change. Seven rules, in DESIGN §3 Motion:
+
+1. **It shows a cause.** Opening a screen, reloading and a cold start play nothing.
+2. **It plays once, where the change is first seen.** A person's own change plays on the
+   screen it happens on, or on the first screen that shows it in that visit: an expense
+   just saved rolls the balance it lands on, and a payment just confirmed draws its line
+   when History is opened. Somebody else's change plays only on a screen already showing.
+   Otherwise the screen opens already changed.
+3. **It never delays.** The record is written, the screen is real and every control works
+   before the motion starts. A tap during a motion does what it would do after it.
+4. **It never shows an amount that was not true.** A digit goes straight from the old value
+   to the new one, never counting through those between. Screen readers get the final value
+   once, at the start.
+5. **No motion on being offline, on sync or on risk.** The footer's states, "Waiting for
+   signal", and the storage and refused cards appear at once. Terracotta and the dark card
+   still appear at once, everywhere.
+6. **It settles.** Springs are critically damped, so nothing overshoots. No confetti,
+   bouncing, shaking or looping, except the presence dots.
+7. **It has a reduced version:** instant, or a fade of at most 120ms.
+
+Option (a) loses because it answers a risk these rules already remove. Option (b) loses
+on rules 3, 4 and 6.
+
+**Building: (a), the platform, with no library.** None of the ten needs one. The closest is
+the sheet that takes the flick's speed, which is one closed-form function: a critically
+damped spring started at the finger's speed, sampled into a `linear()` easing for the Web
+Animations API. `motion/mini` would cost 3.7 KB and still leave that gesture to us;
+`motion/react` would cost 59.7 KB to replace things the browser does.
+
+| Motion | Mechanism |
+|---|---|
+| Digits, plan count, settlement line, arrivals, staggered rows | Web Animations API or CSS, on `transform`, `clip-path` and grid rows |
+| Choosing a version; a name growing into a title | View Transitions |
+| Keys, initials circles, presence dots | CSS only |
+| Sheets | Pointer events while dragging, Web Animations API on release |
+
+**Screen changes: (b), View Transitions**, under three conditions, because by default they
+break rule 3. The browser's picture of a captured element does not take taps, and the
+default captures the whole page.
+
+- The root is never captured (`view-transition-name: none`). Only the elements that move
+  are named, so the rest of the new screen is live from its first frame.
+- The overlay takes no pointer events, and a touch anywhere ends the transition at once
+  (`skipTransition()`), so that touch reaches the real screen.
+- When the browser has drawn its own back-swipe (`hasUAVisualTransition`), ours does not run.
+
+**One module owns motion in script** (`apps/web/src/ui/motion.ts`). It reads durations from the
+tokens and answers the reduced-motion question in one place. `scripts/check-design.ts` will
+refuse `.animate(` and `startViewTransition` anywhere else.
+
+**What stays from before.** The pressed fill is there on touch-down, at 0ms. The sync footer
+does not move, except the catching-up bar and the presence dots. Reduced motion is honoured
+everywhere. The opacity rule of ADR-0020's third amendment stands. The settlement line is
+drawn in its place and never moves from it (assertion 18).
+
+## Consequences
+
+- ADR-0015's "Motion: (b)" and its line about springs no longer apply. DESIGN §3 Motion is
+  rewritten, and §3 States, §10.21 and §10.32 are amended to match.
+- The app needs a small memory, for one visit, of the change a person has just made, so the
+  next screen knows what to play. It holds no ledger state and is lost on reload, which is
+  what rule 1 wants.
+- A settlement confirmed on the balance is not seen being drawn until History is opened. The
+  balance has its own answer: the total rolls, to 0.00 if the group is square.
+- Rule 3 becomes a test. Each motion gets one that slows it down and taps through it, and one
+  that runs it with reduced motion. The e2e `tap` helper waits for a control to stop
+  moving, so it cannot be the one that proves this.
+- The presence dots can move for minutes. WCAG 2.2.2 asks for a way to pause motion that runs
+  beside other content for more than five seconds; here the only way is the phone's
+  reduced-motion setting. Accepted for now as the one loop, and to be looked at on a real phone.
+- The amount caret still blinks. It is a text cursor, not a motion: it changes
+  visibility, and nothing moves.
+- A person left out of a split loses their colour from that sheet's circle. That is a new
+  resting look, recorded in DESIGN §3 Motion.
+
+## Proposed, not decided
+
+Three further motions. None is part of this decision, and none is to be built until the
+owner approves it and it moves into DESIGN §3.
+
+1. **What you sent travels.** *Moment:* tapping "I've sent Nkem 22.20". The plan's "Your
+   move" card becomes the waiting card on the balance, where the app lands. *Why:* the payee
+   gets the settlement line, and the payer, who did the harder part, gets a cut to another
+   screen. It would show that the claim was kept, and where it now waits. It reuses the
+   mechanism for choosing a version.
+2. **Shares re-deal.** *Moment:* taking someone out of a split, or putting them back. The
+   other people's shares roll to their new figures, in the changed digits only. *Why:* that
+   tap moves money between people, and the figures it moves are on the same sheet, easy to miss. It
+   would carry the odd cent visibly to whoever gets it (assertion 22). It reuses the digit roll.
+3. **Put it back.** *Moment:* "Remove" on an expense, then "Put it back". A line is drawn
+   through the amount, and then drawn back out the way it came. *Why:* the app has no
+   confirmation dialogs (assertion 21), so it depends on people believing an action can be
+   undone. This would show the undo as the same action in reverse. It needs a resting line
+   through a removed amount, which the frames do not have.
+
+## Revisit if
+
+- A motion cannot meet rule 3 in WebKit or Chromium. It is cut, not excused.
+- A motion needs gestures or layout animation the platform cannot express. Then the smallest
+  library that does it, with its size stated here.
+- People ask what the balance was before it rolled. Then the motion is hiding the change
+  instead of showing it.

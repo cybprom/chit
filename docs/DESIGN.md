@@ -678,7 +678,8 @@ role.
 ### States
 
 From `11-interaction-states`. A change of state is a fill or border swap between tokens.
-No scale, no ripple, no new colours, no opacity.
+No ripple, no new colours, no opacity, and no scale but a keypad key's dip and an
+initials circle's pop (§3 Motion 7; owner, 2026-12-17).
 
 ```
 CONTROL        DEFAULT                PRESSED             HOVER               INACTIVE
@@ -707,17 +708,109 @@ Field          --surface              typing: 1.5px       border              --
 
 ### Motion
 
+Rewritten 2026-12-17 (owner; ADR-0025). **Playful in how it responds, calm about the
+money.**
+
 ```
-MOMENT                 SPEC
+IT SHOWS A CAUSE       motion runs from what was to what is, because something
+                       changed. Opening a screen, reloading and a cold start
+                       play nothing
+ONCE, WHERE FIRST      your own change plays on the screen it happens on, or the
+SEEN                   first screen that shows it in this visit. Somebody else's
+                       plays only on a screen already showing
+IT NEVER DELAYS        the record is written and every control works before the
+                       motion starts. A tap during a motion does what it would
+                       do after it. Nothing moves a row from under a finger
+NO UNTRUE AMOUNT       a digit goes from the old value to the new one, never
+                       through those between. Screen readers get the final value
+                       once, at the start
+NEVER ON OFFLINE,      the footer's states, "Waiting for signal", the storage and
+SYNC OR RISK           refused cards: at once. Changing a balance while offline
+                       still rolls it: that is your change, not the network's
+IT SETTLES             no overshoot, confetti, bouncing, shaking or looping,
+                       except the presence dots
+A REDUCED VERSION      every line below has one: instant, or a fade of at most
+                       120ms
+```
+
+**The ten motions**
+
+```
+MOMENT                 SPEC                                       REDUCED MOTION
+1  Balance changes     hero total: only the digits that changed   the new total, at
+                       roll, old out at the top, new in from      once
+                       below, 250ms, 30ms later per column from
+                       the right. Columns match by place value.
+                       The label, symbol and size change at once
+2  Plan simplifying    on tapping Settle up: a line draws         the struck 11, the 4
+                       through "11", 200ms; "4" drops into its    and every row, at
+                       place, 180ms; then the other payments,     once
+                       one every 60ms. Your move and its button
+                       are there from the first frame. Not when
+                       the plan saves nothing
+3  Choosing a version  the chosen card grows into the expense's   the expense's screen
+                       screen, the other slides out to its own    fades in, 120ms
+                       side, Before folds shut, 280ms together.
+                       The dark card goes at once
+4  Settling            the settlement line draws left to right    the line, at once
+                       through its pill, 320ms, in its place in
+                       History. On the balance the total rolls,
+                       to 0.00 if the group is square
+5  Opening a row       a group's name grows into the balance      cuts
+                       title; an expense's name and amount into
+                       its detail, 280ms; back reverses it.
+                       Everything else cuts
+6  Arrivals            a row synced from another phone opens its  the row fades in,
+                       height, 220ms, and slides in, at its own   120ms
+                       place in Recent. What arrives together
+                       moves together. Your own new row fades in,
+                       180ms, as before
+7  Controls            a key dips to 96% on touch-down, at 0ms,   no dip, no pop; the
+                       and springs back in 180ms. A typed digit   digit and the colour,
+                       enters from below, 120ms; a deleted one    at once
+                       goes at once. Toggling a person in a
+                       split pops their circle, to 108% and back
+                       once, 200ms, as their colour fills it
+                       from below or drains out
+8  Sheets              dragged, the sheet is exactly under the    opens in the 120ms
+                       finger, and the scrim follows it. Above    crossfade, closes at
+                       its top it gives a third of the finger's   once; still follows a
+                       distance, 24 at most. Let go, it springs   finger
+                       to open or closed at the finger's speed,
+                       and can be caught again on the way.
+                       Opened or closed by a tap: 260ms up on
+                       --ease-sheet, 200ms ease-in down, as before
+9  Presence            the three dots rise 2px and fall in a      three still dots
+                       slow wave, 2.4s a round, while someone is
+                       adding. The only loop in the app
+10 Moving phones       on the list after "Join all", the joined   every group, at once
+                       groups appear one after another, at least
+                       60ms apart
+```
+
+- **1, 2, 4:** the struck "11" keeps its line: 1px `--ink-secondary`, as the settlement line.
+- **1:** a change during a roll starts from what is showing and ends at the latest total.
+- **2, 10:** the first six rows are staggered; the rest come in with the sixth.
+- **3:** with three or more versions every other card slides out. If someone else decides
+  while you are looking, it plays the same way.
+- **4:** if a payment is confirmed on the balance and History is opened later in the visit, the
+  line is drawn then, once. The line never moves from its place (assertion 18).
+- **5:** nothing runs when the phone has drawn its own back-swipe.
+- **6:** Recent is ordered by date, so a row may open in the middle, or not be in Recent at
+  all. While a finger is down on the list, an arrival waits for it to lift.
+- **7:** only the key's face dips; what takes the tap stays 50 high and full width. A person
+  left out of a split rests with an empty circle, `--field`, initials in `--initials-ink`, on that
+  sheet only. "Left out" still says it in words (assertion 08).
+
+**Kept from before**
+
+```
 Press                  pressed fill on touch-down, 0ms in; back to default
                        120ms ease-out on release
-Sheet open / close     slide up 260ms cubic-bezier(0.32, 0.72, 0, 1);
-                       close 200ms ease-in. Scrim fades 200ms. Reduced
-                       motion: opens in the crossfade, closes at once
-                       (owner, 2026-12-16)
-Summary row expand     height 220ms ease-out; group rows fade in 150ms after
-New expense in Recent  fades in 180ms; no toast, no bounce
-Settled                no celebration. The settlement line simply appears
+Scrim                  fades 200ms when a sheet opens or closes by a tap.
+                       Reduced motion: 120ms
+Summary row expand     height 220ms ease-out; group rows fade in 150ms after.
+                       Reduced motion: a 120ms crossfade
 Keypad                 slides up 260ms cubic-bezier(0.32, 0.72, 0, 1) when it
                        appears, down 200ms ease-in when it goes (the description
                        takes focus, then leaves it); never moves when a sheet
@@ -729,27 +822,52 @@ Amount caret           blinks, 1s, on and off with no fade (visibility, never
                        opacity), while the keypad types into the amount; before
                        the placeholder when nothing is typed, after the digits
                        once typing; restarts on each key so it shows while
-                       typing. Reduced motion: steady (owner, 2026-11-25)
-Reduced motion         all of the above become a 120ms crossfade, except where
-                       a line above says otherwise
+                       typing. A text cursor, not a motion. Reduced motion:
+                       steady (owner, 2026-11-25)
+Short undo             the chip's fill drains, linear, 8s (§10.36). Reduced
+                       motion: not drawn
 ```
 
-**Opacity (owner, 2026-11-23).** Opacity may animate content entering or leaving: the
-summary row's fade, a new Recent row, the reduced-motion crossfade, the scrim. Opacity as
-a resting state, dimming something to mean "less", stays banned. Once motion ends every
-element is at opacity 1, except the screen behind an open sheet (`behind-sheet`, 45%).
-Content collapsed out of view (height 0 and `inert`) is not at rest on screen. Checked in
-Playwright: no visible element rests below opacity 1 outside `behind-sheet`.
+**Tokens.** The durations already in §1's theme block stay. These join them in `theme.css`
+with the first motion that uses each. The owner gave the 250, 60 and 96%; the other values
+are starting points, to be settled on a real phone as each motion is built.
 
-Carried from the previous design, not on the board, and still binding:
+```css
+--duration-roll: 250ms;      /* 1, 4 */
+--duration-strike: 200ms;    /* 2 */
+--duration-draw: 320ms;      /* 4 */
+--duration-screen: 280ms;    /* 3, 5 */
+--duration-key: 180ms;       /* 7, a key's release */
+--duration-digit: 120ms;     /* 7, a typed digit */
+--duration-pop: 200ms;       /* 7, an initials circle */
+--duration-wave: 2400ms;     /* 9 */
+--stagger-column: 30ms;      /* 1 */
+--stagger-item: 60ms;        /* 2, 10 */
+
+/* A critically damped spring: quick to leave, no overshoot. 1–7 and 10. */
+--ease-spring: linear(0, 0.079 5%, 0.236 10%, 0.403 15%, 0.551 20%, 0.672 25%,
+                      0.765 30%, 0.884 40%, 0.945 50%, 0.975 60%, 0.993 75%, 1);
+```
+
+A released sheet (8) uses the same spring started at the finger's speed, computed when it is
+let go. The speed is capped so that it cannot overshoot.
+
+**Opacity (owner, 2026-11-23).** Opacity may animate content entering or leaving: the
+summary row's fade, a new Recent row, a digit or row above on its way in, the
+reduced-motion crossfade, the scrim. Opacity as a resting state, dimming something to mean
+"less", stays banned. Once motion ends every element is at opacity 1, except the screen
+behind an open sheet (`behind-sheet`, 45%). Content collapsed out of view (height 0 and
+`inert`) is not at rest on screen. Checked in Playwright: no visible element rests below
+opacity 1 outside `behind-sheet`.
 
 ```
 MUST NOT ANIMATE
   terracotta or the dark card appearing: instant, always
-  numbers counting, rolling or ticking up: never
-  the settlement barrier: it never moves
+  an amount counting up or down through other values
+  the settlement line moving: it is drawn in place and stays there
   skeletons, shimmer, spinners
-  anything in the sync footer but the catching-up bar
+  anything in the sync footer but the catching-up bar and the presence dots
+  a screen because it was opened
 ```
 
 ### Focus
@@ -1270,8 +1388,9 @@ exploration that led here (ADR-0020); nothing is built from them.
 
 **How to read a design question:** `chit-flows.md` first, for the flow and what is
 tapped; then the `.pen` file as text (it is JSON) for exact labels and structure; then the
-PNG for how it looks. Never pixel-match, never sample a colour from a PNG. PNGs exported
-before 2026-12-16 show the app's old name; the `.pen` file has the new one.
+PNG for how it looks. Never pixel-match, never sample a colour from a PNG. Every
+PNG was exported again on 2026-12-17, after the app was renamed. The app icon drawn in
+`14-install-*` still shows the old initial, in the `.pen` file too; the built icon is right (§10.30).
 
 A hollow ring on a frame (a node named "Tap") marks what is tapped to reach the next frame.
 It is an annotation, not UI.
@@ -1291,7 +1410,7 @@ It is an annotation, not UI.
 | 11 Interaction states | `11-interaction-states` | Default, pressed, hover, focus, inactive for every control type (§3 States) | Ring drawn 3px out (§3 Focus) |
 | 11 Long text | `11-long-text` | How long names, group names, button labels, cent sentences and totals behave (§3 Long content) | — |
 | 12 Wide | `12-wide-balance-laptop` | Above phone width: one centred 480px column on `--page`, a top bar with a breadcrumb | — |
-| 13 Tokens | `13-tokens` | **The specification** for §1–§3 | Still shows `--ink-secondary` as `#526057` (§1) |
+| 13 Tokens | `13-tokens` | **The specification** for §1–§3 | Still shows `--ink-secondary` as `#526057` (§1); labels `$placeholder` `#8A968D`, though the variable and the swatch are `#738177` |
 
 **Placeholder colour in the exports.** `$placeholder` in the `.pen` file is `#738177`, the
 same as `--placeholder`, and the exported PNGs show it (re-exported 2026-11-23).
@@ -1490,7 +1609,8 @@ For each: what is missing, and the principle that should guide the choice.
     **Decided (owner, 2026-12-12):** three static dots; the first person's face at 18px
     (`--spacing-initials-footer`). Two people: "Inés and Theo are adding something"; more:
     "Inés and 2 others are adding something". Only the new-expense form counts as adding;
-    editing does not.
+    editing does not. **Replaced in part (owner, 2026-12-17; ADR-0025):** the three dots move
+    in a slow wave (§3 Motion 9), still at full strength; under reduced motion they are still.
 
 ### Layout
 
@@ -1543,7 +1663,9 @@ For each: what is missing, and the principle that should guide the choice.
     dark`; do not fight `forced-colors`; under `prefers-reduced-transparency` the screen
     behind a sheet is hidden rather than dimmed.
 32. **Screen transitions.** Only sheets, the summary row and a new Recent row animate.
-    Principle: everything else cuts.
+    Principle: everything else cuts. **Replaced (owner, 2026-12-17; ADR-0025):** choosing a
+    version and opening a group or an expense carry one or two elements across (§3 Motion 3, 5).
+    Every other screen change still cuts.
 33. **Haptics and sound.** None.
 34. **Pairwise rows and a plan payment to someone else.** The rule (§4, assertion 04) says a
     button's amount is what its tap leads you to pay. In `05-balance-nine-people-expanded`

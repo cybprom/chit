@@ -1,6 +1,6 @@
 # 0015 — The replica is the store; no query cache, no animation library
 
-**Status:** Accepted
+**Status:** Accepted; the motion half superseded by [0025](0025-motion.md) (2026-12-17)
 **Date:** 2026-11-14
 
 ## Context

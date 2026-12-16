@@ -423,7 +423,9 @@ provide `crypto.getRandomValues` without a polyfill.
 - **Signal colour is computed once per screen.** A screen-level function derives the
   single obligation from the `View` and passes it down. Components do not decide to be
   terracotta (DESIGN failure mode 1).
-- **Motion** is CSS transitions using the duration tokens. No animation library.
+- **Motion** is CSS, the Web Animations API and same-document View Transitions, using the
+  duration tokens. No animation library. Motion in script lives in one module, and no motion
+  holds up a write, a navigation or a tap (ADR-0025).
 - **Online detection** comes from the socket's state, never `navigator.onLine`.
 
 ## 10. Server
