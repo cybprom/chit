@@ -42,6 +42,11 @@ jobs:
     name: e2e ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Holds the browsers and their system packages. `pnpm check:playwright-image` fails in the
+    # check job when its version is not the installed @playwright/test's: change both together.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
     strategy:
       fail-fast: false
       matrix:
@@ -54,26 +59,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Playwright version
-        id: playwright
-        run: |
-          version=$(pnpm --filter chit-web exec playwright --version)
-          echo "version=${version##* }" >> "$GITHUB_OUTPUT"
-      - name: Cache the Playwright browsers
-        id: browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit
-      # Twice this step hung, never the tests: a re-run fixes it, so fail fast and say so.
-      - name: Install Playwright browsers
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter chit-web exec playwright install chromium webkit
-        timeout-minutes: 8
-      # System packages are outside the cache.
-      - name: Install the browsers' system packages
-        run: pnpm --filter chit-web exec playwright install-deps chromium webkit
-        timeout-minutes: 8
       - name: Playwright e2e in Chromium and WebKit on the preview build and Chromium on the dev server
         # Assigned first, so a failing script fails the step instead of running every spec.
         run: |
