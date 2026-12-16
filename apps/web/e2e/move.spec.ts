@@ -111,7 +111,7 @@ test('a move link with a group the server does not know joins the rest and waits
   await expect(b.page.locator('h1')).toHaveText('Groups', { timeout: 60_000 })
   for (const name of ['Berlin', 'Flat 4B']) await expect(b.page.locator('main a', { hasText: name })).toHaveCount(1, { timeout: 60_000 })
   await expect(b.page.locator('main a', { hasText: 'Lisbon' })).toHaveText(/Waiting for signal to join/, { timeout: 60_000 })
-  // Its screen says it waits on Tally where the link was made, not on an inviter.
+  // Its screen says it waits on Chit where the link was made, not on an inviter.
   await tap(b.page, b.page.locator('main a', { hasText: 'Lisbon' }))
   await expect(b.page.locator('h1')).toHaveText('You’re joining Lisbon as Aleks R.')
   await expect(b.page.getByText('Your phone will finish joining by itself, and everything you added will appear.')).toBeVisible()

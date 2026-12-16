@@ -11,7 +11,7 @@ import { saveCopy } from '../save-copy.ts'
 import { useRisk } from '../storage.ts'
 import { riskBody, riskLine, riskPill, riskTitle, type RiskFacts } from '../storage-model.ts'
 import { shareText } from '../share.ts'
-import { updateTally } from '../update.ts'
+import { updateApp } from '../update.ts'
 import { faceOf } from '../people.ts'
 import { type Adding, footerLine } from './footer-state.ts'
 import { ChevronUp, Smartphone, SquarePlus } from './icons.tsx'
@@ -49,7 +49,7 @@ export function GroupFooter({ ledger }: { ledger: Ledger }) {
     )
   const copy = refusedCopy(status.reason, status.held, view.group?.name ?? '')
   const fix = async () => {
-    if (copy.fix?.kind === 'update') return updateTally()
+    if (copy.fix?.kind === 'update') return updateApp()
     setCopied((await shareText(askForLinkMessage(view.group?.name ?? ''))) === 'copied')
   }
   return (

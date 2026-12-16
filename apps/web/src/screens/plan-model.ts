@@ -81,7 +81,7 @@ export function planScreen(view: View, me: MemberId, obligation: BalanceObligati
     others,
     command: one ? { words: `I’ve sent ${first(only.to)}`, amount: money(only.amountMinor), signal: obligation.signal } : null,
     claim: one ? { to: only.to, amountMinor: only.amountMinor } : null,
-    note: one ? `Tally doesn’t move money. ${capital(first(only.to))} confirms when it arrives.` : null,
+    note: one ? `Chit doesn’t move money. ${capital(first(only.to))} confirms when it arrives.` : null,
   }
 }
 

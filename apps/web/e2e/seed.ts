@@ -1,4 +1,4 @@
-// Seeds groups through the dev console hook (window.tally), as a person at the console would.
+// Seeds groups through the dev console hook (window.chit), as a person at the console would.
 import { type Browser, type BrowserContext, expect, type Page, type WebSocketRoute } from '@playwright/test'
 import { SYNC_SOCKETS } from './ports.ts'
 
@@ -6,17 +6,17 @@ type Spend = { amountMinor: number; paidBy: string; among?: string[]; descriptio
 
 export async function ready(page: Page) {
   await page.goto('/')
-  await page.waitForFunction(() => window.tally !== undefined)
+  await page.waitForFunction(() => window.chit !== undefined)
 }
 
 export async function seed(page: Page, group: { name: string; you: string; others: string[]; spends: Spend[] }): Promise<string> {
   await ready(page)
   const id = await page.evaluate(async ({ name, you, others, spends }) => {
-    const tally = window.tally
-    if (tally === undefined) throw new Error('no dev hook')
-    const created = await tally.create(name, 'EUR', you)
-    for (const other of others) await tally.member(other)
-    for (const spend of spends) await tally.spend(spend)
+    const chit = window.chit
+    if (chit === undefined) throw new Error('no dev hook')
+    const created = await chit.create(name, 'EUR', you)
+    for (const other of others) await chit.member(other)
+    for (const spend of spends) await chit.spend(spend)
     return created
   }, group)
   await expect(page.locator('h1')).toHaveText(group.name)
@@ -173,12 +173,12 @@ export async function twoPhones(browser: Browser) {
   const tNet = await link(theo)
   await seed(a, { name: 'Lisbon, March', you: 'Aleks R.', others: ['Theo B.'], spends: [] })
   await expect(a.locator('[data-sync-footer]')).toHaveText('Up to date')
-  const invite = await a.evaluate(() => window.tally?.invite('Theo B.'))
+  const invite = await a.evaluate(() => window.chit?.invite('Theo B.'))
   if (invite === undefined) throw new Error('no invite')
   // The server learns the invite from the record before anyone can redeem it (ADR-0019).
   await expect(a.locator('[data-sync-footer]')).toHaveText('Up to date')
   await ready(t)
-  expect(await t.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
+  expect(await t.evaluate((url) => window.chit?.join(url), invite)).toBe('joined')
   await expect(t.locator('h1')).toHaveText('Lisbon, March')
   return { a, t, aNet, tNet, close: async () => Promise.all([aleks.close(), theo.close()]) }
 }

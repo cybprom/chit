@@ -20,7 +20,7 @@ export function refusedCopy(reason: Refusal, held: number, group: string): Refus
         fix: { kind: 'ask', label: 'Ask for a new link' },
       }
     case 'protocol':
-      return { title, body: 'This version of Tally is too old for the group’s server. Update Tally and what you added will send.', fix: { kind: 'update', label: 'Update Tally' } }
+      return { title, body: 'This version of Chit is too old for the group’s server. Update Chit and what you added will send.', fix: { kind: 'update', label: 'Update Chit' } }
     case 'mismatch':
       return { title, body: 'This phone and the server disagree about what was saved. What you added stays on this phone.', fix: null }
     // Removed by its own member: a removed key never syncs again, so no fix (ADR-0022).
@@ -32,4 +32,4 @@ export function refusedCopy(reason: Refusal, held: number, group: string): Refus
 // With nothing held, nothing can be lost: a footer line, hollow (state 07 folded to words).
 export const REFUSED_LINE = 'This phone can’t sync with the group'
 
-export const askForLinkMessage = (group: string): string => `Hi, Tally can’t sync my phone in ${group} any more. Could you send me a new invite link?`
+export const askForLinkMessage = (group: string): string => `Hi, Chit can’t sync my phone in ${group} any more. Could you send me a new invite link?`

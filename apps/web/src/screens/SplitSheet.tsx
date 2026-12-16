@@ -10,7 +10,7 @@ import { Command } from '../ui/Command.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { SheetFrame, useSheetClose } from '../ui/Sheet.tsx'
-import { PersonCell, Progress, Segments, SmallInput, Tally } from '../ui/SheetParts.tsx'
+import { PersonCell, Progress, Segments, SmallInput, RunningTotal } from '../ui/SheetParts.tsx'
 import { Tick } from '../ui/Toggle.tsx'
 import { Sentence, Words } from '../ui/Words.tsx'
 import {
@@ -125,7 +125,7 @@ function ByAmount({ people, me, draft, amountMinor, digits, onChange }: { people
           <AmountRow key={p.id} person={p} last={i === people.length - 1} value={draft.amounts[p.id] ?? ''} placeholder={amount(0, digits)} onType={(text) => onChange({ ...draft, amounts: { ...draft.amounts, [p.id]: typed(text, digits) } })} />
         ))}
       </ul>
-      <Tally
+      <RunningTotal
         left={[{ figure: amount(amountMinor - gap, digits) }, ' of ', { figure: amount(amountMinor, digits) }, ' assigned']}
         gap={gap === 0 ? null : [left, gap > 0 ? ' to go' : ' over']}
       >
@@ -135,7 +135,7 @@ function ByAmount({ people, me, draft, amountMinor, digits, onChange }: { people
             <Sentence parts={fill} />
           </button>
         )}
-      </Tally>
+      </RunningTotal>
     </>
   )
 }
@@ -180,7 +180,7 @@ function ByPercent({ people, draft, amountMinor, digits, shares, onChange }: { p
           )
         })}
       </ul>
-      <Tally
+      <RunningTotal
         left={[{ figure: `${percentText(WHOLE - gap)}%` }, ' of ', { figure: amount(amountMinor, digits) }]}
         gap={gap === 0 ? null : [{ figure: `${percentText(Math.abs(gap))}%` }, gap > 0 ? ' to go' : ' over']}
       />

@@ -1,4 +1,4 @@
-// Renders the app icons into public/icons: the word "Tally" in Bricolage 600 --ink on --page,
+// Renders the app icons into public/icons: the word "Chit" in Bricolage 600 --ink on --page,
 // no illustration (DESIGN §10.30), from the shipped woff2 and the theme's own values.
 // Run: pnpm --filter chit-web icons
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -15,10 +15,10 @@ const font = readFileSync(new URL('public/fonts/bricolage-grotesque/bricolage-gr
 
 // `width`: the word's share of the icon. A maskable icon keeps it inside the central safe circle.
 const icons = [
-  { name: 'tally-180.png', size: 180, width: 0.72 },
-  { name: 'tally-192.png', size: 192, width: 0.72 },
-  { name: 'tally-512.png', size: 512, width: 0.72 },
-  { name: 'tally-maskable-512.png', size: 512, width: 0.56 },
+  { name: 'chit-180.png', size: 180, width: 0.72 },
+  { name: 'chit-192.png', size: 192, width: 0.72 },
+  { name: 'chit-512.png', size: 512, width: 0.72 },
+  { name: 'chit-maskable-512.png', size: 512, width: 0.56 },
 ]
 
 const html = (size: number, width: number) => `<!doctype html><style>
@@ -26,7 +26,7 @@ const html = (size: number, width: number) => `<!doctype html><style>
 html, body { margin: 0; }
 body { width: ${size}px; height: ${size}px; display: grid; place-items: center; background: ${token('--color-page')}; }
 span { font: 600 100px B; color: ${token('--ink')}; white-space: nowrap; }
-</style><span>Tally</span><script>
+</style><span>Chit</span><script>
 document.fonts.ready.then(() => {
   const s = document.querySelector('span');
   s.style.fontSize = (100 * ${size * width} / s.getBoundingClientRect().width) + 'px';

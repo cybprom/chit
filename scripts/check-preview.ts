@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const MARKERS = ['tally-preview-build', '/diagnostics']
+const MARKERS = ['chit-preview-build', '/diagnostics']
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? files(join(dir, name)) : [join(dir, name)]))
 
@@ -35,7 +35,7 @@ function main(): void {
     console.log(`${dist} has no preview-only code`)
     return
   }
-  const root = mkdtempSync(join(tmpdir(), 'tally-web-'))
+  const root = mkdtempSync(join(tmpdir(), 'chit-web-'))
   try {
     build(web, join(root, 'production'), false)
     build(web, join(root, 'preview'), true)

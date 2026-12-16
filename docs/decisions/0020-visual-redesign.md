@@ -31,11 +31,11 @@ traits behind that reading, as recorded here:
 None of these is a defect in the rules about *what* gets a signal. Those survived every
 screen. The problem was what the screens looked like.
 
-The redesign explored eight directions in `design-reference/tally-design.pen` (Paper
+The redesign explored eight directions in `design-reference/chit-design.pen` (Paper
 Ledger, Daylight, Kitchen Table, After Dinner, Bands, Plain Words, Timetable, Swatches),
 took two further (Daylight+, Kitchen Table+), refined one (Kitchen Table v3), and finished
-it as "Tally — Kitchen Table, final", two boards of named frames with
-`design-reference/tally-flows.md` and a token board, `13-tokens`.
+it as "Chit — Kitchen Table, final", two boards of named frames with
+`design-reference/chit-flows.md` and a token board, `13-tokens`.
 
 ## Options
 

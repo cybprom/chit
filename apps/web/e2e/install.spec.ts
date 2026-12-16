@@ -8,7 +8,7 @@ import { seed } from './seed.ts'
 import { tap, typeInto } from './touch.ts'
 
 const ME = 'Aleks R.'
-const TITLE = 'Add Tally to your Home Screen'
+const TITLE = 'Add Chit to your Home Screen'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const card = (page: Page) => page.getByRole('region', { name: TITLE })
 
@@ -80,7 +80,7 @@ test.describe('Android', () => {
     await offer(page)
     await expect(card(page)).toBeVisible()
     await expect(card(page)).toContainText('So this phone keeps your entries safe. It opens like any other app.')
-    await expect(card(page).getByRole('button')).toHaveText(['Install Tally', 'Not now'])
+    await expect(card(page).getByRole('button')).toHaveText(['Install Chit', 'Not now'])
     // Quiet: nothing in it is terracotta or the dark card (DESIGN §10.45, assertions 02, 07).
     expect((await moveElements(page)).some((p) => p.text.includes(TITLE))).toBe(false)
     await expect(page.locator('[data-attend]')).toHaveCount(0)
@@ -89,10 +89,10 @@ test.describe('Android', () => {
     await page.reload()
     await offer(page)
     await expect(card(page)).toBeVisible()
-    expect(await expectFocusRings(page, 7)).toEqual(['Groups', 'IYou and one friend', 'See all', 'YYou paid9.00', 'Install Tally', 'Not now', 'Add'])
+    expect(await expectFocusRings(page, 7)).toEqual(['Groups', 'IYou and one friend', 'See all', 'YYou paid9.00', 'Install Chit', 'Not now', 'Add'])
     for (const b of await card(page).getByRole('button').all()) expect((await b.boundingBox())?.height).toBeGreaterThanOrEqual(44)
 
-    await tap(page, button(page, 'Install Tally'))
+    await tap(page, button(page, 'Install Chit'))
     await expect(card(page)).toHaveCount(0)
     expect(await page.evaluate(() => window.prompted)).toBe(1)
     await expect.poll(() => kept(page)).toContain('"installed":true')
@@ -145,7 +145,7 @@ test.describe('Android', () => {
 
 test.describe('iPhone, any browser', () => {
   test.skip(({ browserName }) => browserName !== 'webkit', 'the iPhone project')
-  const FIRST = 'On iPhone? Add Tally to your Home Screen first'
+  const FIRST = 'On iPhone? Add Chit to your Home Screen first'
   const first = (page: Page) => page.getByRole('button', { name: new RegExp(`^${FIRST.replace('?', '\\?')}`) })
 
   test('with no groups yet, first run and the empty list offer installing first; the steps say “your browser”', async ({ page }) => {
@@ -176,7 +176,7 @@ test.describe('iPhone, any browser', () => {
     await tap(page, button(page, 'Show me how'))
     const guide = page.getByRole('dialog', { name: 'The Home Screen app starts fresh' })
     await expect(guide).toHaveCSS('translate', 'none')
-    await expect(guide.locator('li')).toHaveText([/^1Wait until it says “Up to date”/, /^2Add Tally to your Home Screen/, /^3Here, copy your move link/, /^4In the Home Screen app, paste it/])
+    await expect(guide.locator('li')).toHaveText([/^1Wait until it says “Up to date”/, /^2Add Chit to your Home Screen/, /^3Here, copy your move link/, /^4In the Home Screen app, paste it/])
     await expect(guide).not.toContainText('Safari')
     await expectScreenAssertions(page)
     await tap(page, guide.getByRole('button', { name: 'Start', exact: true }))

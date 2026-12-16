@@ -1,6 +1,6 @@
 # ARCHITECTURE.md
 
-How Tally is built. What it looks like is DESIGN.md. Why each choice was made is
+How `chit`, the ledger core, and Chit, the app, are built. What it looks like is DESIGN.md. Why each choice was made is
 docs/decisions/. This file is the map and the list of things that must stay true.
 
 ## 1. Two deliverables
@@ -10,7 +10,8 @@ docs/decisions/. This file is the map and the list of things that must stay true
    Native's standard build transform, the same as any RN library. `pnpm check:hermes`
    verifies it: it applies an equivalent transform, runs the convergence workload under
    Hermes and Node, and fails unless both produce the same views.
-2. **Tally** — a PWA expense splitter that exists to prove `chit` works.
+2. **Chit, the app** — a PWA expense splitter that exists to prove the core works. In these
+   docs `chit` in code type is the core and Chit is the app.
 
 Plus a small sync server. The server is a relay with an auth boundary, not a source of
 truth for merge decisions.

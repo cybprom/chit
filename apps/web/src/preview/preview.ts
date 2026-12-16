@@ -1,7 +1,7 @@
 // Preview builds only (VITE_PREVIEW=1, `pnpm deploy:preview`), for testing storage risk on a
 // real phone. Every use sits behind an inline VITE_PREVIEW test, so a production build drops
 // this module; scripts/check-preview.ts fails if the marker below reaches one.
-export const PREVIEW_MARKER = 'tally-preview-build'
+export const PREVIEW_MARKER = 'chit-preview-build'
 
 const MINUTE = 60_000
 

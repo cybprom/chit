@@ -38,14 +38,14 @@ storage of its own (DESIGN §10.45), so it is a device of its own.
 
 ## Decision
 A.
-- **The lock.** `tally:writer`, exclusive. Until a tab holds it, the device never opens
+- **The lock.** `chit:writer`, exclusive. Until a tab holds it, the device never opens
   IndexedDB, the key, a replica or a socket.
 - **Opening a tab.** A tab asks for the lock and waits briefly (a short grace, 500 ms),
-  not forever. A tab that is not granted the lock shows "Tally is open somewhere else"
+  not forever. A tab that is not granted the lock shows "Chit is open somewhere else"
   (DESIGN §10.46) and does not queue for it. That way, reloading the active tab finds the
   lock free again: during the grace its old page releases the lock, and no waiting tab
   can take it in between.
-- **"Use Tally here".**
+- **"Use Chit here".**
   1. The asking tab posts `take` on the channel.
   2. The holder answers `ack` at once and stops its sync drivers and join retries.
   3. The holder waits until no write is in progress. A write that has reached storage
@@ -58,7 +58,7 @@ A.
   open carries over.
 - **Losing the lock.** A stolen holder sees its lock request reject and stops. Its
   storage is wrapped. Before every `append` and `setMeta` it asks `navigator.locks.query()`
-  whether this tab still holds `tally:writer`. Each tab holds a second, unique lock, so it
+  whether this tab still holds `chit:writer`. Each tab holds a second, unique lock, so it
   can recognise its own `clientId` in the result. A write from a tab that no longer
   holds the lock is refused before IndexedDB sees it. The core's order (storage before
   set, ADR-0010) means a refused write leaves the replica unchanged.

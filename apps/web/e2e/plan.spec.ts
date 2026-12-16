@@ -29,7 +29,7 @@ test.describe('the action view (09-settle-1-action-view)', () => {
     await expect(others.locator('li')).toHaveCount(4)
     for (const text of await others.locator('li').allTextContents()) expect(text).toMatch(/^[A-Z]{2}\S+ pays \S+\d+\.\d{2}$/)
     expect((await moveElements(page)).map((p) => [p.tag, p.fill, p.text])).toEqual([['BUTTON', 'terracotta', 'I’ve sent Nkem 22.20']])
-    await expect(page.getByText('Tally doesn’t move money. Nkem confirms when it arrives.')).toBeVisible()
+    await expect(page.getByText('Chit doesn’t move money. Nkem confirms when it arrives.')).toBeVisible()
     await expect(page.locator(footer)).toBeVisible()
     await expectScreenAssertions(page)
     expect(await darkCards(page)).toEqual([])

@@ -115,12 +115,12 @@ test.describe('group history (05-history-*)', () => {
   test('See all opens every expense under the date it was given, newest first; a row opens its detail', async ({ page }) => {
     await seed(page, { ...SKI, spends: [] })
     await page.evaluate(async () => {
-      const tally = window.tally
-      if (tally === undefined) throw new Error('no dev hook')
-      await tally.spend({ amountMinor: 2560, paidBy: 'Inés R.', description: 'Tram passes', date: '2026-03-05' })
-      await tally.spend({ amountMinor: 12000, paidBy: 'Maya O.', among: ['Aleks R.', 'Maya O.', 'Theo B.'], description: 'Boat ticket', date: '2026-03-07' })
-      await tally.spend({ amountMinor: 4250, paidBy: 'Aleks R.', description: 'Fondue night', date: '2026-03-07' })
-      await tally.remove('Tram passes')
+      const chit = window.chit
+      if (chit === undefined) throw new Error('no dev hook')
+      await chit.spend({ amountMinor: 2560, paidBy: 'Inés R.', description: 'Tram passes', date: '2026-03-05' })
+      await chit.spend({ amountMinor: 12000, paidBy: 'Maya O.', among: ['Aleks R.', 'Maya O.', 'Theo B.'], description: 'Boat ticket', date: '2026-03-07' })
+      await chit.spend({ amountMinor: 4250, paidBy: 'Aleks R.', description: 'Fondue night', date: '2026-03-07' })
+      await chit.remove('Tram passes')
     })
     await tap(page, page.getByRole('link', { name: 'See all' }))
     await expect(page).toHaveURL(/\/history$/)
@@ -150,7 +150,7 @@ test.describe('group history (05-history-*)', () => {
     await expect(page.locator(footer)).toHaveText('Up to date')
     await network.cut()
     await expect(page.locator(footer)).toHaveText('Saved on this phone')
-    await page.evaluate(() => window.tally?.spend({ amountMinor: 1100, paidBy: 'Aleks R.', description: 'Taxi', date: '2026-03-07' }))
+    await page.evaluate(() => window.chit?.spend({ amountMinor: 1100, paidBy: 'Aleks R.', description: 'Taxi', date: '2026-03-07' }))
     await tap(page, page.getByRole('link', { name: 'See all' }))
     const taxi = page.locator('main li', { hasText: 'Taxi' })
     await expect(taxi).toHaveText('YTaxiYou paid · not sent yet11.00')

@@ -1,6 +1,6 @@
-// "Update Tally" (state 07, protocol): the one place the waiting worker is told to take
+// "Update Chit" (state 07, protocol): the one place the waiting worker is told to take
 // over at once (ADR-0011 amendment); then the page reloads on the new version.
-export async function updateTally(): Promise<void> {
+export async function updateApp(): Promise<void> {
   const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
   await registration?.update().catch(() => undefined)
   const installing = registration?.installing

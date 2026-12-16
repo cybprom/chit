@@ -170,7 +170,7 @@ cancelled", "This link was cancelled. Ask Priya for a new one; …", with the sa
 "Ask Priya for a new link" as an expired link.
 
 I lost because it misled the people a cancel is mostly for: the real invitee holding an
-old link waited, and after a day was told to ask the inviter to open Tally, which cannot
+old link waited, and after a day was told to ask the inviter to open Chit, which cannot
 help. Telling a stranger that a link is dead gives away nothing worth keeping. The sentence
 names no one as having cancelled it, because whoever cancelled may not be the inviter.
 

@@ -1,17 +1,17 @@
 # DESIGN.md
 
-The single authority for what Tally looks like. If the question is "what does this look
+The single authority for what Chit looks like. If the question is "what does this look
 like", the answer is here. If it is "how is this built", it is in ARCHITECTURE.md.
 
 This is the Kitchen Table design (ADR-0020). It replaces the earlier dark design in
 full. The rules in §4 are carried over from that design; the look is new.
 
 **Precedence, highest first:** tokens (§1–3) → rules and assertions (§4–5) → this file's
-other sections → `design-reference/tally-flows.md` → the `.pen` file → frame PNGs.
+other sections → `design-reference/chit-flows.md` → the `.pen` file → frame PNGs.
 Where a frame disagrees with a token or a rule, the frame is wrong.
 
 **Source of the tokens.** Every value in §1–§3 is copied from frame `13-tokens` in
-`design-reference/tally-design.pen`. Where this file and that frame disagree, this file
+`design-reference/chit-design.pen`. Where this file and that frame disagree, this file
 has a copying error: fix the copy, do not change the value.
 
 ## Find it fast
@@ -587,9 +587,9 @@ FROM 768     the same centred column, with the breadcrumb top bar
              back. Forms keep Cancel. First run has no bar at any
              width: its trail would be one crumb that leads nowhere.
              Never a second pane (§10.22)
-TRAILS       a screen inside a group: Tally / Groups / {group} / {screen},
+TRAILS       a screen inside a group: Chit / Groups / {group} / {screen},
              deeper screens adding their parent ({expense}, Settle up);
-             joining through a link: Tally / Join; "Tally is open
+             joining through a link: Chit / Join; "Chit is open
              somewhere else" has no bar, as first run; a sheet has no
              trail of its own (owner, 2026-12-16)
 ```
@@ -831,8 +831,8 @@ REASON        BODY                                                         FIX
 unauthorized  The server doesn’t know this phone in Ski house, Jan any     Ask for a new link
               more. What you added is safe on this phone. Ask someone      (OS share sheet)
               for a new invite link: once you join again, it sends.
-protocol      This version of Tally is too old for the group’s server.     Update Tally (the
-              Update Tally and what you added will send.                   waiting worker, reload)
+protocol      This version of Chit is too old for the group’s server.      Update Chit (the
+              Update Chit and what you added will send.                    waiting worker, reload)
 mismatch      This phone and the server disagree about what was saved.     none
               What you added stays on this phone.
 revoked       This phone was removed from Ski house, Jan. What you added    none
@@ -1089,8 +1089,8 @@ own digit widths: in Linux Chromium its tabular digits set up to a pixel apart a
 | `5` and `4` in `5 people`, `Settle 5 balances`, `4 groups need you` | Roboto Flex `type-figure-plain` | a count in a label or row changes in place (assertion 25); the words stay Bricolage |
 | `23` in `Sat 23 Jan` on a row, in Recent or history | Roboto Flex `type-figure-plain` | a date in a list aligns with the rows around it (assertion 25) |
 | `3`, `7` in `3 held offline`, `Catching up, 3 of 7` | Roboto Flex `type-figure-plain` | the sync count changes in place (assertion 25) |
-| `tally.app/j#…`, an invite link | Bricolage `type-body`, zero tracking, breaking anywhere | a machine string, never cut; the frames' Roboto Flex set it too tight (owner, 2026-11-26) |
-| `tally.app/m#…`, a move link | Bricolage `type-body`, zero tracking, one line cut in the middle: start…end | the exception for links (owner, 2026-12-12): a move link holds one invite per group, about 550 characters at nine groups, and shown whole it would run to a dozen lines. Its ends tell two links apart; Copy and Share always send it whole |
+| `chit.ilerioluwa.com/j#…`, an invite link | Bricolage `type-body`, zero tracking, breaking anywhere | a machine string, never cut; the frames' Roboto Flex set it too tight (owner, 2026-11-26) |
+| `chit.ilerioluwa.com/m#…`, a move link | Bricolage `type-body`, zero tracking, one line cut in the middle: start…end | the exception for links (owner, 2026-12-12): a move link holds one invite per group, about 550 characters at nine groups, and shown whole it would run to a dozen lines. Its ends tell two links apart; Copy and Share always send it whole |
 | `1` … `31` in the WHEN calendar, `2026` under a month | Roboto Flex | a grid of digits to pick from |
 | `You owe`, `Recent`, `Your move`, `Needs you` | Bricolage `type-section-label` | section label |
 | `people`, `so far`, `Settle … balances`, `groups need you` | Bricolage | the words of a phrase; its digits are above |
@@ -1262,22 +1262,23 @@ Record the result in the commit that adds the fonts.
 
 ## 9. Screen index
 
-The frames live in `design-reference/tally-design.pen` on two boards, "Tally — Kitchen
+The frames live in `design-reference/chit-design.pen` on two boards, "Chit — Kitchen
 Table, final · part 1" and "… part 2", and export as `design-reference/<frame>.png`.
-`design-reference/tally-flows.md` lists every frame in flow order and the rules they
+`design-reference/chit-flows.md` lists every frame in flow order and the rules they
 follow. The other boards in the `.pen` (Directions 1–8, 02+, 03+, 03++) are the
 exploration that led here (ADR-0020); nothing is built from them.
 
-**How to read a design question:** `tally-flows.md` first, for the flow and what is
+**How to read a design question:** `chit-flows.md` first, for the flow and what is
 tapped; then the `.pen` file as text (it is JSON) for exact labels and structure; then the
-PNG for how it looks. Never pixel-match, never sample a colour from a PNG.
+PNG for how it looks. Never pixel-match, never sample a colour from a PNG. PNGs exported
+before 2026-12-16 show the app's old name; the `.pen` file has the new one.
 
 A hollow ring on a frame (a node named "Tap") marks what is tapped to reach the next frame.
 It is an annotation, not UI.
 
 | Flow | Frames | What it is for | Known wrong or invented |
 |---|---|---|---|
-| 01 First run | `01-first-run-name-empty`, `-filled` | One question: what people call you. Inactive command names what is missing | Field text 18px (not a token); "Tally" wordmark at 15/600 `--ink-secondary` has no role; the keyboard is the OS |
+| 01 First run | `01-first-run-name-empty`, `-filled` | One question: what people call you. Inactive command names what is missing | Field text 18px (not a token); "Chit" wordmark at 15/600 `--ink-secondary` has no role; the keyboard is the OS |
 | 02 Groups | `02-groups-list-default`, `-empty`, `-four-need-you-1-collapsed`, `-2-expanded`, `-3-opens-ski-house` | Which groups need me (wash rows), what is contested (dark card), what ticks along, what is settled (one folded row). The four-group cap: expanded, only the summary row keeps the wash | Figures at 20 and 24 (not tokens); Lisbon is contested and I owe Theo there, yet it shows only as the dark card (§10.19); "I have an invite link" leads nowhere drawn (§10.3) |
 | 03 Create group | `03-create-group-empty` → `-missing-people` → `-adding-people` → `-editing-name` → `-ready`; `-currency` | Offline creation, names before phones, names editable in place, currency on a sheet. A group needs at least one person besides you | The second "Cancel" in the top bar is an invisible spacer: do not build it; currency suggestion reasons ("Common for ski trips you've logged") are invented copy that need history the app does not keep |
 | 04 Invite, edit name, join | `04-invite-1` … `-6`; `04-edit-name-1` … `-3`; `04-join-1` … `-7` | Where an invite is issued (People, person sheet, share), renaming someone before they join, joining under a chosen name, waiting with no signal, an expired link, the line others see when a phone joins ("…joined from Priya's invite while you were away") | `04-invite-4-share-link` draws its own app grid; build the OS share sheet with a copy-link fallback instead (§10.5); its note "stops working once Theo has joined" is false (a link works until it expires and a second phone may join through it, ADR-0019); `04-invite-5-message-compose` is the OS messaging app; "Theo's phone" pills are annotations; `04-join-1` presents the expense count as current (§10.15); "Not Theo?" and "Ask Priya for a new link" lead nowhere drawn (§10.3); who may rename another member (§10.6) |
@@ -1536,7 +1537,7 @@ For each: what is missing, and the principle that should guide the choice.
     this week" on the group list is such an age.
 
 30. **App icon, splash screen, manifest colours.** Principle: `--page` background, the word
-    "Tally" in Bricolage 600 `--ink`. No illustration.
+    "Chit" in Bricolage 600 `--ink`. No illustration.
 31. **Forced colours, dark OS theme, reduced transparency.** Light-only is decided
     (ADR-0020). Principle: `color-scheme: light`; do not respond to `prefers-color-scheme:
     dark`; do not fight `forced-colors`; under `prefers-reduced-transparency` the screen
@@ -1601,12 +1602,12 @@ For each: what is missing, and the principle that should guide the choice.
     (People, person sheet), a quiet "Remind Theo" opens the OS share sheet (Web Share API)
     with a message naming the amount and the group; "Copy" where sharing is unavailable,
     as invites do (§10.5). Never terracotta: money owed to me needs the other person
-    (assertion 05). Tally sends no reminders itself.
+    (assertion 05). Chit sends no reminders itself.
 38. **An invite link the server does not know yet. Decided (owner, 2026-11-26); not
     drawn.** The joining screen keeps waiting quietly and retries by itself, with no
     spinner and no retry button. Counted from when the invite was made (the date in the
     link): from 1 day it adds "This link starts working once Nkem's phone has had signal.
-    Ask Nkem to open Tally."; from 7 days, "…, or ask Nkem for a new link." Nkem is the
+    Ask Nkem to open Chit."; from 7 days, "…, or ask Nkem for a new link." Nkem is the
     inviter's name from the link. Only an expired link stops the wait (ADR-0007 amendment).
 39. **A join waiting for signal, on the group list. Decided (owner, 2026-11-26); not
     drawn.** A plain row: the group's name from the link, then "Waiting for signal to
@@ -1647,21 +1648,21 @@ For each: what is missing, and the principle that should guide the choice.
     (§3 Long content). With no rate on the phone the row reads "Rate · Add one ›" in
     placeholder, and the button reads "Add a rate" (assertion 24). It replaces the frame's
     line under the amount, which did not look tappable.
-45. **Adding Tally to the Home Screen. Decided (owner, 2026-12-11, -12); drawn as
+45. **Adding Chit to the Home Screen. Decided (owner, 2026-12-11, -12); drawn as
     `14-install-*`.** After this phone saves its first expense, a quiet card on the balance,
-    last above Add / Settle, offers adding Tally to the Home Screen. It is never terracotta
+    last above Add / Settle, offers adding Chit to the Home Screen. It is never terracotta
     and never the dark card. Dismissed or installed, it stays gone on this phone. Inside the
     installed app nothing about installing shows: no card, no row, no line on the
-    storage-risk card. On both phones the card reads "Add Tally to your Home Screen", "So
+    storage-risk card. On both phones the card reads "Add Chit to your Home Screen", "So
     this phone keeps your entries safe. It opens like any other app." "Not now" is its only
     dismiss, with no ×. Your own person sheet keeps a quiet "Add to Home Screen" row ("So
-    this phone keeps your entries safe") under "Edit your name" until Tally is installed;
+    this phone keeps your entries safe") under "Edit your name" until Chit is installed;
     the rest of that sheet is as built, not as the frame copied it.
     - **Android:** shown only when the browser offers its install prompt
-      (`beforeinstallprompt`); without one, neither card nor row shows. "Install Tally" and
+      (`beforeinstallprompt`); without one, neither card nor row shows. "Install Chit" and
       the row open that prompt.
     - **iPhone, in any browser:** the Home Screen app shares no storage with the browser
-      (tested on iOS 18.4, Safari and Chrome): installed Tally starts empty, like a new
+      (tested on iOS 18.4, Safari and Chrome): installed Chit starts empty, like a new
       phone. The guide says "your browser", never a browser's name; the browser screens in
       the frames are an example. With groups, it moves them with one move link ("Move to
       another phone", built first). With none, it says to install before adding anything.
@@ -1671,15 +1672,15 @@ For each: what is missing, and the principle that should guide the choice.
       (assertion 20). The card's radius is `--radius-row`, as quiet cards are.
     - **Storage risk (`10-sync-5`):** when the storage-risk card shows, the install card
       does not. On Android, not installed, the dark card gains a line pointing to the guide
-      ("Adding Tally to your Home Screen helps this phone keep them.", "Show me how"); on
+      ("Adding Chit to your Home Screen helps this phone keep them.", "Show me how"); on
       iPhone the line reads "Get signal to send them." No divider above the line: there is
       no hairline token on the dark card.
 
-46. **Tally open in another tab. Decided (owner, 2026-12-16); not drawn.** Only one tab or
+46. **Chit open in another tab. Decided (owner, 2026-12-16); not drawn.** Only one tab or
     window writes at a time (ADR-0023). Every other one, and the one that hands over, shows
-    `04-join-6`'s quiet layout with no icon: "Tally is open somewhere else", then "Tally
+    `04-join-6`'s quiet layout with no icon: "Chit is open somewhere else", then "Chit
     runs in one tab or window at a time on this phone, so nothing you add gets mixed up.",
-    and one confirm-style button, ink outlined, "Use Tally here". No terracotta, no dark
+    and one confirm-style button, ink outlined, "Use Chit here". No terracotta, no dark
     card, no footer (a sync state shown there would be stale), and never called an error.
     Before a tab knows which it is, it renders `--page` and nothing else (§10.10).
 

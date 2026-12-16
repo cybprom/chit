@@ -2,7 +2,7 @@
 // (src/preview/). Its own Worker and address, never production (`pnpm deploy:preview`).
 {
   "$schema": "../server/node_modules/wrangler/config-schema.json",
-  "name": "tally-preview",
+  "name": "chit-preview",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist-preview",

@@ -51,7 +51,7 @@ async function phone(context: BrowserContext, fakes: Fakes = {}) {
 // A group's balance, with the console hook loaded (it is imported lazily).
 async function open(page: Page, id: string) {
   await page.goto(`/g/${id}`)
-  await page.waitForFunction(() => window.tally !== undefined)
+  await page.waitForFunction(() => window.chit !== undefined)
 }
 
 const setOffset = (page: Page, ms: number) => page.evaluate((ms) => localStorage.setItem('offset', String(ms)), ms)
@@ -64,7 +64,7 @@ async function heldFor(page: Page, net: Awaited<ReturnType<typeof link>>, ago: n
   await net.cut()
   await expect(page.locator(footer)).not.toHaveText('Up to date')
   await setOffset(page, -ago)
-  for (let i = 0; i < count; i++) await page.evaluate((n) => window.tally?.spend({ amountMinor: 1000 + n, paidBy: 'Aleks R.', description: `Held ${n}` }), i)
+  for (let i = 0; i < count; i++) await page.evaluate((n) => window.chit?.spend({ amountMinor: 1000 + n, paidBy: 'Aleks R.', description: `Held ${n}` }), i)
   await setOffset(page, 0)
   await open(page, id)
   await expect(page.locator('h1')).toHaveText('Ski house, Jan')
@@ -138,9 +138,9 @@ test.describe('when state 06 shows', () => {
     expect(await page.evaluate(() => localStorage.getItem('asked'))).toBeNull()
     await seed(page, { name: 'Porto', you: ME, others: ['Inés R.'], spends: [{ amountMinor: 900, paidBy: 'Aleks R.' }] })
     await expect.poll(() => page.evaluate(() => localStorage.getItem('asked'))).toBe('1')
-    await page.evaluate(() => window.tally?.spend({ amountMinor: 500, paidBy: 'Aleks R.' }))
+    await page.evaluate(() => window.chit?.spend({ amountMinor: 500, paidBy: 'Aleks R.' }))
     await page.reload()
-    await page.evaluate(() => window.tally?.spend({ amountMinor: 700, paidBy: 'Aleks R.' }))
+    await page.evaluate(() => window.chit?.spend({ amountMinor: 700, paidBy: 'Aleks R.' }))
     expect(await page.evaluate(() => localStorage.getItem('asked'))).toBe('1')
     const stored = await page.evaluate(
       () =>
@@ -164,8 +164,8 @@ test.describe('when state 06 shows', () => {
     const id = await heldFor(page, net, 25 * HOUR)
     const download = page.waitForEvent('download')
     await tap(page, button(page, 'Save a copy'))
-    const saved = JSON.parse(await readFile((await (await download).path()) ?? '', 'utf8')) as { tally: number; group: string; records: unknown[] }
-    expect(saved.tally).toBe(1)
+    const saved = JSON.parse(await readFile((await (await download).path()) ?? '', 'utf8')) as { chit: number; group: string; records: unknown[] }
+    expect(saved.chit).toBe(1)
     expect(saved.group).toBe(id)
     // Seeded through the console, so the first-run question is still open.
     await page.goto('/')
@@ -185,8 +185,8 @@ test.describe('the line about installing (DESIGN §10.45)', () => {
     await expect(card(page)).toBeVisible()
     await expect(card(page)).not.toContainText('Home Screen')
     await offer(page)
-    await expect(card(page)).toContainText('Adding Tally to your Home Screen helps this phone keep them.')
-    await expect(page.getByRole('region', { name: 'Add Tally to your Home Screen' })).toHaveCount(0)
+    await expect(card(page)).toContainText('Adding Chit to your Home Screen helps this phone keep them.')
+    await expect(page.getByRole('region', { name: 'Add Chit to your Home Screen' })).toHaveCount(0)
     await tap(page, card(page).getByRole('button', { name: 'Show me how' }))
     expect(await page.evaluate(() => window.prompted)).toBe(1)
     await context.close()
@@ -208,23 +208,23 @@ async function twoOfMine(browser: Browser) {
   const one = await phone(await browser.newContext())
   const id = await seed(one.page, { name: 'Ski house, Jan', you: ME, others: ['Theo B.'], spends: [] })
   await expect(one.page.locator(footer)).toHaveText('Up to date')
-  const invite = await one.page.evaluate((me) => window.tally?.invite(me), ME)
+  const invite = await one.page.evaluate((me) => window.chit?.invite(me), ME)
   if (invite === undefined) throw new Error('no invite')
   await expect(one.page.locator(footer)).toHaveText('Up to date')
   const two = await phone(await browser.newContext())
   await ready(two.page)
-  expect(await two.page.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
+  expect(await two.page.evaluate((url) => window.chit?.join(url), invite)).toBe('joined')
   await open(two.page, id)
   await expect(two.page.locator(footer)).toHaveText('Up to date')
   await one.net.cut()
-  for (const [n, description] of ['Ski pass', 'Fondue'].entries()) await one.page.evaluate(({ n, description }) => window.tally?.spend({ amountMinor: 4000 + n, paidBy: 'Aleks R.', description }), { n, description })
+  for (const [n, description] of ['Ski pass', 'Fondue'].entries()) await one.page.evaluate(({ n, description }) => window.chit?.spend({ amountMinor: 4000 + n, paidBy: 'Aleks R.', description }), { n, description })
   await expect(one.page.locator(footer)).toHaveText('2 held offline')
   return { one, two, id }
 }
 
 async function saveCopy(page: Page): Promise<string> {
   const download = page.waitForEvent('download')
-  await page.evaluate(() => window.tally?.saveCopy())
+  await page.evaluate(() => window.chit?.saveCopy())
   return (await (await download).path()) ?? ''
 }
 
@@ -246,7 +246,7 @@ test.describe('a saved copy brought back', () => {
     const outcome = await bringBack(two.page, file)
     await expect(outcome).toHaveText('Added 2 from your copy. They send like anything else.')
     await open(two.page, id)
-    expect((await two.page.evaluate(() => window.tally?.expenses()))?.map((e) => e.description).sort()).toEqual(['Fondue', 'Ski pass'])
+    expect((await two.page.evaluate(() => window.chit?.expenses()))?.map((e) => e.description).sort()).toEqual(['Fondue', 'Ski pass'])
     // The server took them from the other phone (I13): the first, back in touch, has nothing held.
     one.net.restore()
     await expect(one.page.locator(footer)).toHaveText('Up to date', { timeout: 20_000 })
@@ -261,30 +261,30 @@ test.describe('a saved copy brought back', () => {
     const outcome = await bringBack(two.page, file)
     await expect(outcome).toHaveText('It adds once this phone is up to date with the group.')
     await open(two.page, id)
-    expect(await two.page.evaluate(() => window.tally?.expenses())).toEqual([])
+    expect(await two.page.evaluate(() => window.chit?.expenses())).toEqual([])
     two.net.restore()
     await expect(two.page.locator(footer)).toHaveText('Up to date', { timeout: 20_000 })
-    await expect.poll(async () => (await two.page.evaluate(() => window.tally?.expenses()))?.length).toBe(2)
+    await expect.poll(async () => (await two.page.evaluate(() => window.chit?.expenses()))?.length).toBe(2)
   })
 
   test("another member's copy adds nothing of theirs, and never gets this phone refused", async ({ browser }) => {
     const { one, id } = await twoOfMine(browser)
     const theo = await phone(await browser.newContext())
-    const invite = await one.page.evaluate(() => window.tally?.invite('Theo B.'))
+    const invite = await one.page.evaluate(() => window.chit?.invite('Theo B.'))
     if (invite === undefined) throw new Error('no invite')
     one.net.restore()
     await expect(one.page.locator(footer)).toHaveText('Up to date', { timeout: 20_000 })
     await ready(theo.page)
-    expect(await theo.page.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
+    expect(await theo.page.evaluate((url) => window.chit?.join(url), invite)).toBe('joined')
     await open(theo.page, id)
     await expect(theo.page.locator(footer)).toHaveText('Up to date')
     await theo.net.cut()
-    await theo.page.evaluate(() => window.tally?.spend({ amountMinor: 2500, paidBy: 'Theo B.', description: 'Theo’s, held' }))
+    await theo.page.evaluate(() => window.chit?.spend({ amountMinor: 2500, paidBy: 'Theo B.', description: 'Theo’s, held' }))
     const file = await saveCopy(theo.page)
     const outcome = await bringBack(one.page, file)
     await expect(outcome).toHaveText('Nothing new in that copy: this phone has all of it.')
     await open(one.page, id)
     await expect(one.page.locator(footer)).toHaveText('Up to date')
-    expect((await one.page.evaluate(() => window.tally?.expenses()))?.map((e) => e.description)).not.toContain('Theo’s, held')
+    expect((await one.page.evaluate(() => window.chit?.expenses()))?.map((e) => e.description)).not.toContain('Theo’s, held')
   })
 })

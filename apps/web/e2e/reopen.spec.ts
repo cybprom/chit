@@ -13,7 +13,7 @@ const SQUARE = 'Everyone is square€0.00Nothing owed either way.'
 async function settled(browser: Browser) {
   const phones = await twoPhones(browser)
   const { a, t } = phones
-  await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
+  await a.evaluate(() => window.chit?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
   await button(t, 'Pay Aleks 18.00').click({ timeout: 45_000 })
   await button(t, 'I’ve sent Aleks 18.00').click()
   await button(a, 'Yes, it arrived').click({ timeout: 45_000 })

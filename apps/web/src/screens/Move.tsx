@@ -100,7 +100,7 @@ export function MovePreview({ move, url }: { move: MoveLink; url: string }) {
       }
     >
       {/* As on first run: the frame's 15/600 wordmark has no role; the section label is nearest. */}
-      <p className="type-section-label text-ink-secondary">Tally</p>
+      <p className="type-section-label text-ink-secondary">Chit</p>
       <div className="flex items-center gap-10 rounded-tile bg-surface px-14 py-12">
         <span className="text-ink-secondary">
           <LinkIcon size={16} />

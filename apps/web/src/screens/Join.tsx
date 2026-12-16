@@ -44,7 +44,7 @@ const TEXT_LINK = 'focus-ring flex min-h-tap items-center justify-center gap-6 t
 
 function Wordmark() {
   // As on first run: the frame's 15/600 wordmark has no role; the section label is nearest.
-  return <p className="type-section-label text-ink-secondary">Tally</p>
+  return <p className="type-section-label text-ink-secondary">Chit</p>
 }
 
 function Stack({ link, words }: { link: InviteLink; words?: string }) {

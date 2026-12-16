@@ -380,7 +380,7 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
             { label: 'All currencies', rows: choices.rest.map((c) => ({ key: c.code, name: c.code, aside: c.name })) },
           ]}
           // The frame's "at that day's rate" would promise a historical rate; the rate is today's, fixed when added.
-          note="Paid in another currency? Tally keeps the amount you typed and converts it for everyone at the rate fixed when you add it."
+          note="Paid in another currency? Chit keeps the amount you typed and converts it for everyone at the rate fixed when you add it."
           current={code}
           onPick={(next) => {
             if (next !== code) {

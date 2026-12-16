@@ -16,7 +16,7 @@ const token = (name: string): string => {
 
 // Built pages only: the dev server's Fast Refresh needs an inline script and its own socket.
 const csp = (syncUrl: string): Plugin => ({
-  name: 'tally-csp',
+  name: 'chit-csp',
   apply: 'build',
   transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy(syncUrl) }, injectTo: 'head-prepend' }],
   generateBundle() {
@@ -38,17 +38,17 @@ export default defineConfig(({ mode }) => ({
       includeManifestIcons: false,
       injectManifest: { globPatterns: ['**/*.{html,js,css,woff2,png,svg,webmanifest}'] },
       manifest: {
-        name: 'Tally',
-        short_name: 'Tally',
+        name: 'Chit',
+        short_name: 'Chit',
         start_url: '/',
         scope: '/',
         display: 'standalone',
         background_color: token('--color-page'),
         theme_color: token('--color-page'),
         icons: [
-          { src: '/icons/tally-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/tally-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icons/tally-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icons/chit-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/chit-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/chit-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),

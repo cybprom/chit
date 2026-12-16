@@ -1,6 +1,6 @@
 # Security
 
-What Tally's sync server and `chit` defend against, what they do not, and the test that
+What the Chit app's sync server and `chit`, its core, defend against, what they do not, and the test that
 proves each claim. The model is in [ADR-0007](docs/decisions/0007-auth-model.md); the wire
 details are in ADRs [0018](docs/decisions/0018-auth-handshake.md),
 [0019](docs/decisions/0019-invite-redemption.md) and

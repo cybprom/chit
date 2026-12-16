@@ -139,8 +139,8 @@ describe('messages the share sheet fills in', () => {
   it('an invite names the group, the person and the link, last (04-invite-5)', async () => {
     const g = await skiHouse()
     const view = g.replica.getSnapshot()
-    expect(inviteMessage(view, g.id('Theo B.'), 4, 'https://x/j#abc')).toBe('Join Ski house, Jan on Tally. You’re in as Theo B., and your 4 expenses are waiting: https://x/j#abc')
-    expect(inviteMessage(view, g.id('Theo B.'), 0, 'L')).toBe('Join Ski house, Jan on Tally. You’re in as Theo B.: L')
+    expect(inviteMessage(view, g.id('Theo B.'), 4, 'https://x/j#abc')).toBe('Join Ski house, Jan on Chit. You’re in as Theo B., and your 4 expenses are waiting: https://x/j#abc')
+    expect(inviteMessage(view, g.id('Theo B.'), 0, 'L')).toBe('Join Ski house, Jan on Chit. You’re in as Theo B.: L')
     expect(inviteNote(view, g.id('Theo B.'))).toBe('This link is for Theo only. It works for 7 days.')
   })
 
@@ -155,7 +155,7 @@ describe('messages the share sheet fills in', () => {
   it('a reminder names the amount and the group, and only for someone who owes me (DESIGN §10.37)', async () => {
     const g = await skiHouse()
     const view = g.replica.getSnapshot()
-    expect(remindMessage(view, g.me, g.id('Priya S.'))).toBe('Hi Priya, a reminder from Ski house, Jan on Tally: you owe me €20.00.')
+    expect(remindMessage(view, g.me, g.id('Priya S.'))).toBe('Hi Priya, a reminder from Ski house, Jan on Chit: you owe me €20.00.')
     expect(remindMessage(view, g.me, g.id('Theo B.'))).toBeNull()
   })
 })

@@ -30,7 +30,7 @@ const hidden = (page: Page) =>
 // and the key in it are gone, and the next load is a first run. From a page of the same
 // origin that holds no connection, so no browser keeps the delete waiting.
 async function wipe(page: Page) {
-  await page.goto('/icons/tally-180.png')
+  await page.goto('/icons/chit-180.png')
   await page.evaluate(async () => {
     for (const db of await indexedDB.databases()) {
       if (db.name === undefined) continue
@@ -51,7 +51,7 @@ test('a wiped phone rejoins by a fresh invite to the same member: balances intac
   const a = await aleks.newPage()
   await link(aleks)
   const id = await seed(a, GROUP)
-  const theoUrl = await a.evaluate(() => window.tally?.invite('Theo B.'))
+  const theoUrl = await a.evaluate(() => window.chit?.invite('Theo B.'))
   if (theoUrl === undefined) throw new Error('no invite')
   await expect(a.locator(footer)).toHaveText('Up to date')
 
@@ -59,8 +59,8 @@ test('a wiped phone rejoins by a fresh invite to the same member: balances intac
   const theo = await browser.newContext()
   const t = await theo.newPage()
   await ready(t)
-  expect(await t.evaluate((url) => window.tally?.join(url), theoUrl)).toBe('joined')
-  await t.evaluate(() => window.tally?.spend({ amountMinor: 900, paidBy: 'Theo B.', among: ['Theo B.', 'Maya O.'], description: 'Ferry' }))
+  expect(await t.evaluate((url) => window.chit?.join(url), theoUrl)).toBe('joined')
+  await t.evaluate(() => window.chit?.spend({ amountMinor: 900, paidBy: 'Theo B.', among: ['Theo B.', 'Maya O.'], description: 'Ferry' }))
   await t.goto(`/g/${id}`)
   await expect(t.locator(footer)).toHaveText('Up to date', { timeout: 30_000 })
   await a.goto(`/g/${id}`)
@@ -69,7 +69,7 @@ test('a wiped phone rejoins by a fresh invite to the same member: balances intac
   const before = await balance(t)
   expect(before.headings).toContain('Overall, you owe')
   expect(before.rows.length).toBeGreaterThan(2)
-  const membersBefore = await a.evaluate(() => window.tally?.members())
+  const membersBefore = await a.evaluate(() => window.chit?.members())
   expect(membersBefore?.map((m) => m.name)).toEqual(['Aleks R.', 'Theo B.', 'Maya O.'])
 
   // Wiped: a first run, with no group and no key.
@@ -98,7 +98,7 @@ test('a wiped phone rejoins by a fresh invite to the same member: balances intac
   await expect.poll(() => balance(t)).toEqual(before)
 
   // One Theo, on both phones: the new key was bound to the old member.
-  for (const page of [a, t]) expect(await page.evaluate(() => window.tally?.members())).toEqual(membersBefore)
+  for (const page of [a, t]) expect(await page.evaluate(() => window.chit?.members())).toEqual(membersBefore)
   await a.goto(`/g/${id}/people`)
   await expect(people(a)).toHaveCount(3)
   await expect(people(a).filter({ hasText: 'Theo B.' })).toHaveCount(1)
@@ -121,14 +121,14 @@ test('a wiped phone rejoins by a fresh invite to the same member: balances intac
   const stranger = await browser.newContext()
   const s = await stranger.newPage()
   await ready(s)
-  expect(await s.evaluate((url) => window.tally?.join(url), url)).toBe('cancelled')
+  expect(await s.evaluate((url) => window.chit?.join(url), url)).toBe('cancelled')
   await stranger.close()
 
   // What the new phone writes is Theo's, and reaches Aleks.
-  await t.evaluate(() => window.tally?.spend({ amountMinor: 1200, paidBy: 'Theo B.', among: ['Aleks R.', 'Theo B.'], description: 'Pastéis' }))
+  await t.evaluate(() => window.chit?.spend({ amountMinor: 1200, paidBy: 'Theo B.', among: ['Aleks R.', 'Theo B.'], description: 'Pastéis' }))
   await a.goto(`/g/${id}`)
   await expect(a.getByText('Pastéis')).toBeVisible({ timeout: 30_000 })
-  const spends = await a.evaluate(() => window.tally?.expenses())
+  const spends = await a.evaluate(() => window.chit?.expenses())
   const theoId = membersBefore?.find((m) => m.name === 'Theo B.')?.id
   expect(spends?.find((e) => e.description === 'Pastéis')?.payers).toEqual([theoId])
   await Promise.all([aleks.close(), theo.close()])

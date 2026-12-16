@@ -181,7 +181,7 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
     await expect(currency.getByRole('button', { name: /^EUR/ })).toHaveAttribute('aria-current', 'true')
     await expect(currency.getByRole('region', { name: 'Suggested' }).locator('li')).toHaveText(['EUREuroThis group’s currency'])
     await expect(currency.getByRole('region', { name: 'All currencies' }).locator('li').first()).toHaveText(/^AED/)
-    await expect(currency).toContainText('Paid in another currency? Tally keeps the amount you typed and converts it for everyone at the rate fixed when you add it.')
+    await expect(currency).toContainText('Paid in another currency? Chit keeps the amount you typed and converts it for everyone at the rate fixed when you add it.')
     await expectScreenAssertions(page)
     await tap(page, currency.getByRole('button', { name: /^EUR/ }))
     await expect(currency).toHaveCount(0)
@@ -233,7 +233,7 @@ test.describe('add expense, its sheets (06-add-expense-sheet-*)', () => {
       at.setDate(1)
       at.setMonth(at.getMonth() - 11)
       const oldest = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-15`
-      return { oldest, dates: (await window.tally?.expenses())?.map((e) => e.date) }
+      return { oldest, dates: (await window.chit?.expenses())?.map((e) => e.date) }
     })
     expect(written.dates).toEqual([written.oldest])
   })

@@ -24,16 +24,16 @@ test('after everyone follows the plan, every phone reads square, with no row of 
     [t, 'Theo B.'],
     [p, 'Priya S.'],
   ] as const) {
-    const invite = await a.evaluate((name) => window.tally?.invite(name), who)
+    const invite = await a.evaluate((name) => window.chit?.invite(name), who)
     if (invite === undefined) throw new Error('no invite')
     await expect(a.locator('[data-sync-footer]')).toHaveText('Up to date')
     await ready(page)
-    expect(await page.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
+    expect(await page.evaluate((url) => window.chit?.join(url), invite)).toBe('joined')
     await expect(page.locator('h1')).toHaveText('Lisbon, March')
   }
   await a.evaluate(async () => {
-    await window.tally?.spend({ amountMinor: 9000, paidBy: 'Theo B.', description: 'Boat ticket' })
-    await window.tally?.spend({ amountMinor: 3000, paidBy: 'Aleks R.', among: ['Aleks R.', 'Priya S.'], description: 'Taxi' })
+    await window.chit?.spend({ amountMinor: 9000, paidBy: 'Theo B.', description: 'Boat ticket' })
+    await window.chit?.spend({ amountMinor: 3000, paidBy: 'Aleks R.', among: ['Aleks R.', 'Priya S.'], description: 'Taxi' })
   })
 
   // Each pays Theo what the plan says, from the plan.

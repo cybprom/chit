@@ -124,7 +124,7 @@ opens without redeeming. Both are ADR-0021.
 ## Amendment, 2026-12-12: one move link for every group
 
 On iPhone a Home Screen app shares no storage with the browser (GOTCHAS, owner's test on
-iOS 18.4), so installing Tally there means moving to another phone. Asking for one link
+iOS 18.4), so installing Chit there means moving to another phone. Asking for one link
 per group from each group's person sheet makes a move of nine groups nine round trips.
 
 **Options.**

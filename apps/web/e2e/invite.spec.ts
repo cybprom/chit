@@ -28,7 +28,7 @@ const toPeople = async (page: Page) => {
 }
 
 async function inviteFor(page: Page, who: string): Promise<string> {
-  const url = await page.evaluate((who) => window.tally?.invite(who), who)
+  const url = await page.evaluate((who) => window.chit?.invite(who), who)
   if (url === undefined) throw new Error('no invite')
   return url
 }
@@ -61,7 +61,7 @@ test('an invite made offline is shared as a link; Theo joins under his own name;
   const url = (await sheet.locator('[data-invite-link]').textContent()) ?? ''
   expect(url).toMatch(/\/j#[A-Za-z0-9_-]+$/)
   await sheet.getByRole('button', { name: 'Share link' }).click()
-  expect(await sent(a)).toEqual([`Join Lisbon, March on Tally. You’re in as Theo B., and your expense is waiting: ${url}`])
+  expect(await sent(a)).toEqual([`Join Lisbon, March on Chit. You’re in as Theo B., and your expense is waiting: ${url}`])
   await sheet.getByRole('button', { name: 'Copy' }).click()
   await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible()
   await expectScreenAssertions(a)
@@ -125,7 +125,7 @@ test('an invite made offline is shared as a link; Theo joins under his own name;
 
   // Remind: Theo owes Aleks 18.00; the share sheet gets the amount and the group (DESIGN §10.37).
   await a.getByRole('button', { name: 'Remind Theo' }).click()
-  expect((await sent(a)).at(-1)).toBe('Hi Theo, a reminder from Lisbon, March on Tally: you owe me €18.00.')
+  expect((await sent(a)).at(-1)).toBe('Hi Theo, a reminder from Lisbon, March on Chit: you owe me €18.00.')
   expect(await movePixels(a)).toBe(0)
   // Once Theo has a phone, only Theo renames Theo (DESIGN §10.6).
   await people(a).nth(1).getByRole('button').first().click()
@@ -133,7 +133,7 @@ test('an invite made offline is shared as a link; Theo joins under his own name;
   await expect(card).toContainText('Added by you · joined')
   await expect(card.getByRole('button', { name: /Edit/ })).toHaveCount(0)
   await card.getByRole('button', { name: 'Remind Theo' }).click()
-  expect((await sent(a)).at(-1)).toBe('Hi Theo, a reminder from Lisbon, March on Tally: you owe me €18.00.')
+  expect((await sent(a)).at(-1)).toBe('Hi Theo, a reminder from Lisbon, March on Chit: you owe me €18.00.')
   await Promise.all([aleks.close(), theo.close(), second.close()])
 })
 
@@ -197,25 +197,25 @@ test('an expired link says so, and asks the inviter for a new one through the sh
   await expectKeyboardReachesAll(t)
   await t.getByRole('button', { name: 'Ask Aleks for a new link' }).click()
   await expect(t.getByRole('button', { name: 'Message copied' })).toBeVisible()
-  expect(await sent(t)).toEqual(['copied: Hi Aleks, my Tally invite to Lisbon, March has expired. Could you send me a new link?'])
+  expect(await sent(t)).toEqual(['copied: Hi Aleks, my Chit invite to Lisbon, March has expired. Could you send me a new link?'])
   await t.getByRole('link', { name: 'Start my own group instead' }).click()
   await expect(t).toHaveURL(/\/new$/)
   await Promise.all([aleks.close(), theo.close()])
 })
 
-test('a link the server does not know keeps waiting; from 1 day it asks the inviter to open Tally, from 7 also for a new link (DESIGN §10.38)', async ({ browser }) => {
+test('a link the server does not know keeps waiting; from 1 day it asks the inviter to open Chit, from 7 also for a new link (DESIGN §10.38)', async ({ browser }) => {
   const aleks = await browser.newContext()
   const a = await aleks.newPage()
   const id = await seed(a, GROUP)
   await expect(a.locator(footer)).toHaveText('Up to date')
   for (const [days, ask] of [
-    [2, 'This link starts working once Aleks’s phone has had signal. Ask Aleks to open Tally.'],
-    [8, 'This link starts working once Aleks’s phone has had signal. Ask Aleks to open Tally, or ask Aleks for a new link.'],
+    [2, 'This link starts working once Aleks’s phone has had signal. Ask Aleks to open Chit.'],
+    [8, 'This link starts working once Aleks’s phone has had signal. Ask Aleks to open Chit, or ask Aleks for a new link.'],
   ] as const) {
     // A token the server never learned, in a link made `days` ago.
     const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url')
     const hint = { group: 'Lisbon, March', by: 'Aleks', as: 'Theo B.', colour: 2, people: 3, expenses: 1, at: Date.now() - days * DAY, faces: [['A', 1]] as [string, number][] }
-    const url = await a.evaluate(({ id, token, hint }) => window.tally?.link(id, token, hint), { id, token, hint })
+    const url = await a.evaluate(({ id, token, hint }) => window.chit?.link(id, token, hint), { id, token, hint })
     const context = await browser.newContext()
     const t = await context.newPage()
     await t.goto(url ?? '')
@@ -244,8 +244,8 @@ test('"I have an invite link" takes a pasted link to the join screen', async ({ 
   const field = m.getByRole('textbox', { name: 'Open an invite link' })
   await expect(m.getByRole('button', { name: 'Paste a link to continue' })).toHaveAttribute('aria-disabled', 'true')
   await field.fill('https://example.com/nope')
-  await expect(m.getByText('That isn’t a Tally invite link.')).toBeVisible()
-  await expect(m.getByRole('button', { name: 'Paste a Tally invite link' })).toHaveAttribute('aria-disabled', 'true')
+  await expect(m.getByText('That isn’t a Chit invite link.')).toBeVisible()
+  await expect(m.getByRole('button', { name: 'Paste a Chit invite link' })).toHaveAttribute('aria-disabled', 'true')
   await expectScreenAssertions(m)
   await field.fill(` ${url} `)
   await m.getByRole('button', { name: 'Open the invite' }).click()
@@ -332,7 +332,7 @@ test('a phone the server refuses for good shows what can’t reach anyone; joini
   })
   const t = await theo.newPage()
   await ready(t)
-  expect(await t.evaluate((url) => window.tally?.join(url), first)).toBe('joined')
+  expect(await t.evaluate((url) => window.chit?.join(url), first)).toBe('joined')
   await expect(t.locator('h1')).toHaveText('Lisbon, March', { timeout: 30_000 })
   await expect(t.locator(footer)).toHaveText('Up to date')
 
@@ -340,7 +340,7 @@ test('a phone the server refuses for good shows what can’t reach anyone; joini
   refuse = true
   await t.reload()
   await expect(t.locator(footer)).toHaveText('This phone can’t sync with the group', { timeout: 30_000 })
-  await t.evaluate(() => window.tally?.spend({ amountMinor: 1200, paidBy: 'Theo B.', description: 'Tram' }))
+  await t.evaluate(() => window.chit?.spend({ amountMinor: 1200, paidBy: 'Theo B.', description: 'Tram' }))
   const card = t.locator('[data-refused]')
   await expect(card).toContainText('1 can’t reach the others', { timeout: 30_000 })
   await expect(card).toContainText('The server doesn’t know this phone in Lisbon, March any more. What you added is safe on this phone. Ask someone for a new invite link: once you join again, it sends.')
@@ -350,10 +350,10 @@ test('a phone the server refuses for good shows what can’t reach anyone; joini
   await expectScreenAssertions(t)
   await expectKeyboardReachesAll(t)
   await card.getByRole('button', { name: 'Ask for a new link' }).click()
-  expect((await sent(t)).at(-1)).toBe('Hi, Tally can’t sync my phone in Lisbon, March any more. Could you send me a new invite link?')
+  expect((await sent(t)).at(-1)).toBe('Hi, Chit can’t sync my phone in Lisbon, March any more. Could you send me a new invite link?')
   const download = t.waitForEvent('download')
   await card.getByRole('button', { name: 'Save a copy' }).click()
-  expect((await download).suggestedFilename()).toMatch(/^tally-lisbon-march-\d{4}-\d{2}-\d{2}\.json$/)
+  expect((await download).suggestedFilename()).toMatch(/^chit-lisbon-march-\d{4}-\d{2}-\d{2}\.json$/)
   await card.getByRole('button', { name: 'Not now' }).click()
   await expect(t.locator('[data-refused]')).toHaveText('1 can’t reach the others')
 
@@ -401,13 +401,13 @@ test('Theo removes a phone that joined as him with the short undo; it is refused
   const theo = await browser.newContext()
   const t = await theo.newPage()
   await ready(t)
-  expect(await t.evaluate((url) => window.tally?.join(url), url)).toBe('joined')
+  expect(await t.evaluate((url) => window.chit?.join(url), url)).toBe('joined')
   await expect(t.locator(footer)).toHaveText('Up to date', { timeout: 30_000 })
   // The same link, sent to the wrong chat.
   const stranger = await browser.newContext()
   const s = await stranger.newPage()
   await ready(s)
-  expect(await s.evaluate((url) => window.tally?.join(url), url)).toBe('joined')
+  expect(await s.evaluate((url) => window.chit?.join(url), url)).toBe('joined')
   await expect(s.locator(footer)).toHaveText('Up to date', { timeout: 30_000 })
 
   // On Theo's phone, the other phone is his to remove; nothing is written for 8 seconds.
@@ -428,7 +428,7 @@ test('Theo removes a phone that joined as him with the short undo; it is refused
 
   // The removed phone: refused for good, honestly (state 07), with no fix to offer.
   await expect(s.locator(footer)).toHaveText('This phone was removed from the group', { timeout: 30_000 })
-  await s.evaluate(() => window.tally?.spend({ amountMinor: 900, paidBy: 'Theo B.', description: 'Ferry' }))
+  await s.evaluate(() => window.chit?.spend({ amountMinor: 900, paidBy: 'Theo B.', description: 'Ferry' }))
   const card = s.locator('[data-refused]')
   await expect(card).toContainText('1 can’t reach the others', { timeout: 30_000 })
   await expect(card).toContainText('This phone was removed from Lisbon, March. What you added after that stays on this phone and won’t reach the group.')
@@ -444,7 +444,7 @@ test('Theo removes a phone that joined as him with the short undo; it is refused
   const late = await browser.newContext()
   const l = await late.newPage()
   await ready(l)
-  expect(await l.evaluate((url) => window.tally?.join(url), url)).toBe('cancelled')
+  expect(await l.evaluate((url) => window.chit?.join(url), url)).toBe('cancelled')
 
   // Theo's own sheet lists only this phone now.
   await t.goto(`/g/${id}/people`)
@@ -490,7 +490,7 @@ test('a link nobody used can be cancelled with the short undo; opening it then s
   await expectScreenAssertions(m)
   await expectKeyboardReachesAll(m)
   await m.getByRole('button', { name: 'Ask Aleks for a new link' }).click()
-  expect((await sent(m)).at(-1)).toBe('Hi Aleks, my Tally invite to Lisbon, March was cancelled. Could you send me a new link?')
+  expect((await sent(m)).at(-1)).toBe('Hi Aleks, my Chit invite to Lisbon, March was cancelled. Could you send me a new link?')
   await Promise.all([aleks.close(), maya.close()])
 })
 
@@ -507,7 +507,7 @@ test('with no expenses, the balance shows the join lines under History, with See
   const theo = await browser.newContext()
   const t = await theo.newPage()
   await ready(t)
-  expect(await t.evaluate((url) => window.tally?.join(url), url)).toBe('joined')
+  expect(await t.evaluate((url) => window.chit?.join(url), url)).toBe('joined')
 
   await a.goto(`/g/${id}`)
   const joined = a.locator('[data-joined]')
@@ -530,8 +530,8 @@ test('with no expenses, the balance shows the join lines under History, with See
   // The first expense: Recent takes over, and the join lines are in History only.
   await a.goto(`/g/${id}`)
   // The dev server installs the test hook later; without it `spend` silently does nothing.
-  await a.waitForFunction(() => window.tally !== undefined)
-  await a.evaluate(() => window.tally?.spend({ amountMinor: 900, paidBy: 'Aleks R.', description: 'Ferry' }))
+  await a.waitForFunction(() => window.chit !== undefined)
+  await a.evaluate(() => window.chit?.spend({ amountMinor: 900, paidBy: 'Aleks R.', description: 'Ferry' }))
   await expect(a.getByRole('heading', { name: 'Recent' })).toBeVisible()
   await expect(a.locator('[data-joined]')).toHaveCount(0)
   await Promise.all([aleks.close(), theo.close()])

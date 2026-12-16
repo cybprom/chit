@@ -38,7 +38,7 @@ export type ExpenseScreen = {
 }
 
 // The names, colours and order every expense screen uses: "You" on my phone, first names
-// unless two share one (tally-flows.md), people in the add form's order.
+// unless two share one (chit-flows.md), people in the add form's order.
 export function peopleOf(view: View, me: MemberId) {
   const people = [...view.members.filter((m) => m.id === me), ...view.members.filter((m) => m.id !== me)]
   const short = shortNames(people, me)

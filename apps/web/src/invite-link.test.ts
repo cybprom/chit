@@ -7,7 +7,7 @@ const LINK: InviteLink = {
   token: 'BQUFBQUFBQUFBQUFBQUFBQ',
   hint: { group: 'Ski house, Jan', by: 'Priya', as: 'Inés R.', colour: 4, people: 9, expenses: 4, at: AT, faces: [['P', 3], ['T', 2], ['É', 5], ['M', 5]] },
 }
-const ORIGIN = 'https://tally.app'
+const ORIGIN = 'https://chit.ilerioluwa.com'
 
 describe('invite links (ADR-0021)', () => {
   it('round-trips the group, token and hint through the fragment, names in any script', () => {
@@ -26,7 +26,7 @@ describe('invite links (ADR-0021)', () => {
     const read = readInviteUrl(url)
     expect(read?.hint.faces).toEqual([])
     expect(read?.hint.as).toBe('Anna-Katharina Oberhauser')
-    expect(read?.hint.group).toMatch(/^The annual reunion.*…$/)
+    expect(read?.hint.group).toMatch(/^The annual reun…$/)
     expect(read?.token).toBe(LINK.token)
   })
 

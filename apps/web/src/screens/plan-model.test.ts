@@ -28,7 +28,7 @@ describe('planScreen: the action view (09-settle-1-action-view)', () => {
     expect(s.move?.payments[0]?.to.initial).toBe('N')
     expect(s.command).toMatchObject({ words: 'I’ve sent Nkem', amount: '22.20' })
     expect(s.command?.signal).toBeDefined()
-    expect(s.note).toBe('Tally doesn’t move money. Nkem confirms when it arrives.')
+    expect(s.note).toBe('Chit doesn’t move money. Nkem confirms when it arrives.')
   })
 
   it('the count block compares the plan with the direct way, counts as figures (DESIGN §6)', async () => {

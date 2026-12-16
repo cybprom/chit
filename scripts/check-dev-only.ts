@@ -14,7 +14,7 @@ export function leaks(source: string, text: string): string[] {
 
 function main(): void {
   const server = fileURLToPath(new URL('../apps/server/', import.meta.url))
-  const out = mkdtempSync(join(tmpdir(), 'tally-bundle-'))
+  const out = mkdtempSync(join(tmpdir(), 'chit-bundle-'))
   try {
     execFileSync('pnpm', ['exec', 'wrangler', 'deploy', '--dry-run', '--outdir', out], { cwd: server, stdio: 'pipe' })
     const found = [

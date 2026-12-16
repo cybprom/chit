@@ -62,7 +62,7 @@ async function named(page: Page) {
   await page.getByLabel(QUESTION).fill('Aleks R.')
   await page.getByRole('button', { name: 'Continue as Aleks R.' }).click()
   await expect(page.getByLabel(QUESTION)).toBeHidden()
-  await page.waitForFunction(() => window.tally !== undefined)
+  await page.waitForFunction(() => window.chit !== undefined)
 }
 
 const go = async (page: Page, path: string) => {
@@ -91,7 +91,7 @@ const SCREENS: Screen[] = [
       await named(page)
       await expect(page.getByText('No groups yet')).toBeVisible()
     },
-    trail: ['Tally', 'Groups'],
+    trail: ['Chit', 'Groups'],
   },
   {
     name: 'group list',
@@ -101,7 +101,7 @@ const SCREENS: Screen[] = [
       await go(page, '/')
       await expect(page.locator('main a', { hasText: 'Lisbon, March' })).toBeVisible()
     },
-    trail: ['Tally', 'Groups'],
+    trail: ['Chit', 'Groups'],
   },
   {
     name: 'create group',
@@ -110,10 +110,10 @@ const SCREENS: Screen[] = [
       await go(page, '/new')
       await expect(page.locator('h1')).toHaveText('New group')
     },
-    trail: ['Tally', 'Groups', 'New group'],
+    trail: ['Chit', 'Groups', 'New group'],
     form: true,
   },
-  { name: 'balance', reach: (page) => seed(page, LISBON).then(() => undefined), trail: ['Tally', 'Groups', 'Lisbon, March'], back: true },
+  { name: 'balance', reach: (page) => seed(page, LISBON).then(() => undefined), trail: ['Chit', 'Groups', 'Lisbon, March'], back: true },
   {
     name: 'add expense',
     reach: async (page) => {
@@ -123,7 +123,7 @@ const SCREENS: Screen[] = [
       await page.mouse.move(0, 0)
       await expect(page.locator('h1')).toHaveText('New expense')
     },
-    trail: ['Tally', 'Groups', 'Lisbon, March', 'Add expense'],
+    trail: ['Chit', 'Groups', 'Lisbon, March', 'Add expense'],
     form: true,
   },
 ]
@@ -138,7 +138,7 @@ for (const w of [WIDE - 1, WIDE, 1440]) {
         const nav = breadcrumb(page)
         if (screen.trail.length === 0) {
           await expect(nav).toHaveCount(0)
-          await expect(page.locator('main').getByText('Tally', { exact: true })).toBeVisible()
+          await expect(page.locator('main').getByText('Chit', { exact: true })).toBeVisible()
         } else if (w < WIDE) {
           await expect(nav).toBeHidden()
           if (screen.back) await expect(backLink(page)).toBeVisible()
@@ -192,7 +192,7 @@ test.describe('at 1440px', () => {
     await seed(page, LISBON)
     const order = await expectFocusRings(page, 3)
     // The third stop is the column's first: Add, or in Chromium the scrolling main itself.
-    expect(order.slice(0, 2)).toEqual(['Tally', 'Groups'])
+    expect(order.slice(0, 2)).toEqual(['Chit', 'Groups'])
     expect(order[2]).not.toBe('Groups')
     await expect(column(page).locator(':focus')).toHaveCount(1)
   })
@@ -208,7 +208,7 @@ test.describe('at 1440px', () => {
       await page.keyboard.press(back)
       seen.push(await page.evaluate(() => document.activeElement?.textContent?.trim() ?? ''))
     }
-    expect(seen).toEqual(['Cancel', 'Lisbon, March', 'Groups', 'Tally'])
+    expect(seen).toEqual(['Cancel', 'Lisbon, March', 'Groups', 'Chit'])
   })
 
   test('crumbs navigate: the group from add expense, then Groups from the balance', async ({ page }) => {

@@ -17,33 +17,33 @@ export function TopBar({ href, label }: { href: string; label: string }) {
 
 export type Crumb = { readonly label: string; readonly href?: string }
 
-const TALLY: Crumb = { label: 'Tally', href: '/' }
+const APP: Crumb = { label: 'Chit', href: '/' }
 const GROUPS: Crumb = { label: 'Groups', href: '/' }
 
 // Every screen's trail, in one place (owner, 2026-11-25, -12-16; DESIGN §3 Width). Only the
 // balance's is drawn. First run and "open somewhere else" have none; sheets have none of their own.
 export const trails = {
-  groups: [TALLY, { label: 'Groups' }],
-  join: [TALLY, { label: 'Join' }],
-  newGroup: [TALLY, GROUPS, { label: 'New group' }],
-  group: (name: string): Crumb[] => [TALLY, GROUPS, { label: name }],
-  addExpense: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Add expense' }],
-  history: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'History' }],
-  people: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'People' }],
-  pasteLink: [TALLY, GROUPS, { label: 'Invite link' }],
-  duplicate: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'One payment or two?' }],
-  plan: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up' }],
-  audit: (group: string, name: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up', href: planPath(group) }, { label: 'Every position' }],
-  expense: (group: string, name: string, title: string): Crumb[] => [TALLY, GROUPS, { label: name, href: groupPath(group) }, { label: title }],
+  groups: [APP, { label: 'Groups' }],
+  join: [APP, { label: 'Join' }],
+  newGroup: [APP, GROUPS, { label: 'New group' }],
+  group: (name: string): Crumb[] => [APP, GROUPS, { label: name }],
+  addExpense: (group: string, name: string): Crumb[] => [APP, GROUPS, { label: name, href: groupPath(group) }, { label: 'Add expense' }],
+  history: (group: string, name: string): Crumb[] => [APP, GROUPS, { label: name, href: groupPath(group) }, { label: 'History' }],
+  people: (group: string, name: string): Crumb[] => [APP, GROUPS, { label: name, href: groupPath(group) }, { label: 'People' }],
+  pasteLink: [APP, GROUPS, { label: 'Invite link' }],
+  duplicate: (group: string, name: string): Crumb[] => [APP, GROUPS, { label: name, href: groupPath(group) }, { label: 'One payment or two?' }],
+  plan: (group: string, name: string): Crumb[] => [APP, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up' }],
+  audit: (group: string, name: string): Crumb[] => [APP, GROUPS, { label: name, href: groupPath(group) }, { label: 'Settle up', href: planPath(group) }, { label: 'Every position' }],
+  expense: (group: string, name: string, title: string): Crumb[] => [APP, GROUPS, { label: name, href: groupPath(group) }, { label: title }],
   choose: (group: string, name: string, expense: string, title: string): Crumb[] => [
-    TALLY,
+    APP,
     GROUPS,
     { label: name, href: groupPath(group) },
     { label: title, href: expensePath(group, expense) },
     { label: 'Choose a version' },
   ],
   editExpense: (group: string, name: string, expense: string, title: string): Crumb[] => [
-    TALLY,
+    APP,
     GROUPS,
     { label: name, href: groupPath(group) },
     { label: title, href: expensePath(group, expense) },

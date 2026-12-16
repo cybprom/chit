@@ -1,6 +1,6 @@
-# Tally — screen flows
+# Chit — screen flows
 
-Frames live on two boards in `tally-design.pen` (same folder as this file): "Tally — Kitchen Table, final · part 1" and "… part 2".
+Frames live on two boards in `chit-design.pen` (same folder as this file): "Chit — Kitchen Table, final · part 1" and "… part 2".
 Each frame is named `NN-screen-state` and exports as `<frame name>.png`.
 A hollow ring on a frame marks the element tapped to reach the **next** frame in the same flow. In the `.pen` file, each ring is a node named "Tap" placed on the element it marks.
 Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames without one are standalone states.
@@ -9,7 +9,7 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 - Terracotta marks your next money move and nothing else. Every row where you owe someone directly is your move, even when you are owed more overall, until a payment through the settlement plan settles it.
 - The dark card marks something contested or something that could be lost, and nothing else.
 - On your own phone you are "You". On everyone else's phone you are "Ade".
-- Tally never asks "are you sure". Actions happen at once and can be undone.
+- Chit never asks "are you sure". Actions happen at once and can be undone.
 - Leftover cents go one per person and rotate between expenses. The copy names everyone who gets one, and each of their shares shows the extra cent (8 sharing 42.50: 5.31 each, Maya and Sam 5.32).
 - A main button repeats the words of the row it acts on: "Settle 5 debts 22.20" under a "Settle 5 debts" row, "Settle 2 debts 82.20" under two "You owe" rows, "I’ve sent Nkem 22.20" under "Pay Nkem A.".
 - Never more than three terracotta rows on a screen. When "4 groups need you" is expanded, only the summary row keeps terracotta.
@@ -74,7 +74,7 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 1. 07-expense-1-balance-tap-expense — tap the "Fondue night" row
 2. 07-expense-2-detail — tap Edit
 3. 07-expense-3-edit — tap "Save 46.00"
-4. 07-expense-4-edited — tap Remove (removes at once; Tally never asks "are you sure")
+4. 07-expense-4-edited — tap Remove (removes at once; Chit never asks "are you sure")
 5. 07-expense-5-removed — tap "Put it back"
 6. 07-expense-6-restored
 
@@ -115,36 +115,36 @@ Frames with a step number (`-1-`, `-2-` …) are one flow, in order. Frames with
 
 ## 14 Install guide
 Why: a phone is much less likely to wipe the storage of an app on the Home Screen than a browser tab's, so installing protects entries. The guide is always quiet: a white card or a plain row, never terracotta, never a money move, never full screen.
-On iPhone, in any browser, the Home Screen app shares no storage with the browser. Installed Tally starts empty, like a new phone, so your groups move across with one move link. The iPhone guide says "your browser", never a browser's name. The browser frames are drawn in Safari as an example. On Android, Chrome installs in place and keeps everything.
-- The card appears on the balance after the first expense is saved, above Add / Settle, and only when Tally is not installed. It says "Add Tally to your Home Screen", then "So this phone keeps your entries safe. It opens like any other app.", with "Show me how" (or "Install Tally" on Android) and "Not now". There is no ×.
+On iPhone, in any browser, the Home Screen app shares no storage with the browser. Installed Chit starts empty, like a new phone, so your groups move across with one move link. The iPhone guide says "your browser", never a browser's name. The browser frames are drawn in Safari as an example. On Android, Chrome installs in place and keeps everything.
+- The card appears on the balance after the first expense is saved, above Add / Settle, and only when Chit is not installed. It says "Add Chit to your Home Screen", then "So this phone keeps your entries safe. It opens like any other app.", with "Show me how" (or "Install Chit" on Android) and "Not now". There is no ×.
 - Flow: iPhone, no groups yet
-  1. 14-install-ios-new-1-first-run — a quiet card under the name field: "On iPhone? Add Tally to your Home Screen first" / "The Home Screen app starts empty, so do it before you add anything." Tap it
+  1. 14-install-ios-new-1-first-run — a quiet card under the name field: "On iPhone? Add Chit to your Home Screen first" / "The Home Screen app starts empty, so do it before you add anything." Tap it
   2. 14-install-ios-new-2-groups-empty — the same card above "Start a group". Tap it
   3. 14-install-ios-new-3-steps-sheet — both open this sheet: "Three taps in your browser", then tap Share, tap "Add to Home Screen", tap "Add", each with a small drawing of the control. Tap "Got it", then the Share steps (14-install-ios-4 and -5)
   4. 14-install-ios-new-4-opened-from-home-screen — the installed app opens on first run
 - Flow: iPhone with groups. Part 1, add to Home Screen
   1. 14-install-1-card — tap "Show me how"
-  2. 14-install-ios-2-move-sheet — "The Home Screen app starts fresh": it shares nothing with your browser and opens empty, like a new phone; one link brings all your groups across. Four steps: wait until it says "Up to date"; tap Share, then "Add to Home Screen", then "Add"; here, copy your move link (your own sheet, "Move to another phone"); in the Home Screen app, "I have an invite link", paste, and all your groups join. It also says to keep using Tally in the browser until the Home Screen app has your groups. Tap "Start"
+  2. 14-install-ios-2-move-sheet — "The Home Screen app starts fresh": it shares nothing with your browser and opens empty, like a new phone; one link brings all your groups across. Four steps: wait until it says "Up to date"; tap Share, then "Add to Home Screen", then "Add"; here, copy your move link (your own sheet, "Move to another phone"); in the Home Screen app, "I have an invite link", paste, and all your groups join. It also says to keep using Chit in the browser until the Home Screen app has your groups. Tap "Start"
   3. 14-install-ios-3-up-to-date-tap-share — the sync footer reads "Up to date"; tap Share
   4. 14-install-ios-4-add-to-home-screen — the browser's share sheet; tap "Add to Home Screen"
   5. 14-install-ios-5-tap-add — the system "Add to Home Screen" screen; tap "Add"
-  6. 14-install-ios-6-home-screen-back-to-browser — Tally is on the Home Screen, empty for now; go back to the browser
+  6. 14-install-ios-6-home-screen-back-to-browser — Chit is on the Home Screen, empty for now; go back to the browser
 - Flow: iPhone with groups. Part 2, move with one link
-  7. 14-install-ios-7-your-sheet-tap-move — in the browser's Tally, your own person sheet (header circles, then You). Rows: "Edit your name", "Move to another phone" (smartphone icon), "Add to Home Screen". Tap "Move to another phone"
+  7. 14-install-ios-7-your-sheet-tap-move — in the browser's Chit, your own person sheet (header circles, then You). Rows: "Edit your name", "Move to another phone" (smartphone icon), "Add to Home Screen". Tap "Move to another phone"
   8. 14-install-ios-8-move-link-copy — one link for all 9 of your groups, "Only for your own phones: whoever opens it joins every group as you, Ade." Only "Copy" and the phone's Share button. Tap Copy
   9. 14-install-ios-9-home-screen-app-tap-invite-link — the installed app's first run; tap "I have an invite link"
   10. 14-install-ios-10-paste-join-all — the pasted link, "You're moving 9 groups to this phone as Ade" with the groups named and "Everything that reached the others comes across."; tap "Join all 9 as Ade"
   11. 14-install-ios-11-home-screen-app-group-list — lands on the group list with every group, up to date
 - Flow: Android (Chrome), unchanged
-  1. 14-install-android-1-card — tap "Install Tally"
+  1. 14-install-android-1-card — tap "Install Chit"
   2. 14-install-android-2-browser-prompt — Chrome's own install prompt; tap Install
   3. 14-install-android-3-installed — opens as an app with no card; the footer is the normal sync footer ("Saved on this phone" etc.)
 - Flow: not now
   1. 14-install-not-now-1-tap-not-now — tap "Not now"
   2. 14-install-not-now-2-card-gone — the card is gone and doesn't come back on the balance. Tap the header circles, then You
-  3. 14-install-not-now-3-your-person-sheet — your own person sheet (no invite button, no body text) has three rows: "Edit your name", "Move to another phone", and a quiet "Add to Home Screen". It opens the same guide (the move sheet on iPhone, the browser prompt on Android). The row is hidden once Tally is installed.
-- Storage risk: the dark storage-risk card (10-sync-5) gains one line when Tally isn't installed
-  - 14-install-storage-risk-android-not-installed — "Adding Tally to your Home Screen helps this phone keep them." with "Show me how", which opens the guide
+  3. 14-install-not-now-3-your-person-sheet — your own person sheet (no invite button, no body text) has three rows: "Edit your name", "Move to another phone", and a quiet "Add to Home Screen". It opens the same guide (the move sheet on iPhone, the browser prompt on Android). The row is hidden once Chit is installed.
+- Storage risk: the dark storage-risk card (10-sync-5) gains one line when Chit isn't installed
+  - 14-install-storage-risk-android-not-installed — "Adding Chit to your Home Screen helps this phone keep them." with "Show me how", which opens the guide
   - 14-install-storage-risk-iphone — only "Get signal to send them.", with no link and no divider (installing wouldn't help: the Home Screen app starts empty)
 - Standalone: 14-install-already-installed — already installed: nothing shows (the footer is the normal sync footer)
-- Once Tally is installed, nothing about installing shows anywhere: no card, no footer wording, no row in your person sheet, no line on the storage-risk card.
+- Once Chit is installed, nothing about installing shows anywhere: no card, no footer wording, no row in your person sheet, no line on the storage-risk card.

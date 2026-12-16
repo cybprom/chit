@@ -209,7 +209,7 @@ export default function CreateGroup({ me }: { me: string }) {
             )}
           </FieldBox>
         </form>
-        {people.length === 0 && <p className="type-secondary text-ink-secondary">They don’t need Tally yet. You can invite them once the group exists.</p>}
+        {people.length === 0 && <p className="type-secondary text-ink-secondary">They don’t need Chit yet. You can invite them once the group exists.</p>}
       </div>
     </Page>
   )

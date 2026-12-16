@@ -123,7 +123,7 @@ concrete (owner). An unknown link keeps waiting quietly, retried by itself. Coun
 when the invite was made, as its hint says:
 
 - from 1 day, the waiting screen adds "This link starts working once Priya's phone has had
-  signal. Ask Priya to open Tally.";
+  signal. Ask Priya to open Chit.";
 - from 7 days, it also adds "or ask Priya for a new link".
 
 "Priya" is the inviter's name from the hint. The inviter's clock sets the date, which is

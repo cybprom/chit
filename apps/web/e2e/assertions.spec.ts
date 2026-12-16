@@ -37,7 +37,7 @@ async function named(page: Page) {
   await page.getByLabel(QUESTION).fill('Aleks R.')
   await page.getByRole('button', { name: 'Continue as Aleks R.' }).click()
   await expect(page.getByLabel(QUESTION)).toBeHidden()
-  await page.waitForFunction(() => window.tally !== undefined)
+  await page.waitForFunction(() => window.chit !== undefined)
 }
 
 const settled = async (sheet: Locator) => {
@@ -66,7 +66,7 @@ async function joinLink(page: Page, browser: Browser) {
   const id = await seed(a, LISBON)
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url')
   const hint = { group: 'Lisbon, March', by: 'Aleks', as: 'Theo B.', colour: 2, people: 4, expenses: 3, at: Date.now() - DAY, faces: [['A', 1]] as [string, number][] }
-  const url = await a.evaluate(({ id, token, hint }) => window.tally?.link(id, token, hint), { id, token, hint })
+  const url = await a.evaluate(({ id, token, hint }) => window.chit?.link(id, token, hint), { id, token, hint })
   await inviter.close()
   await page.goto(url ?? '')
   await expect(page.getByRole('button', { name: 'Join as Theo B.' })).toBeVisible()
@@ -81,7 +81,7 @@ type Screen = {
   attend?: number
 }
 
-const group = (name: string, ...rest: string[]) => ['Tally', 'Groups', name, ...rest]
+const group = (name: string, ...rest: string[]) => ['Chit', 'Groups', name, ...rest]
 
 const SCREENS: Screen[] = [
   {
@@ -100,7 +100,7 @@ const SCREENS: Screen[] = [
       await expect(page.getByText('No groups yet')).toBeVisible()
       return page
     },
-    trail: ['Tally', 'Groups'],
+    trail: ['Chit', 'Groups'],
   },
   {
     name: 'group list, one owing',
@@ -112,7 +112,7 @@ const SCREENS: Screen[] = [
       await expect(page.locator('h1')).toHaveText('Groups')
       return page
     },
-    trail: ['Tally', 'Groups'],
+    trail: ['Chit', 'Groups'],
     move: true,
   },
   {
@@ -123,7 +123,7 @@ const SCREENS: Screen[] = [
       await expect(page.getByLabel('Open an invite link')).toBeVisible()
       return page
     },
-    trail: ['Tally', 'Groups', 'Invite link'],
+    trail: ['Chit', 'Groups', 'Invite link'],
   },
   {
     name: 'create group',
@@ -133,7 +133,7 @@ const SCREENS: Screen[] = [
       await expect(page.locator('h1')).toHaveText('New group')
       return page
     },
-    trail: ['Tally', 'Groups', 'New group'],
+    trail: ['Chit', 'Groups', 'New group'],
   },
   { name: 'balance, owed overall', reach: (page) => seed(page, LISBON).then(() => page), trail: group(LISBON.name) },
   { name: 'balance, one debt', reach: (page) => seed(page, ONE_DEBT).then(() => page), trail: group(ONE_DEBT.name), move: true },
@@ -251,7 +251,7 @@ const SCREENS: Screen[] = [
       await joinLink(page, browser)
       return page
     },
-    trail: ['Tally', 'Join'],
+    trail: ['Chit', 'Join'],
   },
   {
     name: 'join, another name',
@@ -261,7 +261,7 @@ const SCREENS: Screen[] = [
       await expect(page.locator('h1')).toHaveText('How should people see you?')
       return page
     },
-    trail: ['Tally', 'Join'],
+    trail: ['Chit', 'Join'],
   },
   {
     name: 'join, waiting',
@@ -271,7 +271,7 @@ const SCREENS: Screen[] = [
       await expect(page.getByText('Your phone will finish joining by itself, and everything added for Theo will appear.')).toBeVisible({ timeout: 30_000 })
       return page
     },
-    trail: ['Tally', 'Join'],
+    trail: ['Chit', 'Join'],
   },
   {
     name: 'open somewhere else',
@@ -279,7 +279,7 @@ const SCREENS: Screen[] = [
       const id = await seed(page, LISBON)
       const second = await page.context().newPage()
       await second.goto(`/g/${id}`)
-      await expect(second.locator('h1')).toHaveText('Tally is open somewhere else')
+      await expect(second.locator('h1')).toHaveText('Chit is open somewhere else')
       return second
     },
     trail: null,

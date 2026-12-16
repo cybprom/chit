@@ -9,7 +9,7 @@ const MOVE: MoveLink = {
   at: AT,
   groups: [group(1, 'Ski house, Jan'), group(2, 'Flat 4B'), group(3, 'Lisbon'), group(4, 'Film crew'), group(5, 'Book club'), group(6, 'Allotment'), group(7, 'Porto', true), group(8, 'Berlin', true), group(9, 'Камчатка', true)],
 }
-const ORIGIN = 'https://tally.app'
+const ORIGIN = 'https://chit.ilerioluwa.com'
 
 describe('move links (ADR-0019 amendment 2026-12-12)', () => {
   it('round-trips every group, token, name and settled flag through the fragment', () => {

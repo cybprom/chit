@@ -36,7 +36,7 @@ const stored = (page: Page, prefix: string) =>
 async function claimed(browser: import('@playwright/test').Browser) {
   const phones = await twoPhones(browser)
   const { a, t } = phones
-  await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
+  await a.evaluate(() => window.chit?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
   await button(t, 'Pay Aleks 18.00').click({ timeout: 45_000 })
   await expect(t.locator('h1')).toHaveText('Settle up')
   await button(t, 'I’ve sent Aleks 18.00').click()
@@ -199,7 +199,7 @@ test('the payee records a payment received from the person sheet: the amount owe
 test('a payment written twice, offline: the dark card on both phones, the question in the conflict geometry, decided with the short undo (§10.35, 07)', async ({ browser }) => {
   test.setTimeout(150_000)
   const { a, t, aNet, tNet, close } = await twoPhones(browser)
-  await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
+  await a.evaluate(() => window.chit?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama' }))
   await expect(button(t, 'Pay Aleks 18.00')).toBeVisible({ timeout: 45_000 })
   await aNet.cut()
   await tNet.cut()
@@ -255,7 +255,7 @@ test('confirming draws the barrier in History; an expense written before the con
   await expect(card(a, 'Theo says they sent you 18.00')).toBeVisible({ timeout: 45_000 })
   // Theo goes offline and adds a taxi he paid for; Aleks confirms without seeing it.
   await tNet.cut()
-  await t.evaluate(() => window.tally?.spend({ amountMinor: 2000, paidBy: 'Theo B.', description: 'Taxi home', date: '2026-03-06' }))
+  await t.evaluate(() => window.chit?.spend({ amountMinor: 2000, paidBy: 'Theo B.', description: 'Taxi home', date: '2026-03-06' }))
   await button(a, 'Yes, it arrived').click()
   // The window runs out; a page made to look hidden would stop syncing.
   await expect(card(a, 'Theo says they sent you 18.00')).toHaveCount(0, { timeout: 15_000 })

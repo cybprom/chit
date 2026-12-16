@@ -27,7 +27,7 @@ async function named(page: Page, name = ME) {
   await page.goto('/')
   await page.getByLabel(QUESTION).fill(name)
   await page.getByRole('button', { name: `Continue as ${name}` }).click()
-  await page.waitForFunction(() => window.tally !== undefined)
+  await page.waitForFunction(() => window.chit !== undefined)
 }
 
 type Spend = { amountMinor: number; paidBy: string; among?: string[] }
@@ -36,11 +36,11 @@ type Spend = { amountMinor: number; paidBy: string; among?: string[] }
 async function group(page: Page, name: string, others: string[], spends: Spend[]): Promise<string> {
   const id = await page.evaluate(
     async ({ name, me, others, spends }) => {
-      const tally = window.tally
-      if (tally === undefined) throw new Error('no dev hook')
-      const created = await tally.create(name, 'EUR', me)
-      for (const other of others) await tally.member(other)
-      for (const spend of spends) await tally.spend(spend)
+      const chit = window.chit
+      if (chit === undefined) throw new Error('no dev hook')
+      const created = await chit.create(name, 'EUR', me)
+      for (const other of others) await chit.member(other)
+      for (const spend of spends) await chit.spend(spend)
       return created
     },
     { name, me: ME, others, spends },
@@ -60,7 +60,7 @@ const home = async (page: Page) => {
 test.describe('first run asks one question (01-first-run-name-*)', () => {
   test('one field, named by the question; the command says what is missing, then continues as the name', async ({ page, browserName }) => {
     // On an iPhone browser a quiet card offers installing first (DESIGN §10.45), on both screens.
-    const first = browserName === 'webkit' ? [/^On iPhone\? Add Tally to your Home Screen first/] : []
+    const first = browserName === 'webkit' ? [/^On iPhone\? Add Chit to your Home Screen first/] : []
     await page.goto('/')
     await expect(page.locator('h1')).toHaveText(QUESTION)
     await expect(page.locator('input')).toHaveCount(1)
@@ -142,7 +142,7 @@ test.describe('create group (03-create-group-*)', () => {
     await expect(page.getByLabel('Group name')).toBeFocused()
     // Each inactive command names what is missing, and the missing thing is on screen (assertion 24).
     await expect(button(page, 'Name the group and add someone')).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByText('They don’t need Tally yet.', { exact: false })).toBeVisible()
+    await expect(page.getByText('They don’t need Chit yet.', { exact: false })).toBeVisible()
     await typeInto(page, page.getByLabel('Group name'), 'Ski house, Jan')
     await expect(button(page, 'Add at least one person')).toHaveAttribute('aria-disabled', 'true')
     await expectScreenAssertions(page)
@@ -378,7 +378,7 @@ test.describe('group list: the action and attend rules at group level (02-groups
     await home(page)
     await expect(page.locator(footer)).toHaveText('Up to date')
     await sync.cut()
-    await page.evaluate(() => window.tally?.create('Offline trip', 'EUR', 'Aleks R.'))
+    await page.evaluate(() => window.chit?.create('Offline trip', 'EUR', 'Aleks R.'))
     await home(page)
     await expect(page.locator(footer)).toContainText('held offline')
   })

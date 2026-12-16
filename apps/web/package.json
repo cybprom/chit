@@ -2,7 +2,7 @@
   "name": "chit-web",
   "version": "0.0.0",
   "private": true,
-  "description": "Tally: the installable web app that demonstrates chit-ledger.",
+  "description": "Chit: the installable web app that demonstrates chit-ledger.",
   "license": "MIT",
   "type": "module",
   "scripts": {

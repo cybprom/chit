@@ -11,7 +11,7 @@ import { ChevronRight, Users } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { SheetFrame, SheetList, useSheetClose } from '../ui/Sheet.tsx'
-import { PersonCell, SmallInput, Tally } from '../ui/SheetParts.tsx'
+import { PersonCell, SmallInput, RunningTotal } from '../ui/SheetParts.tsx'
 import { Tick } from '../ui/Toggle.tsx'
 import { Sentence } from '../ui/Words.tsx'
 import { count, type PayerDraft, payerGap, payersOf, typed } from './add-expense-model.ts'
@@ -74,7 +74,7 @@ function Several({ people, draft, amountMinor, digits, onChange }: { people: rea
           />
         ))}
       </ul>
-      <Tally
+      <RunningTotal
         left={[{ figure: amount(amountMinor - gap, digits) }, ' of ', { figure: amount(amountMinor, digits) }, ' paid']}
         gap={gap === 0 ? null : [{ figure: amount(Math.abs(gap), digits) }, gap > 0 ? ' to go' : ' over']}
       />

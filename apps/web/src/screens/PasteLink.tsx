@@ -18,7 +18,7 @@ export default function PasteLink() {
   const link = readInviteUrl(text)
   const move = readMoveUrl(text)
   const typed = text.trim() !== ''
-  const command = link !== undefined ? { words: 'Open the invite', ready: true } : { words: typed ? 'Paste a Tally invite link' : 'Paste a link to continue', ready: false }
+  const command = link !== undefined ? { words: 'Open the invite', ready: true } : { words: typed ? 'Paste a Chit invite link' : 'Paste a link to continue', ready: false }
 
   const open = (event: FormEvent) => {
     event.preventDefault()
@@ -39,7 +39,7 @@ export default function PasteLink() {
         <FieldBox>
           <Input id="invite-link" labelledBy={ids.title} placeholder="Paste the link here" value={text} onChange={setText} autoFocus />
         </FieldBox>
-        {typed && link === undefined && <p className="type-secondary text-ink-secondary">That isn’t a Tally invite link.</p>}
+        {typed && link === undefined && <p className="type-secondary text-ink-secondary">That isn’t a Chit invite link.</p>}
       </form>
     </Page>
   )

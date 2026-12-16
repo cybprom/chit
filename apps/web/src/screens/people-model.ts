@@ -150,17 +150,17 @@ export function personSheet(view: View, me: MemberId, id: MemberId, today: strin
 export function inviteMessage(view: View, id: MemberId, expenses: number, url: string): string {
   const name = view.members.find((m) => m.id === id)?.name ?? ''
   const waiting = expenses === 0 ? '' : expenses === 1 ? ', and your expense is waiting' : `, and your ${expenses} expenses are waiting`
-  return `Join ${view.group?.name ?? ''} on Tally. You’re in as ${name}${waiting}: ${url}`
+  return `Join ${view.group?.name ?? ''} on Chit. You’re in as ${name}${waiting}: ${url}`
 }
 
-// Remind (DESIGN §10.37): the amount and the group. Tally sends nothing itself.
+// Remind (DESIGN §10.37): the amount and the group. Chit sends nothing itself.
 export function remindMessage(view: View, me: MemberId, id: MemberId): string | null {
   const minor = owesMe(view, me, id)
   if (minor === null) return null
   const { glyph, digits } = currencyOf(view.group?.currency ?? '')
   const money = `${glyph}${glyph.length > 1 ? ' ' : ''}${amount(minor, digits)}`
   const first = firstName(view.members.find((m) => m.id === id)?.name ?? '')
-  return `Hi ${first}, a reminder from ${view.group?.name ?? ''} on Tally: you owe me ${money}.`
+  return `Hi ${first}, a reminder from ${view.group?.name ?? ''} on Chit: you owe me ${money}.`
 }
 
 // The invite sheet's note (04-invite-4). The frame's "stops working once Theo has joined" is

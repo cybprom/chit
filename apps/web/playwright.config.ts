@@ -10,7 +10,7 @@ const PREVIEW = 'http://localhost:4173'
 // locally sees it; the preview build does neither.
 const DEV = 'http://localhost:5174'
 // A fresh local Durable Object store per run, so groups never leak between runs.
-const state = mkdtempSync(join(tmpdir(), 'tally-e2e-'))
+const state = mkdtempSync(join(tmpdir(), 'chit-e2e-'))
 
 // PLAYWRIGHT_CHANNEL=chrome runs the Chromium projects against an installed Chrome.
 const channel = process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}

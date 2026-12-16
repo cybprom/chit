@@ -22,7 +22,7 @@ const groupInPath = (): GroupId | undefined => {
 
 async function current(): Promise<Ledger> {
   const group = groupInPath()
-  if (group === undefined) throw new Error('tally: open /g/<group> first')
+  if (group === undefined) throw new Error('chit: open /g/<group> first')
   return openLedger(group)
 }
 
@@ -30,13 +30,13 @@ async function current(): Promise<Ledger> {
 function memberOf(ledger: Ledger, who: string): MemberId {
   const members = ledger.replica.getSnapshot().members
   const found = members.find((m) => m.id === who) ?? members.find((m) => m.name === who)
-  if (found === undefined) throw new Error(`tally: no member ${who}`)
+  if (found === undefined) throw new Error(`chit: no member ${who}`)
   return found.id
 }
 
 function liveExpense(ledger: Ledger, description: string) {
   const found = ledger.replica.getSnapshot().expenses.find((e) => e.status === 'live' && e.words.description === description)
-  if (found === undefined || found.status !== 'live') throw new Error(`tally: no expense ${description}`)
+  if (found === undefined || found.status !== 'live') throw new Error(`chit: no expense ${description}`)
   return found
 }
 
@@ -68,7 +68,7 @@ export const devHook = {
     const ledger = await current()
     const e = liveExpense(ledger, description)
     const payer = e.money.payers[0]?.member
-    if (payer === undefined) throw new Error('tally: no payer')
+    if (payer === undefined) throw new Error('chit: no payer')
     await ledger.replica.editExpense(e.id, {
       amountMinor,
       payers: [{ member: payer, amountMinor }],
@@ -113,7 +113,7 @@ export const devHook = {
   // Joins under the link's own name unless given another; 'waiting' or the refusal otherwise.
   async join(url: string, name?: string): Promise<string> {
     const link = readInviteUrl(url)
-    if (link === undefined) throw new Error('tally: not an invite link')
+    if (link === undefined) throw new Error('chit: not an invite link')
     const result = await joinGroup(link, name ?? link.hint.as, name !== undefined)
     if (typeof result !== 'string') return 'waiting'
     if (result !== 'joined') return result
@@ -145,6 +145,6 @@ export const devHook = {
 
 declare global {
   interface Window {
-    tally?: typeof devHook
+    chit?: typeof devHook
   }
 }

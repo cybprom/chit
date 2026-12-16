@@ -55,7 +55,7 @@ export type RiskLine = { readonly text: string; readonly show: boolean }
 export function riskLine(f: InstallFacts | undefined, held: number): RiskLine | null {
   if (f === undefined || !f.loaded || f.standalone || f.installed) return null
   const them = held === 1 ? 'it' : 'them'
-  if (f.platform === 'android' && f.prompt) return { text: `Adding Tally to your Home Screen helps this phone keep ${them}.`, show: true }
+  if (f.platform === 'android' && f.prompt) return { text: `Adding Chit to your Home Screen helps this phone keep ${them}.`, show: true }
   if (f.platform === 'iphone') return { text: `Get signal to send ${them}.`, show: false }
   return null
 }
@@ -67,8 +67,8 @@ export function readCopy(text: string): SavedCopy | null {
   try {
     const x: unknown = JSON.parse(text)
     if (typeof x !== 'object' || x === null) return null
-    const { tally, group, name, records } = x as { tally?: unknown; group?: unknown; name?: unknown; records?: unknown }
-    if (tally !== 1 || typeof group !== 'string' || typeof name !== 'string' || !Array.isArray(records)) return null
+    const { chit, group, name, records } = x as { chit?: unknown; group?: unknown; name?: unknown; records?: unknown }
+    if (chit !== 1 || typeof group !== 'string' || typeof name !== 'string' || !Array.isArray(records)) return null
     return { group, name, records }
   } catch {
     return null
@@ -88,12 +88,12 @@ export function importWords(outcome: ImportOutcome, group: string): string {
     case 'waiting':
       return 'It adds once this phone is up to date with the group.'
     case 'not-a-copy':
-      return 'That file isn’t a copy saved from Tally.'
+      return 'That file isn’t a copy saved from Chit.'
     case 'other-group':
       return `That copy is of ${outcome.name}, not ${group}.`
     case 'refused':
       if (outcome.reason === 'missing') return 'Nothing added: that copy needs entries this phone doesn’t have.'
       if (outcome.reason === 'mismatch') return 'Nothing added: that copy disagrees with what this phone holds.'
-      return 'That file isn’t a copy saved from Tally.'
+      return 'That file isn’t a copy saved from Chit.'
   }
 }

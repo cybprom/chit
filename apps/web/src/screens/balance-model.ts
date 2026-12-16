@@ -80,7 +80,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
   const money = (minor: number) => amount(minor, digits)
   const spoken = (minor: number) => spokenAmount(money(minor), view.group?.currency ?? '')
   const member = (id: MemberId) => view.members.find((m) => m.id === id)
-  // On my own phone I am "You" (tally-flows.md).
+  // On my own phone I am "You" (chit-flows.md).
   const nameOf = (id: MemberId): string => (id === me ? 'You' : (member(id)?.name ?? ''))
   const first = (id: MemberId): string => (id === me ? 'You' : firstName(nameOf(id)))
   const faceOf = (id: MemberId): Face => faceIn(view, id, nameOf(id))

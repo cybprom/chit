@@ -54,7 +54,7 @@ const list = (items: readonly string[]): string => (items.length < 2 ? (items[0]
 
 export type Person = { readonly id: MemberId; readonly name: string }
 
-// "You" on my own phone; others by first name unless two share it (tally-flows.md).
+// "You" on my own phone; others by first name unless two share it (chit-flows.md).
 export function shortNames(people: readonly Person[], me: MemberId): (id: MemberId) => string {
   const first = (name: string) => name.trim().split(/\s+/)[0] ?? ''
   return (id) => {

@@ -3,7 +3,7 @@
 // benchmarks never touch real groups. Never the production config.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "tally-sync-bench",
+  "name": "chit-sync-bench",
   "main": "src/bench-worker.ts",
   "compatibility_date": "2026-11-01",
   "durable_objects": {

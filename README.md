@@ -99,14 +99,15 @@ More: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Method and raw results: `bench/RESULTS.md` `TODO`.
 
-## Tally, the demo app
+## Chit, the demo app
 
-A PWA expense splitter built on `chit`: groups, equal, exact and percentage splits,
+The app takes the library's name: **Chit** is the app, `chit` the library, published as
+`chit-ledger`. It is a PWA expense splitter built on `chit`: groups, equal, exact and percentage splits,
 balances, settling up, multiple currencies. Installable. Works from a cold start with no
 network. It exists to prove the core and to be clickable.
 
 It is not trying to replace Splitwise, which is a mature product. The difference is
-narrow: Tally treats several devices diverging for a long time as the normal case, and
+narrow: Chit treats several devices diverging for a long time as the normal case, and
 merges what they did, instead of queueing actions for a server to arbitrate.
 
 The interface is light, with no shadows and two signals that each mean exactly one
@@ -137,7 +138,7 @@ packages/chit                 the core
 packages/chit-storage-idb     IndexedDB adapter
 packages/chit-transport-ws    WebSocket adapter
 apps/server                   Cloudflare Worker and Durable Objects
-apps/web                      the Tally PWA
+apps/web                      the Chit PWA
 bench                         benchmarks
 docs/decisions                why everything is the way it is
 docs/ARCHITECTURE.md          the system and its invariants

@@ -41,7 +41,7 @@ async function named(page: Page) {
   await page.getByRole('button', { name: `Continue as ${ME}` }).click()
   // Stored, not just typed: a cold start reads it back.
   await expect(page.getByRole('heading', { name: 'No groups yet' })).toBeVisible()
-  await page.waitForFunction(() => window.tally !== undefined)
+  await page.waitForFunction(() => window.chit !== undefined)
 }
 
 async function coldStartOffline(context: BrowserContext, page: Page, path: string): Promise<Page> {
@@ -127,7 +127,7 @@ test.describe('the installed app, with the network off (ADR-0011)', () => {
       const href = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.href
       return href === undefined ? undefined : ((await (await fetch(href)).json()) as { name: string; display: string; start_url: string; background_color: string; icons: { src: string; sizes: string; purpose: string }[] })
     })
-    expect(manifest).toMatchObject({ name: 'Tally', display: 'standalone', start_url: '/', background_color: '#E8ECE3' })
+    expect(manifest).toMatchObject({ name: 'Chit', display: 'standalone', start_url: '/', background_color: '#E8ECE3' })
     expect(manifest?.icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(['192x192 any', '512x512 any', '512x512 maskable'])
     for (const icon of manifest?.icons ?? []) expect((await page.request.get(icon.src)).headers()['content-type']).toBe('image/png')
     await page.reload()
@@ -196,20 +196,20 @@ test.describe('the sync footer from socket and session (DESIGN §3 Sync footer)'
     const tNet = await slowLink(theo)
     await seed(a, { name: 'Lisbon, March', you: ME, others: ['Theo B.'], spends: [] })
     await expect(a.locator(footer)).toHaveText('Up to date')
-    const invite = await a.evaluate(() => window.tally?.invite('Theo B.'))
+    const invite = await a.evaluate(() => window.chit?.invite('Theo B.'))
     if (invite === undefined) throw new Error('no invite')
     await expect(a.locator(footer)).toHaveText('Up to date')
     await ready(t)
-    expect(await t.evaluate((url) => window.tally?.join(url), invite)).toBe('joined')
+    expect(await t.evaluate((url) => window.chit?.join(url), invite)).toBe('joined')
     await expect(t.locator(footer)).toHaveText('Up to date')
 
     // Theo is cut off and writes one; Aleks writes two that reach the server.
     await tNet.cut()
     await expect(t.locator(footer)).toHaveText('Saved on this phone')
-    await t.evaluate(() => window.tally?.spend({ amountMinor: 1100, paidBy: 'Theo B.', description: 'Tram' }))
+    await t.evaluate(() => window.chit?.spend({ amountMinor: 1100, paidBy: 'Theo B.', description: 'Tram' }))
     await expect(t.locator(footer)).toHaveText('1 held offline')
-    await a.evaluate(() => window.tally?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi' }))
-    await a.evaluate(() => window.tally?.spend({ amountMinor: 2000, paidBy: 'Aleks R.', description: 'Fuel' }))
+    await a.evaluate(() => window.chit?.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi' }))
+    await a.evaluate(() => window.chit?.spend({ amountMinor: 2000, paidBy: 'Aleks R.', description: 'Fuel' }))
     await expect(a.locator(footer)).toHaveText('Up to date')
 
     // Back: Aleks's two arrive and are stored; the server's ack of Theo's is held.

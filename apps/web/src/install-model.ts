@@ -49,9 +49,9 @@ export function readKept(text: string | undefined): Kept {
 }
 
 export const INSTALL_COPY = {
-  title: 'Add Tally to your Home Screen',
+  title: 'Add Chit to your Home Screen',
   why: 'So this phone keeps your entries safe. It opens like any other app.',
-  install: 'Install Tally',
+  install: 'Install Chit',
   show: 'Show me how',
   notNow: 'Not now',
   row: 'Add to Home Screen',

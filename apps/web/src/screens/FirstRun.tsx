@@ -30,7 +30,7 @@ export default function FirstRun({ onName }: { onName: (name: string) => Promise
     <Page form bare bottom={<Command command={command} submit={FORM} />}>
       <form id={FORM} onSubmit={submit} className="flex flex-col gap-16">
         {/* The frame's 15/600 wordmark has no role (DESIGN §9); the nearest is the section label. */}
-        <p className="type-section-label text-ink-secondary">Tally</p>
+        <p className="type-section-label text-ink-secondary">Chit</p>
         <h1 id={QUESTION} className="type-title text-ink">
           What should people call you?
         </h1>
@@ -38,7 +38,7 @@ export default function FirstRun({ onName }: { onName: (name: string) => Promise
         <FieldBox>
           <Input id={FIELD} labelledBy={QUESTION} placeholder="Your first name" value={name} onChange={setName} autoComplete="given-name" autoFocus />
         </FieldBox>
-        <p className="type-secondary text-ink-secondary">No account and no email. Tally works offline from the first tap.</p>
+        <p className="type-secondary text-ink-secondary">No account and no email. Chit works offline from the first tap.</p>
         <InstallFirst />
         {/* For a move link or a friend's invite (01-first-run-*); the 15/600 text link is the button role, as on 02-groups-empty. */}
         <Link href={PASTE_LINK_PATH} className="focus-ring flex min-h-tap items-center gap-8 self-start type-button text-ink">

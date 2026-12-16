@@ -2,7 +2,7 @@
   "name": "chit-server",
   "version": "0.0.0",
   "private": true,
-  "description": "Tally's sync relay: a Cloudflare Worker with one Durable Object per group.",
+  "description": "Chit's sync relay: a Cloudflare Worker with one Durable Object per group.",
   "license": "MIT",
   "type": "module",
   "scripts": {

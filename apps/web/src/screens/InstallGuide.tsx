@@ -58,7 +58,7 @@ const MOVE_STEPS: readonly Step[] = [
     ),
   },
   {
-    title: 'Add Tally to your Home Screen',
+    title: 'Add Chit to your Home Screen',
     hint: 'Tap Share, then “Add to Home Screen”, then “Add”',
     drawing: (
       <Drawing>
@@ -82,18 +82,18 @@ const MOVE_STEPS: readonly Step[] = [
 export function MoveGuide({ onDone }: { onDone: () => void }) {
   return (
     <>
-      <p className="type-body text-ink-secondary">On iPhone, Tally on your Home Screen shares nothing with your browser. It opens empty, like a new phone. One link brings all your groups across.</p>
+      <p className="type-body text-ink-secondary">On iPhone, Chit on your Home Screen shares nothing with your browser. It opens empty, like a new phone. One link brings all your groups across.</p>
       <Steps steps={MOVE_STEPS} />
       <button type="button" onClick={onDone} className={CONFIRM}>
         Start
       </button>
-      <p className="type-secondary text-ink-secondary">Keep using Tally here until the Home Screen app has your groups. Nothing is lost here.</p>
+      <p className="type-secondary text-ink-secondary">Keep using Chit here until the Home Screen app has your groups. Nothing is lost here.</p>
     </>
   )
 }
 
 // With no groups yet (14-install-ios-new-3): three taps, before adding anything.
-const STEPS_TITLE = 'Add Tally to your Home Screen'
+const STEPS_TITLE = 'Add Chit to your Home Screen'
 const INSTALL_STEPS: readonly Step[] = [
   {
     title: 'Tap the Share button',
@@ -114,7 +114,7 @@ const INSTALL_STEPS: readonly Step[] = [
       </Drawing>
     ),
   },
-  { title: 'Tap “Add”', hint: 'Top right. Tally appears with your other apps', drawing: <Drawing>Add</Drawing> },
+  { title: 'Tap “Add”', hint: 'Top right. Chit appears with your other apps', drawing: <Drawing>Add</Drawing> },
 ]
 
 function StepsGuide({ onDone }: { onDone: () => void }) {
@@ -125,7 +125,7 @@ function StepsGuide({ onDone }: { onDone: () => void }) {
       <button type="button" onClick={onDone} className={CONFIRM}>
         Got it
       </button>
-      <p className="type-secondary text-ink-secondary">Then open Tally from your Home Screen and start there.</p>
+      <p className="type-secondary text-ink-secondary">Then open Chit from your Home Screen and start there.</p>
     </>
   )
 }
@@ -152,7 +152,7 @@ export function InstallFirst() {
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           {/* The frame's 14/600: the section label's size and weight, in ink. */}
-          <span className="type-section-label text-ink">On iPhone? Add Tally to your Home Screen first</span>
+          <span className="type-section-label text-ink">On iPhone? Add Chit to your Home Screen first</span>
           <span className="type-secondary text-ink-secondary">The Home Screen app starts empty, so do it before you add anything.</span>
         </span>
         <span className="text-ink-secondary">

@@ -98,12 +98,12 @@ The decision said "one action: send them now". The frames (`10-sync-5`, `-6`) dr
 copy" and "Not now", and sending needs no button: what is held sends by itself as soon as
 there is signal. On iPhone, outside the installed app, the card says so: "Get signal to send
 them." On Android, not installed, with the browser offering its install prompt, it says
-"Adding Tally to your Home Screen helps this phone keep them." with "Show me how", which opens
+"Adding Chit to your Home Screen helps this phone keep them." with "Show me how", which opens
 that prompt. Installed, or anywhere else, it has no such line (DESIGN §10.45). "Not now" folds
 the card to a pill for the visit. The group list's footer gives the count.
 
 **The file.** "Save a copy" writes every record this phone holds for the group, as state 07
-already did: `{ "tally": 1, "group", "name", "saved", "records": [...] }`. The records array is
+already did: `{ "chit": 1, "group", "name", "saved", "records": [...] }`. The records array is
 the wire format, as decided; the wrapper names the group so that a copy of another group can
 be refused by name. Identity is not in it (ADR-0007).
 

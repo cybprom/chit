@@ -58,7 +58,7 @@ Supporting choices:
 
 ## Amendment, 2026-11-26
 
-A new service worker still waits for the next launch, with one exception: "Update Tally",
+A new service worker still waits for the next launch, with one exception: "Update Chit",
 offered only when the group's server has refused this version (`protocol`, DESIGN §3 Sync
 footer state 07). Tapped, the page tells the waiting worker to `skipWaiting` and reloads
 when it takes control. Nothing else activates a worker early.

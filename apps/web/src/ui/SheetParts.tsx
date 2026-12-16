@@ -72,7 +72,7 @@ export function PersonCell({ id, lead, name, quiet = false }: { id?: string; lea
 
 // The running total on --field (06-add-expense-exact-left-to-assign): what is in, against
 // what it must come to, and what is left; a check and "Adds up" once it does.
-export function Tally({ left, gap, children }: { left: readonly Segment[]; gap: readonly Segment[] | null; children?: ReactNode }) {
+export function RunningTotal({ left, gap, children }: { left: readonly Segment[]; gap: readonly Segment[] | null; children?: ReactNode }) {
   return (
     <div className="flex shrink-0 flex-col gap-8 rounded-tile bg-field px-14 py-12">
       <div className="flex items-center justify-between gap-12 type-secondary text-ink-secondary">

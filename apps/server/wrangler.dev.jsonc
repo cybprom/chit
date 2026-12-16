@@ -3,7 +3,7 @@
 // wrangler.jsonc and the production bundle free of it.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "tally-sync",
+  "name": "chit-sync",
   "main": "src/dev-worker.ts",
   "compatibility_date": "2026-11-01",
   "durable_objects": {

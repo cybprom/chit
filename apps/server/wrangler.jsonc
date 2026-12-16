@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "tally-sync",
+  "name": "chit-sync",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
   "durable_objects": {

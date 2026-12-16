@@ -16,7 +16,7 @@ for (const face of document.fonts) face.load().catch(markFallback)
 
 if (import.meta.env.DEV || import.meta.env.VITE_DEV_HOOK === '1') {
   import('./ledger/dev-hook.ts').then(({ devHook }) => {
-    window.tally = devHook
+    window.chit = devHook
   })
 }
 

@@ -2,7 +2,7 @@
 // deployed relay first (`pnpm --filter chit-web deploy`).
 {
   "$schema": "../server/node_modules/wrangler/config-schema.json",
-  "name": "tally",
+  "name": "chit",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",

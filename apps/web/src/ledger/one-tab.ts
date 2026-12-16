@@ -5,13 +5,13 @@ import { useSyncExternalStore } from 'react'
 
 export type TabState = 'waiting' | 'active' | 'elsewhere'
 
-const LOCK = 'tally:writer'
-const CHANNEL = 'tally:writer'
+const LOCK = 'chit:writer'
+const CHANNEL = 'chit:writer'
 // Long enough for this tab's previous page to let go on a reload.
 const GRACE = 500
 // A holder that does not answer by then is frozen or gone, so not writing.
 const ANSWER = 3000
-const TAKE_KEY = 'tally:take'
+const TAKE_KEY = 'chit:take'
 
 let state: TabState = 'waiting'
 let everActive = false
@@ -22,7 +22,7 @@ let channel: BroadcastChannel | undefined
 const listeners = new Set<() => void>()
 const closers = new Set<() => Promise<void>>()
 // Unique to this tab, so `query()` tells which clientId is ours.
-const tabLock = `tally:tab:${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')}`
+const tabLock = `chit:tab:${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')}`
 
 let activated: () => void = () => undefined
 const active = new Promise<void>((resolve) => {
@@ -117,7 +117,7 @@ async function takeOver(): Promise<void> {
   if (granted) becameActive()
 }
 
-// "Use Tally here". A tab that was active before starts again from a reload, so nothing it
+// "Use Chit here". A tab that was active before starts again from a reload, so nothing it
 // had open carries over.
 export async function takeOverHere(): Promise<void> {
   if (!everActive) return takeOver()
@@ -174,7 +174,7 @@ async function holding(): Promise<boolean> {
 
 export class LostLock extends Error {
   constructor() {
-    super('tally: this tab no longer holds the writer lock (ADR-0023)')
+    super('chit: this tab no longer holds the writer lock (ADR-0023)')
   }
 }
 

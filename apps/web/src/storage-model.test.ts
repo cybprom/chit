@@ -50,7 +50,7 @@ describe('what the card says (10-sync-5, -6)', () => {
   const facts = (over: Partial<InstallFacts>): InstallFacts => ({ loaded: true, platform: 'android', prompt: true, standalone: false, installed: false, saved: true, dismissed: true, ...over })
 
   it('points to installing on Android, to signal on iPhone, and to nothing once installed (§10.45)', () => {
-    expect(riskLine(facts({}), 3)).toEqual({ text: 'Adding Tally to your Home Screen helps this phone keep them.', show: true })
+    expect(riskLine(facts({}), 3)).toEqual({ text: 'Adding Chit to your Home Screen helps this phone keep them.', show: true })
     expect(riskLine(facts({ platform: 'iphone', prompt: false }), 1)).toEqual({ text: 'Get signal to send it.', show: false })
     expect(riskLine(facts({ standalone: true }), 3)).toBeNull()
     expect(riskLine(facts({ installed: true }), 3)).toBeNull()
@@ -64,11 +64,11 @@ describe('what the card says (10-sync-5, -6)', () => {
 
 describe('a saved copy brought back', () => {
   it('reads what Save a copy writes, and nothing else', () => {
-    expect(readCopy(JSON.stringify({ tally: 1, group: 'g', name: 'Flat 4B', saved: '2026-12-12', records: [{ a: 1 }] }))).toEqual({ group: 'g', name: 'Flat 4B', records: [{ a: 1 }] })
+    expect(readCopy(JSON.stringify({ chit: 1, group: 'g', name: 'Flat 4B', saved: '2026-12-12', records: [{ a: 1 }] }))).toEqual({ group: 'g', name: 'Flat 4B', records: [{ a: 1 }] })
     expect(readCopy('not json')).toBeNull()
     expect(readCopy('[]')).toBeNull()
-    expect(readCopy(JSON.stringify({ tally: 2, group: 'g', name: 'x', records: [] }))).toBeNull()
-    expect(readCopy(JSON.stringify({ tally: 1, group: 'g', name: 'x', records: {} }))).toBeNull()
+    expect(readCopy(JSON.stringify({ chit: 2, group: 'g', name: 'x', records: [] }))).toBeNull()
+    expect(readCopy(JSON.stringify({ chit: 1, group: 'g', name: 'x', records: {} }))).toBeNull()
   })
 
   it('says what happened, in one sentence', () => {
@@ -79,6 +79,6 @@ describe('a saved copy brought back', () => {
     expect(importWords({ status: 'other-group', name: 'Flat 4B' }, 'Ski house')).toBe('That copy is of Flat 4B, not Ski house.')
     expect(importWords({ status: 'refused', reason: 'missing' }, 'Ski house')).toBe('Nothing added: that copy needs entries this phone doesn’t have.')
     expect(importWords({ status: 'refused', reason: 'mismatch' }, 'Ski house')).toBe('Nothing added: that copy disagrees with what this phone holds.')
-    expect(importWords({ status: 'not-a-copy' }, 'Ski house')).toBe('That file isn’t a copy saved from Tally.')
+    expect(importWords({ status: 'not-a-copy' }, 'Ski house')).toBe('That file isn’t a copy saved from Chit.')
   })
 })

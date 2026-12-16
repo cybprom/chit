@@ -2,7 +2,7 @@
 // Precaches the shell, every route chunk and both fonts, and answers every navigation with
 // the shell, so a cold start with no network opens any route (ADR-0011). No runtime caching:
 // there are no API responses. No skipWaiting by itself: a new worker activates on the next
-// launch, or at once when the person taps "Update Tally".
+// launch, or at once when the person taps "Update Chit".
 import { cleanupOutdatedCaches, createHandlerBoundToURL, type PrecacheEntry, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 
