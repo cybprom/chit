@@ -119,6 +119,8 @@ const SCREENS: Screen[] = [
     reach: async (page) => {
       await seed(page, LISBON)
       await page.getByRole('button', { name: 'Add', exact: true }).click()
+      // The keypad slides in under the pointer left on Add; a key's hover fade is not at rest.
+      await page.mouse.move(0, 0)
       await expect(page.locator('h1')).toHaveText('New expense')
     },
     trail: ['Tally', 'Groups', 'Lisbon, March', 'Add expense'],

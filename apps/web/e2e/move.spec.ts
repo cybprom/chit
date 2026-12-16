@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { type Browser, expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
-import { expectScreenAssertions } from './assertions.ts'
+import { expectKeyboardReachesAll, expectScreenAssertions } from './assertions.ts'
 import { link, seed } from './seed.ts'
 import { tap } from './touch.ts'
 
@@ -80,6 +80,7 @@ test('a move link of three groups joins all three on a new phone, as the same me
   await expect(b.page.locator('h1')).toHaveText('You’re moving 3 groups to this phone as Aleks R.')
   await expect(b.page.getByText('Berlin, Flat 4B and Lisbon. Everything that reached the others comes across.')).toBeVisible()
   await expectScreenAssertions(b.page)
+  await expectKeyboardReachesAll(b.page)
   await tap(b.page, b.page.getByRole('button', { name: 'Join all 3 as Aleks R.', exact: true }))
 
   await expect(b.page.locator('h1')).toHaveText('Groups', { timeout: 60_000 })

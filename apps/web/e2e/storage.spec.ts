@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
-import { expectFocusRings, expectScreenAssertions } from './assertions.ts'
+import { expectFocusRings, expectKeyboardReachesAll, expectScreenAssertions } from './assertions.ts'
 import { link, ready, seed } from './seed.ts'
 import { tap, typeInto } from './touch.ts'
 
@@ -93,6 +93,7 @@ test.describe('when state 06 shows', () => {
     await expect(page.locator(footer)).toHaveCount(0)
     await expectScreenAssertions(page)
     expect((await expectFocusRings(page, 9)).slice(-2)).toEqual(['Save a copy', 'Not now'])
+    await expectKeyboardReachesAll(page)
     // Blocks nothing: adding still works, and the count follows.
     await tap(page, button(page, 'Add'))
     await tap(page, button(page, '9'))
@@ -250,6 +251,7 @@ test.describe('a saved copy brought back', () => {
     one.net.restore()
     await expect(one.page.locator(footer)).toHaveText('Up to date', { timeout: 20_000 })
     await expectScreenAssertions(two.page)
+    await expectKeyboardReachesAll(two.page)
   })
 
   test('offline, it waits until the phone is up to date, across a reload', async ({ browser }) => {

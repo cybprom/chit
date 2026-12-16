@@ -1,7 +1,7 @@
 // Reopening a settlement on both phones (09-reopen-*), against DESIGN §4 and §5.
 import { type Browser, expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
-import { darkCards, expectScreenAssertions, movePixels } from './assertions.ts'
+import { darkCards, expectKeyboardReachesAll, expectScreenAssertions, movePixels } from './assertions.ts'
 import { twoPhones } from './seed.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -55,6 +55,7 @@ test('asking leaves the barrier standing with a line beneath; declined, it stays
   expect(order.slice(1).join(' ')).toContain('Taxi to Alfama')
   expect(await darkCards(t)).toHaveLength(0)
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
 
   // Aleks is asked on the balance: a quiet card, the note, two answers that name what they do.
   const asked = card(a, 'Theo asks to reopen the 18.00 they sent you')
@@ -64,6 +65,7 @@ test('asking leaves the barrier standing with a line beneath; declined, it stays
   expect(await movePixels(a)).toBe(0)
   await expect(hero(a)).toHaveText(SQUARE)
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
 
   // On the group list: under Needs you, a quiet row naming the question (owner, 2026-12-10).
   await a.getByRole('link', { name: 'Groups' }).click()

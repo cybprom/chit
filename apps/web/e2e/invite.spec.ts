@@ -1,7 +1,7 @@
 // Inviting and joining (04-invite-*, 04-edit-name-*, 04-join-*), through the real server.
 import { type BrowserContext, expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
-import { darkCards, expectScreenAssertions, movePixels } from './assertions.ts'
+import { darkCards, expectKeyboardReachesAll, expectScreenAssertions, movePixels } from './assertions.ts'
 import { link, ready, seed } from './seed.ts'
 import { SYNC_SOCKETS } from './ports.ts'
 
@@ -159,6 +159,7 @@ test('with no signal the join waits with no spinner, retry or error, shows on th
   await expect(t.getByRole('progressbar')).toHaveCount(0)
   expect(await movePixels(t)).toBe(0)
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
 
   // Done: the group list keeps a plain row for it, which leads back (DESIGN §10.39).
   await t.getByRole('button', { name: 'Done' }).click()
@@ -193,6 +194,7 @@ test('an expired link says so, and asks the inviter for a new one through the sh
   await expect(t.getByText('Invite links work for 7 days. Ask Aleks for a new one; it takes one tap on their side, and everything added for Theo is still there.')).toBeVisible()
   expect(await movePixels(t)).toBe(0)
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
   await t.getByRole('button', { name: 'Ask Aleks for a new link' }).click()
   await expect(t.getByRole('button', { name: 'Message copied' })).toBeVisible()
   expect(await sent(t)).toEqual(['copied: Hi Aleks, my Tally invite to Lisbon, March has expired. Could you send me a new link?'])
@@ -346,6 +348,7 @@ test('a phone the server refuses for good shows what can’t reach anyone; joini
   // Can be lost, so the dark card (attend rule), and only it; Theo's own move is still his.
   expect(await darkCards(t)).toEqual(['attend'])
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
   await card.getByRole('button', { name: 'Ask for a new link' }).click()
   expect((await sent(t)).at(-1)).toBe('Hi, Tally can’t sync my phone in Lisbon, March any more. Could you send me a new invite link?')
   const download = t.waitForEvent('download')
@@ -414,6 +417,7 @@ test('Theo removes a phone that joined as him with the short undo; it is refused
   const not = t.getByRole('dialog', { name: 'Not you?' })
   await expect(not).toContainText('If this wasn’t you, remove that phone. It stops syncing with Lisbon, March at once; what it added before stays.')
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
   await not.getByRole('button', { name: 'Remove that phone' }).click()
   await expect(not.getByRole('status')).toContainText('Removing that phone ·')
   expect(await movePixels(t)).toBe(0)
@@ -465,6 +469,7 @@ test('a link nobody used can be cancelled with the short undo; opening it then s
   await sheet.getByRole('button', { name: 'Cancel this link' }).click()
   await expect(sheet.getByRole('status')).toContainText('Cancelling the link ·')
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
   await hidden(a)
   await expect(sheet.getByRole('button', { name: 'Cancel this link' })).toHaveCount(0)
   await expect(sheet).toContainText('Added by you · no phone yet')
@@ -483,6 +488,7 @@ test('a link nobody used can be cancelled with the short undo; opening it then s
   await expect(m.getByText('Waiting for signal to join')).toHaveCount(0)
   expect(await movePixels(m)).toBe(0)
   await expectScreenAssertions(m)
+  await expectKeyboardReachesAll(m)
   await m.getByRole('button', { name: 'Ask Aleks for a new link' }).click()
   expect((await sent(m)).at(-1)).toBe('Hi Aleks, my Tally invite to Lisbon, March was cancelled. Could you send me a new link?')
   await Promise.all([aleks.close(), maya.close()])
@@ -509,6 +515,7 @@ test('with no expenses, the balance shows the join lines under History, with See
   await expect(a.getByRole('heading', { name: 'History' })).toBeVisible()
   await expect(a.getByText('No expenses yet')).toBeVisible()
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
   expect(await movePixels(a)).toBe(0)
   await joined.getByRole('button', { name: 'Not Theo?' }).click()
   await expect(a.getByRole('dialog', { name: 'Not Theo?' })).toContainText('only Theo can remove that phone')

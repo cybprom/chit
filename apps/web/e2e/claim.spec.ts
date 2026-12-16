@@ -1,7 +1,7 @@
 // A claim on both phones (09-settle-1 … -3, 09-never-arrived-*), against DESIGN §5.
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
-import { darkCards, expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
+import { darkCards, expectKeyboardReachesAll, expectScreenAssertions, moveElements, movePixels } from './assertions.ts'
 import { SQUARE_FOR_ME, seed, twoPhones } from './seed.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -68,6 +68,7 @@ test('one record: a quiet card on the payer’s phone, the washed question on th
   // Nothing left for Theo to do: no terracotta anywhere.
   expect(await movePixels(t)).toBe(0)
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
 
   const asked = card(a, 'Theo says they sent you 18.00')
   await expect(asked).toContainText('Did it arrive?', { timeout: 45_000 })
@@ -76,6 +77,7 @@ test('one record: a quiet card on the payer’s phone, the washed question on th
     ['BUTTON', 'terracotta', 'Yes, it arrived'],
   ])
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
 
   // The short undo: in the control's place, and Undo writes nothing.
   await button(a, 'Yes, it arrived').click()
@@ -106,6 +108,7 @@ test('not yet: both phones say so, Put it back is immediate and restates neither
   await expect(missing).toContainText('It may still be on its way. If it didn’t go through, put it back and pay again when you can.', { timeout: 45_000 })
   await expect(hero(t)).toContainText('Sent, but Aleks hasn’t seen it arrive')
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
 
   await button(t, 'Put it back').click()
   const back = card(t, 'You put the 18.00 back')
@@ -170,6 +173,7 @@ test('the payee records a payment received from the person sheet: the amount owe
   await field.fill('50')
   expect(await movePixels(page)).toBe(0)
   await expectScreenAssertions(page)
+  await expectKeyboardReachesAll(page)
   await button(page, 'Inés paid me 50.00').click()
 
   const recording = page.getByRole('dialog', { name: 'Inés R.' }).getByRole('status')
@@ -230,6 +234,7 @@ test('a payment written twice, offline: the dark card on both phones, the questi
   expect(await darkCards(a)).toHaveLength(1)
   expect(await movePixels(a)).toBe(0)
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
 
   await button(a, 'Two payments: count both').click()
   await expect(a.getByRole('status').filter({ hasText: 'Counting' })).toHaveText(/^Counting both ·Undo · \ds$/)
@@ -272,5 +277,6 @@ test('confirming draws the barrier in History; an expense written before the con
   expect(await darkCards(a)).toEqual([])
   expect(await movePixels(a)).toBe(0)
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
   await close()
 })

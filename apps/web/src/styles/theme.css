@@ -253,12 +253,17 @@
   &:has(input:focus) { border: 1.5px solid var(--ink); }
 }
 /* Sheet open and close (DESIGN §3 Motion): up at 260ms on the sheet curve, down at 200ms
-   ease-in; a finger dragging it moves it with no transition. Reduced motion closes in JS. */
+   ease-in; a finger dragging it moves it with no transition. Reduced motion: opens in the
+   120ms crossfade, closes at once in JS. */
 @utility sheet-motion {
   transition: translate var(--duration-sheet-open) var(--ease-sheet);
   @starting-style { translate: 0 100%; }
   &[data-dragging] { transition: none; }
   &[data-closing] { translate: 0 100%; transition: translate var(--duration-sheet-close) var(--ease-close); }
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity var(--duration-reduced) var(--ease-release);
+    @starting-style { translate: none; opacity: 0; }
+  }
 }
 
 /* Every sheet sits on the area above the keyboard: --keyboard-inset is the part of the

@@ -140,7 +140,8 @@ async function expectContrast(page: Page) {
     }
     return [...document.querySelectorAll('body *')]
       .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== ''))
-      .filter((el) => el.getClientRects().length > 0 && el.closest('[inert]') === null)
+      // The screen behind an open sheet is dimmed on purpose and not for reading (DESIGN §3 Surface).
+      .filter((el) => el.getClientRects().length > 0 && el.closest('[inert], .behind-sheet') === null)
       .flatMap((el) => {
         const s = getComputedStyle(el)
         const [a, b] = [lum(s.color), lum(behind(el))]
@@ -263,46 +264,242 @@ export async function expectScreenAssertions(page: Page) {
   await expectFiguresFace(page)
 }
 
-// 12: tab through every control; each shows a 2px ring 2px out, --ink, or --page inside the
-// dark card, never terracotta and never the colour behind it. A text field instead shows
-// its 1.5px --ink border and no outline (DESIGN §3 Focus). Returns the controls in order.
+// 12: the focused control shows a 2px ring 2px out, --ink, or --page inside the dark card,
+// never terracotta and never the colour behind it. A text field instead shows its 1.5px
+// --ink border and no outline (DESIGN §3 Focus). Returns the control's name.
+async function expectRingOnFocused(page: Page): Promise<string> {
+  const ring = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement
+    const s = getComputedStyle(el)
+    const field = el.matches('input, textarea')
+    const box = field ? (el.closest<HTMLElement>('[data-field]') ?? el) : el
+    let behind = 'rgba(0, 0, 0, 0)'
+    for (let at = el.parentElement; at !== null && behind === 'rgba(0, 0, 0, 0)'; at = at.parentElement) behind = getComputedStyle(at).backgroundColor
+    return {
+      text: el.getAttribute('aria-label') ?? (el.textContent?.trim() || el.tagName),
+      field,
+      border: getComputedStyle(box).borderTopColor,
+      boxOutline: getComputedStyle(box).outlineStyle,
+      onCard: el.closest('[data-attend]') !== null,
+      style: s.outlineStyle,
+      width: s.outlineWidth,
+      color: s.outlineColor,
+      offset: s.outlineOffset,
+      behind,
+    }
+  })
+  if (ring.field) {
+    expect(ring.style, `${ring.text}: a field has no ring`).toBe('none')
+    expect(ring.boxOutline, `${ring.text}: a field's box has no ring`).toBe('none')
+    expect(ring.border, `${ring.text}: a focused field's border is --ink`).toBe(INK)
+    return ring.text
+  }
+  expect(ring.style, ring.text).toBe('solid')
+  expect(ring.width, ring.text).toBe('2px')
+  expect(ring.offset, ring.text).toBe('2px')
+  expect(TERRACOTTA, ring.text).not.toContain(ring.color)
+  expect(ring.color, ring.text).toBe(ring.onCard ? PAGE : INK)
+  expect(ring.color, `${ring.text}: the ring is the colour behind it`).not.toBe(ring.behind)
+  return ring.text
+}
+
+// 12: tab `count` times from where focus is; each stop is ringed. Returns the stops in order.
 export async function expectFocusRings(page: Page, count: number): Promise<string[]> {
   const seen: string[] = []
   for (let i = 0; i < count; i++) {
     await tabToNext(page)
-    const ring = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement
-      const s = getComputedStyle(el)
-      const field = el.matches('input, textarea')
-      const box = field ? (el.closest<HTMLElement>('[data-field]') ?? el) : el
-      let behind = 'rgba(0, 0, 0, 0)'
-      for (let at = el.parentElement; at !== null && behind === 'rgba(0, 0, 0, 0)'; at = at.parentElement) behind = getComputedStyle(at).backgroundColor
-      return {
-        text: el.getAttribute('aria-label') ?? (el.textContent?.trim() || el.tagName),
-        field,
-        border: getComputedStyle(box).borderTopColor,
-        boxOutline: getComputedStyle(box).outlineStyle,
-        onCard: el.closest('[data-attend]') !== null,
-        style: s.outlineStyle,
-        width: s.outlineWidth,
-        color: s.outlineColor,
-        offset: s.outlineOffset,
-        behind,
-      }
-    })
-    seen.push(ring.text)
-    if (ring.field) {
-      expect(ring.style, `${ring.text}: a field has no ring`).toBe('none')
-      expect(ring.boxOutline, `${ring.text}: a field's box has no ring`).toBe('none')
-      expect(ring.border, `${ring.text}: a focused field's border is --ink`).toBe(INK)
-      continue
-    }
-    expect(ring.style, ring.text).toBe('solid')
-    expect(ring.width, ring.text).toBe('2px')
-    expect(ring.offset, ring.text).toBe('2px')
-    expect(TERRACOTTA, ring.text).not.toContain(ring.color)
-    expect(ring.color, ring.text).toBe(ring.onCard ? PAGE : INK)
-    expect(ring.color, `${ring.text}: the ring is the colour behind it`).not.toBe(ring.behind)
+    seen.push(await expectRingOnFocused(page))
   }
   return seen
+}
+
+// 12, whole screen: Tab goes round every control on screen (or in the open sheet) and each
+// stop is ringed. A control is anything a pointer could operate; Tab must reach all of them.
+// Stops beyond them (Chromium's scrolling main) are allowed, and ringed too. Returns the stops.
+export async function expectKeyboardReachesAll(page: Page): Promise<string[]> {
+  const controls = await page.evaluate(() => {
+    const scope = document.querySelector('dialog[open]') ?? document.body
+    const found = [...scope.querySelectorAll<HTMLElement>('a[href], button, input, textarea, select, [role="button"], [tabindex]')]
+      .filter((el) => el.getAttribute('tabindex') !== '-1' && !(el as HTMLButtonElement).disabled)
+      .filter((el) => el.closest('[inert], [aria-hidden="true"]') === null && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
+    ;(window as unknown as { kbControls: HTMLElement[] }).kbControls = found
+    return found.map((el) => el.getAttribute('aria-label') ?? (el.textContent?.trim() || el.tagName))
+  })
+  expect(controls.length, 'a screen with no control').toBeGreaterThan(0)
+  const reached = new Set<number>()
+  const stops: string[] = []
+  const seen = new Set<string>()
+  // Two rounds at most: the walk ends once a stop comes round again.
+  for (let i = 0; i < 2 * (controls.length + 6); i++) {
+    await tabToNext(page)
+    const at = await page.evaluate(() => {
+      const el = document.activeElement
+      if (el === null || el === document.body) return null
+      const all = (window as unknown as { kbControls: HTMLElement[] }).kbControls
+      if (!(el as HTMLElement).dataset.kbStop) (el as HTMLElement).dataset.kbStop = String(Math.random())
+      return { index: all.indexOf(el as HTMLElement), stop: (el as HTMLElement).dataset.kbStop ?? '' }
+    })
+    if (at === null) continue
+    if (seen.has(at.stop)) break
+    seen.add(at.stop)
+    stops.push(await expectRingOnFocused(page))
+    if (at.index >= 0) reached.add(at.index)
+  }
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>('[data-kb-stop]')) delete el.dataset.kbStop
+  })
+  const missed = controls.filter((_, i) => !reached.has(i))
+  expect(missed, 'controls Tab never reaches (assertion 12)').toEqual([])
+  return stops
+}
+
+// 01–05 on the rendered screen. With no move: no terracotta or wash at all, by element and by
+// pixel. With one: a washed region, a terracotta control or both, and no more than one of
+// each. The region is at most three rows side by side in one list, never money owed to me;
+// the control is a button, never OK, Continue or Done, and an amount on it is a washed row's
+// figure or their sum. (The group list washes a row with no control; the plan fills its
+// button with no wash.)
+export async function expectActionRule(page: Page, move: boolean) {
+  const found = await page.evaluate(
+    ({ terracotta, wash }) => {
+      const fillOf = (el: Element) => getComputedStyle(el).backgroundColor
+      const isWash = (el: Element) => fillOf(el) === wash
+      const isMove = (el: Element) => terracotta.includes(fillOf(el))
+      const all = [...document.querySelectorAll('body *')].filter((el) => el.getClientRects().length > 0 && el.closest('[inert]') === null)
+      const washes = all.filter((el) => isWash(el) && !all.some((a) => a !== el && a.contains(el) && isWash(a)))
+      const fills = all.filter((el) => isMove(el) && !all.some((a) => a !== el && a.contains(el) && isMove(a)))
+      const parent = washes[0]?.parentElement ?? null
+      const siblings = parent === null ? [] : [...parent.children]
+      const at = washes.map((el) => siblings.indexOf(el)).sort((a, b) => a - b)
+      const together = washes.every((el) => el.parentElement === parent) && at.every((n, i) => i === 0 || n === (at[i - 1] ?? 0) + 1)
+      return {
+        washes: washes.map((el) => el.textContent ?? ''),
+        together,
+        fills: fills.map((el) => ({ tag: el.tagName, text: el.textContent?.trim() ?? '' })),
+      }
+    },
+    { terracotta: TERRACOTTA, wash: WASH },
+  )
+  if (!move) {
+    expect(found.washes, 'a wash on a screen with no move (01–05)').toEqual([])
+    expect(found.fills, 'terracotta on a screen with no move (01–05)').toEqual([])
+    expect(await movePixels(page), 'terracotta pixels on a screen with no move (01–05)').toBe(0)
+    return
+  }
+  expect(found.washes.length + found.fills.length, 'a screen with a move shows it (01)').toBeGreaterThan(0)
+  expect(found.fills.length, 'at most one terracotta control (01, 02)').toBeLessThanOrEqual(1)
+  expect(found.washes.length, 'at most three washed rows (03)').toBeLessThanOrEqual(3)
+  expect(found.together, 'the washed rows are one contiguous region (02)').toBe(true)
+  for (const row of found.washes) expect(row, 'terracotta on money owed to me (05)').not.toMatch(/owes you|pays you|owed to you/i)
+  const fill = found.fills[0]
+  if (fill === undefined) return
+  const control = fill.text
+  expect(fill.tag, 'terracotta fills a control').toBe('BUTTON')
+  expect(control, 'a terracotta control names its move (04)').not.toMatch(/^(OK|Continue|Done)\b/)
+  const figure = (text: string) => {
+    const all = text.match(/\d{1,3}(?:,\d{3})*\.\d{2}/g)
+    return all === null ? null : Math.round(Number((all.at(-1) ?? '').replaceAll(',', '')) * 100)
+  }
+  const amount = figure(control)
+  if (amount === null) return
+  const rows = found.washes.map(figure).filter((n): n is number => n !== null)
+  if (rows.length === 0) return
+  const sum = rows.reduce((a, b) => a + b, 0)
+  expect([...rows, sum], `"${control}" repeats a washed row's figure or their sum (04)`).toContain(amount)
+}
+
+// 07: --ink fills nothing but the dark card. Text and icons are made transparent for one
+// shot, through the CSSOM (the policy allows it), and any solid --ink left is counted: a
+// patch at least 7 device pixels each way, so a 1.5px --ink border or ring never counts.
+export async function inkFillPixels(page: Page): Promise<number> {
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement | SVGElement>('body *')) {
+      el.dataset.kbColor = el.style.color
+      el.style.transition = 'none'
+      el.style.color = 'transparent'
+    }
+  })
+  // Both engines paint the change before the shot.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const { width, height, rgba: px } = decodePng(await screenshot(page, { fullPage: true }))
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement | SVGElement>('[data-kb-color]')) {
+      el.style.color = el.dataset.kbColor ?? ''
+      el.style.transition = ''
+      delete el.dataset.kbColor
+    }
+  })
+  const ink = new Uint8Array(width * height)
+  for (let p = 0; p < width * height; p++) {
+    const i = p * 4
+    ink[p] = Math.abs((px[i] ?? 0) - 0x1d) + Math.abs((px[i + 1] ?? 0) - 0x29) + Math.abs((px[i + 2] ?? 0) - 0x20) <= 12 ? 1 : 0
+  }
+  const R = 3
+  let count = 0
+  for (let y = R; y < height - R; y++) {
+    for (let x = R; x < width - R; x++) {
+      let solid = true
+      for (let dy = -R; dy <= R && solid; dy++) for (let dx = -R; dx <= R && solid; dx++) solid = ink[(y + dy) * width + x + dx] === 1
+      if (solid) count += 1
+    }
+  }
+  return count
+}
+
+// DESIGN §7 failure mode 4, assertion 09: no column jitters. Every figure on screen, set again
+// with all its digits as 1 and then as 8 in its own place and style, keeps one width.
+export async function expectUniformDigits(page: Page) {
+  const drift = await page.evaluate(() => {
+    const figure = /^(?:Fr|[\d€$£¥₹.,:/'%+−\s])+$/
+    return [...document.querySelectorAll<HTMLElement>('body *')]
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => ({ el, text: [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('').trim() }))
+      .filter(({ text }) => /\d/.test(text) && figure.test(text))
+      .flatMap(({ el, text }) => {
+        const widths = ['1', '8'].map((d) => {
+          const copy = el.cloneNode(false) as HTMLElement
+          copy.textContent = text.replace(/\d/g, d)
+          copy.style.position = 'absolute'
+          copy.style.visibility = 'hidden'
+          copy.style.whiteSpace = 'nowrap'
+          copy.style.width = 'max-content'
+          el.parentElement?.append(copy)
+          const w = copy.getBoundingClientRect().width
+          copy.remove()
+          return w
+        })
+        const [a = 0, b = 0] = widths
+        return Math.abs(a - b) > 0.5 ? [`"${text}" ${a.toFixed(1)} vs ${b.toFixed(1)}`] : []
+      })
+  })
+  expect(drift, 'figures whose width changes with their digits (assertion 09, DESIGN §7.4)').toEqual([])
+}
+
+// DESIGN §3 Long content, on any screen: nothing scrolls sideways; a figure is never cut
+// (it sits inside every box that clips it); text that overflows its box gives way with an
+// ellipsis, never by being cut or spilling out.
+export async function expectLongContentHolds(page: Page) {
+  const found = await page.evaluate(() => {
+    const doc = document.documentElement
+    const figure = /^(?:Fr|[\d€$£¥₹.,:/'%+−\s])+$/
+    const own = (el: Element) => [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('').trim()
+    const clips = (el: Element) => getComputedStyle(el).overflowX !== 'visible'
+    const problems: string[] = []
+    if (doc.scrollWidth > doc.clientWidth) problems.push(`the page scrolls sideways: ${doc.scrollWidth} > ${doc.clientWidth}`)
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      const text = own(el)
+      if (text === '' || el.getClientRects().length === 0 || el.closest('[inert], .behind-sheet, .sr-only') !== null) continue
+      const box = el.getBoundingClientRect()
+      const isFigure = /\d/.test(text) && figure.test(text)
+      let clipper: Element | null = el.parentElement
+      while (clipper !== null && !clips(clipper)) clipper = clipper.parentElement
+      const outside = clipper !== null && (box.right > clipper.getBoundingClientRect().right + 1 || box.left < clipper.getBoundingClientRect().left - 1)
+      const overflowing = getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 1
+      const ellipsis = getComputedStyle(el).textOverflow === 'ellipsis' || (clipper !== null && getComputedStyle(clipper).textOverflow === 'ellipsis')
+      if (isFigure && (outside || overflowing || getComputedStyle(el).textOverflow === 'ellipsis' && overflowing)) problems.push(`a figure is cut: "${text}"`)
+      else if ((outside || overflowing) && !ellipsis) problems.push(`text is cut or spills without an ellipsis: "${text.slice(0, 40)}"`)
+    }
+    return problems
+  })
+  expect(found, 'long content (DESIGN §3 Long content)').toEqual([])
 }

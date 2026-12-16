@@ -1,7 +1,7 @@
 // The balance screen (05-balance-*) on live data, against DESIGN §5.
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
-import { darkCards, expectFocusRings, expectScreenAssertions, INK, moveElements, movePixels } from './assertions.ts'
+import { darkCards, expectFocusRings, expectKeyboardReachesAll, expectScreenAssertions, INK, moveElements, movePixels } from './assertions.ts'
 import { EMPTY, FLAT, FOUR_DEBTS, LISBON, link, ONE_DEBT, ready, SKI_HOUSE, SQUARE, SQUARE_FOR_ME, seed, twoPhones } from './seed.ts'
 
 const footer = '[data-sync-footer]'
@@ -342,6 +342,7 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   }
   // The dark card's ring is --page; the money move is still the only terracotta.
   expect(await expectFocusRings(t, 6)).toEqual(['Groups', 'AYou and one friend', 'Choose a version', 'See all', 'ABoat ticketAleks paid120.00', 'Add'])
+  for (const phone of [a, t]) await expectKeyboardReachesAll(phone)
   expect((await moveElements(t)).map((p) => p.text)).toEqual(['AAleks R.You pay Aleks60.00', 'Pay Aleks 60.00'])
 
   // On the list the group is the dark card and nothing else, though Theo owes there (DESIGN §10.19).
@@ -355,6 +356,7 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   expect(await moveElements(t)).toEqual([])
   await expect(t.locator('main li')).toHaveCount(0)
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
   // One contested expense: the list's button opens its decision screen (owner, 2026-12-07).
   await t.getByRole('button', { name: 'Choose a version' }).click()
   await expect(t.locator('h1')).toHaveText('Two versions of Boat ticket need your decision')
@@ -376,6 +378,7 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   expect(looks[0]).toEqual(looks[1])
   await expect(t.getByText('Everyone in the group will see the version you keep.')).toBeVisible()
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
 
   // Its detail (07-expense-2): the dark card, no Edit or Remove (ADR-0016), and what happened
   // told by what each had seen, with no clock (assertions 07, 15).
@@ -391,6 +394,7 @@ test('two profiles: an expense changed on one and removed on the other, offline,
     'You changed the amount from 120.00 to 150.00, without seeing Theo’s change.',
   ])
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
 
   // Theo keeps Aleks's version: his phone lands on the expense, decided, with no dark card
   // (08-conflict-3-resolved). Aleks's phone, on the same expense, loses its dark card too.
@@ -403,6 +407,7 @@ test('two profiles: an expense changed on one and removed on the other, offline,
   expect(await darkCards(a)).toEqual([])
   await expect(button(a, 'Edit')).toBeVisible()
   await expectScreenAssertions(a)
+  await expectKeyboardReachesAll(a)
 
   // Gone everywhere: both balances and both group lists. Theo now owes Aleks 75.00.
   for (const phone of [a, t]) {
@@ -444,6 +449,7 @@ test('two profiles: an amount and a description changed offline merge, and each 
     expect(await darkCards(phone)).toEqual([])
     expect(await told(phone).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)')
     await expectScreenAssertions(phone)
+    await expectKeyboardReachesAll(phone)
   }
   await expect(button(t, 'Pay Aleks 75.00')).toBeVisible()
 
@@ -461,6 +467,7 @@ test('two profiles: an amount and a description changed offline merge, and each 
   expect(boxes[0]).toEqual(boxes[1])
   await expect(t.getByRole('region', { name: 'Now' })).toHaveText('NowFerry to Belém150.00Your share is 75.00')
   await expectScreenAssertions(t)
+  await expectKeyboardReachesAll(t)
 
   // Told once: back on the balance, the card is gone.
   await t.getByRole('link', { name: 'Lisbon, March' }).click()

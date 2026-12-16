@@ -31,11 +31,27 @@
   #root {
     transition: opacity var(--duration-scrim) var(--ease-release);
   }
+  /* DESIGN §3 Motion: under reduced motion the scrim's fade is the 120ms crossfade. */
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-sheet],
+    #root {
+      transition-duration: var(--duration-reduced);
+    }
+  }
   /* DESIGN §10.31: hidden rather than dimmed. */
   @media (prefers-reduced-transparency: reduce) {
     .behind-sheet {
       visibility: hidden;
     }
+  }
+
+  /* DESIGN §3 Motion: the pressed fill is there on touch-down, 0ms in; only the release
+     fades. Important, so it beats each control's duration utility from this layer; on
+     controls only, since every ancestor of a pressed control is :active too. */
+  button:active,
+  a:active,
+  [role="button"]:active {
+    transition-duration: 0s !important;
   }
 
   /* At rest too, so transition-colors has no colour to fade the ring in from. */
