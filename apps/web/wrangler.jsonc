@@ -1,12 +1,10 @@
-// The built PWA as Workers static assets, no script. Build with VITE_SYNC_URL set to the
-// deployed relay first (`pnpm --filter chit-web deploy`).
+// The built PWA on Cloudflare Pages (ADR-0024). Branch `main` is production and `preview` the
+// preview build (src/preview/): `pnpm --filter chit-web run deploy` and `run deploy:preview`, with
+// VITE_SYNC_URL set to the deployed relay. Pages serves the shell for unknown paths (ADR-0011)
+// only while the build has no top-level 404.html.
 {
   "$schema": "../server/node_modules/wrangler/config-schema.json",
-  "name": "chit",
+  "name": "chit-ledger",
   "compatibility_date": "2026-11-01",
-  "assets": {
-    "directory": "./dist",
-    // Every route is the shell; the client routes (ADR-0011).
-    "not_found_handling": "single-page-application"
-  }
+  "pages_build_output_dir": "./dist"
 }

@@ -22,5 +22,5 @@ export function policy(syncUrl: string): string {
   ].join('; ')
 }
 
-// Cloudflare's static assets read `_headers` from the build output.
+// Cloudflare Pages reads `_headers` from the build output.
 export const headersFile = (syncUrl: string): string => `/*\n  Content-Security-Policy: ${policy(syncUrl)}; frame-ancestors 'none'\n`
