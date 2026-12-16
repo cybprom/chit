@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks a commit that does not typecheck or lint. Installed by `pnpm install` (prepare).
+pnpm typecheck >/dev/null 2>&1 || { echo "pre-commit: typecheck failed; run pnpm typecheck" >&2; exit 1; }
+pnpm lint >/dev/null 2>&1 || { echo "pre-commit: lint failed; run pnpm lint" >&2; exit 1; }
