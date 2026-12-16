@@ -36,7 +36,8 @@ jobs:
       - name: Two Node clients through the relay under wrangler dev
         run: pnpm --filter chit-server test:dev
 
-  # One job ran 29 min against a 30 min limit; four shards each run a quarter of the files.
+  # One job ran 29 min against a 30 min limit. Four shards; scripts/e2e-shard.ts spreads the
+  # spec files by their measured time, as Playwright's --shard cuts them in file order.
   e2e-shard:
     name: e2e ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
@@ -58,7 +59,10 @@ jobs:
         run: pnpm --filter chit-web exec playwright install --with-deps chromium webkit
         timeout-minutes: 8
       - name: Playwright e2e in Chromium and WebKit on the preview build and Chromium on the dev server
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+        # Assigned first, so a failing script fails the step instead of running every spec.
+        run: |
+          specs=$(node scripts/e2e-shard.ts ${{ matrix.shard }}/4)
+          pnpm test:e2e $specs
 
   # The one e2e check: fails if any shard failed, was cancelled or was skipped.
   e2e:
