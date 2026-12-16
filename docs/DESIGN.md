@@ -712,15 +712,19 @@ MOMENT                 SPEC
 Press                  pressed fill on touch-down, 0ms in; back to default
                        120ms ease-out on release
 Sheet open / close     slide up 260ms cubic-bezier(0.32, 0.72, 0, 1);
-                       close 200ms ease-in. Scrim fades 200ms
+                       close 200ms ease-in. Scrim fades 200ms. Reduced
+                       motion: opens in the crossfade, closes at once
+                       (owner, 2026-12-16)
 Summary row expand     height 220ms ease-out; group rows fade in 150ms after
 New expense in Recent  fades in 180ms; no toast, no bounce
 Settled                no celebration. The settlement line simply appears
 Keypad                 slides up 260ms cubic-bezier(0.32, 0.72, 0, 1) when it
                        appears, down 200ms ease-in when it goes (the description
                        takes focus, then leaves it); never moves when a sheet
-                       opens or closes over it. Reduced motion: shown and hidden
-                       at once (owner, 2026-11-25)
+                       opens or closes over it. By keyboard, leaving the
+                       description brings it back, so Tab reaches every key;
+                       by touch, the amount does (owner, 2026-12-16). Reduced
+                       motion: shown and hidden at once (owner, 2026-11-25)
 Amount caret           blinks, 1s, on and off with no fade (visibility, never
                        opacity), while the keypad types into the amount; before
                        the placeholder when nothing is typed, after the digits
@@ -1031,14 +1035,14 @@ How each is checked:
 
 | # | Check |
 |---|---|
-| 01–05 | Per-screen review against the action rule. Automated: a screen rendered with no obligation contains zero `--terracotta` or `--terracotta-wash` pixels. |
+| 01–05 | Per-screen review against the action rule. Automated per screen: no move → zero wash and terracotta, by element and by pixel; a move → at most one washed region of at most three contiguous rows, never on money owed to me, and at most one terracotta button, never OK, Continue or Done, whose amount is a washed row's figure or their sum. |
 | 06 | `text-terracotta`, `border-terracotta`, `bg-terracotta` do not exist (theme); `move`, `move-wash`, `rule-move-wash` are the only exposure. |
-| 07 | Review. Automated: history views contain zero `--ink`-filled pixels outside text. |
+| 07 | Review. Automated per screen, history included: zero solid `--ink` outside the dark card, with text and icons blanked. |
 | 08 | Review: greyscale screenshot, direction still reads. |
-| 09 | Automated: computed `font-variant-numeric` on every element containing a digit. |
+| 09 | Automated: computed `font-variant-numeric` on every element containing a digit; and every figure keeps its width set as all 1s and as all 8s, with the webfonts loaded and blocked. |
 | 10 | `scripts/check-design` bans raw size and family utilities; type utilities bind the face. Review for amounts inside words-face strings. |
 | 11 | This file's §1 table, recomputed when a token changes. Playwright samples computed colours against their background, at 3:1 for `--placeholder` text and 4.5 / 5.5 for the rest. |
-| 12 | Playwright: tab through every interactive type; outline present, 2px, `--ink` (`--page` inside the dark card), offset 2px, never the colour behind it. A focused text field: no outline, its box's border `--ink`. |
+| 12 | Playwright: Tab goes round every control on every screen and sheet; each stop shows the outline, 2px, `--ink` (`--page` inside the dark card), offset 2px, never the colour behind it. A focused text field: no outline, its box's border `--ink`. |
 | 13 | `scripts/check-design` bans `shadow-*` and any `rounded-*` that is not a token. Playwright: no shadow, every radius a token, and no visible element rests below opacity 1 outside `behind-sheet` (§3 Motion, Opacity). |
 | 14 | `scripts/check-design` bans hex literals and off-token colour names in app code. |
 | 15–16 | Copy review; `scripts/check-design` flags time formatting (`toLocaleTimeString`, `HH:mm`) in app code. Core types make it hard: the fold never sees a wall clock (ARCHITECTURE §7). |
