@@ -13,7 +13,7 @@ Several people record shared expenses on their own phones with no network. When 
 reconnect, everyone sees the same balances, and anything that genuinely conflicted is
 shown to a person instead of being silently decided.
 
-`TODO: 15-second demo — three phones, airplane mode, conflicting edits, reconnect,
+`TODO: 40-second demo — three phones, airplane mode, conflicting edits, reconnect,
 identical balances.`
 
 **[Try the demo app](TODO)** · `npm install chit-ledger`

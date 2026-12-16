@@ -1,6 +1,6 @@
 # 0025 — Motion shows cause and effect, built on the platform
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-17
 **Date:** 2026-12-17
 
 Supersedes the motion half of [0015](0015-web-state.md). Its state half stands.
@@ -155,3 +155,18 @@ owner approves it and it moves into DESIGN §3.
   library that does it, with its size stated here.
 - People ask what the balance was before it rolled. Then the motion is hiding the change
   instead of showing it.
+
+## Amendment, 2026-12-17: accepted, and the three proposals approved
+
+The owner accepted this ADR, naming five of its readings: a person's own change plays on the
+first screen that shows it; the settlement line draws when History opens; someone left out of a
+split has an empty circle; the amount caret is a text cursor; and the starting timings.
+
+The three proposals are approved and are motions 11, 12 and 13 in DESIGN §3 Motion. The seven
+rules bind them as they do the first ten.
+
+Motion 13 needed a resting look for a removed amount. The owner chose a line through it in
+`--ink-secondary`, the same on the expense's own screen and in History. Until now both showed
+a removed expense in `--ink-secondary` with no line, so History gains the line too. An expense
+from before a settlement shares that colour in History and is not struck: it still happened.
+Colour alone could not tell the two apart.

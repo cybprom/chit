@@ -733,7 +733,7 @@ A REDUCED VERSION      every line below has one: instant, or a fade of at most
                        120ms
 ```
 
-**The ten motions**
+**The motions** (11–13 approved by the owner, 2026-12-17)
 
 ```
 MOMENT                 SPEC                                       REDUCED MOTION
@@ -786,10 +786,25 @@ MOMENT                 SPEC                                       REDUCED MOTION
 10 Moving phones       on the list after "Join all", the joined   every group, at once
                        groups appear one after another, at least
                        60ms apart
+11 What you sent       on "I've sent", the plan's Your move card  the balance fades in,
+   travels             becomes the waiting card on the balance,   120ms
+                       280ms. The terracotta button goes at once
+12 Shares re-deal      toggling a person in an equal split: the   the new shares, at
+                       others' shares roll to their new figures,  once
+                       changed digits only, as 1. The words and
+                       the line under the list change at once
+13 Remove, put back    on Remove, a line draws through the        the line, there or
+                       amount, left to right, 200ms; on Put it    gone, at once
+                       back, it is drawn back out the way it
+                       came, 200ms. The colour changes at once
 ```
 
 - **1, 2, 4:** the struck "11" keeps its line: 1px `--ink-secondary`, as the settlement line.
 - **1:** a change during a roll starts from what is showing and ends at the latest total.
+- **13:** a removed amount rests struck through: 1px `--ink-secondary`, on the expense's own
+  screen and in History alike (owner, 2026-12-17). Only the amount; the name is not struck. A row
+  from before a settlement shares the colour in History and has no line.
+- **12:** the share of the person toggled does not roll: it gives way to "Left out", or comes back.
 - **2, 10:** the first six rows are staggered; the rest come in with the sixth.
 - **3:** with three or more versions every other card slides out. If someone else decides
   while you are looking, it plays the same way.
@@ -833,18 +848,18 @@ with the first motion that uses each. The owner gave the 250, 60 and 96%; the ot
 are starting points, to be settled on a real phone as each motion is built.
 
 ```css
---duration-roll: 250ms;      /* 1, 4 */
---duration-strike: 200ms;    /* 2 */
+--duration-roll: 250ms;      /* 1, 4, 12 */
+--duration-strike: 200ms;    /* 2, 13 */
 --duration-draw: 320ms;      /* 4 */
---duration-screen: 280ms;    /* 3, 5 */
+--duration-screen: 280ms;    /* 3, 5, 11 */
 --duration-key: 180ms;       /* 7, a key's release */
 --duration-digit: 120ms;     /* 7, a typed digit */
 --duration-pop: 200ms;       /* 7, an initials circle */
 --duration-wave: 2400ms;     /* 9 */
---stagger-column: 30ms;      /* 1 */
+--stagger-column: 30ms;      /* 1, 12 */
 --stagger-item: 60ms;        /* 2, 10 */
 
-/* A critically damped spring: quick to leave, no overshoot. 1–7 and 10. */
+/* A critically damped spring: quick to leave, no overshoot. 1–7, 10–13. */
 --ease-spring: linear(0, 0.079 5%, 0.236 10%, 0.403 15%, 0.551 20%, 0.672 25%,
                       0.765 30%, 0.884 40%, 0.945 50%, 0.975 60%, 0.993 75%, 1);
 ```
@@ -1664,7 +1679,8 @@ For each: what is missing, and the principle that should guide the choice.
     behind a sheet is hidden rather than dimmed.
 32. **Screen transitions.** Only sheets, the summary row and a new Recent row animate.
     Principle: everything else cuts. **Replaced (owner, 2026-12-17; ADR-0025):** choosing a
-    version and opening a group or an expense carry one or two elements across (§3 Motion 3, 5).
+    version, opening a group or an expense, and saying you've sent a payment carry one or two
+    elements across (§3 Motion 3, 5, 11).
     Every other screen change still cuts.
 33. **Haptics and sound.** None.
 34. **Pairwise rows and a plan payment to someone else.** The rule (§4, assertion 04) says a
