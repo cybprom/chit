@@ -5,6 +5,7 @@ import { WebSocketTransport } from 'chit-ledger-ws'
 import { mergeOf } from '../expense.ts'
 import type { InviteLink } from '../invite-link.ts'
 import { inviteOfMove, type MoveLink } from '../move-link.ts'
+import { guarded, onRelease, whenActive } from './one-tab.ts'
 import { SyncStore } from './sync-store.ts'
 import { DEFAULT_SYNC_URL } from '../sync-url.ts'
 
@@ -50,8 +51,20 @@ const wrote = (): void => {
 let options: Promise<ReplicaOptions> | undefined
 const ledgers = new Map<GroupId, Promise<Ledger>>()
 
+// Nothing opens until this tab holds the writer lock (ADR-0023).
 const device = (): Promise<ReplicaOptions> => {
-  options ??= Promise.all([IdbStorage.open(), IdbSigner.open()]).then(([storage, signer]) => ({ storage, signer, runtime }))
+  options ??= whenActive()
+    .then(() => Promise.all([IdbStorage.open(), IdbSigner.open()]))
+    .then(([idb, signer]) => {
+      const storage = guarded(idb)
+      onRelease(async () => {
+        for (const ledger of known) ledger.driver.stop()
+        if (retryTimer !== undefined) clearTimeout(retryTimer)
+        retryTimer = undefined
+        await storage.closeWhenIdle()
+      })
+      return { storage, signer, runtime }
+    })
   return options
 }
 

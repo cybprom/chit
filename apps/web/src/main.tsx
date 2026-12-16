@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './styles/index.css'
 import { App } from './routes.tsx'
 import { watchInstall } from './install.ts'
+import { startOneTab, useTab } from './ledger/one-tab.ts'
 import { watchReconnect } from './ledger/reconnect.ts'
+import Elsewhere from './screens/Elsewhere.tsx'
 import { watchStorage } from './storage.ts'
 import { watchModality } from './ui/modality.ts'
 
@@ -21,17 +23,26 @@ if (import.meta.env.DEV || import.meta.env.VITE_DEV_HOOK === '1') {
 // The worker precaches the shell and fonts, so a cold start needs no network (ADR-0011).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined)
 
+// Before anything asks for storage: only the tab holding the lock opens it (ADR-0023).
+startOneTab()
 // Chrome offers its install prompt once, early; hold it before anything renders.
 watchInstall()
 watchStorage()
 watchModality()
 watchReconnect()
 
+// Until the lock answers, --page and nothing else (DESIGN §10.10).
+function Root() {
+  const tab = useTab()
+  if (tab === 'waiting') return null
+  return tab === 'active' ? <App /> : <Elsewhere />
+}
+
 const root = document.getElementById('root')
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <Root />
     </StrictMode>,
   )
 }

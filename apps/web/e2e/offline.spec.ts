@@ -39,6 +39,8 @@ async function named(page: Page) {
   await page.goto('/')
   await page.getByLabel('What should people call you?').fill(ME)
   await page.getByRole('button', { name: `Continue as ${ME}` }).click()
+  // Stored, not just typed: a cold start reads it back.
+  await expect(page.getByRole('heading', { name: 'No groups yet' })).toBeVisible()
   await page.waitForFunction(() => window.tally !== undefined)
 }
 

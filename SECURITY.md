@@ -56,6 +56,7 @@ Server rows are tests in `apps/server/src/relay.test.ts`, under "the auth bounda
 |---|---|
 | A wiped phone rejoins as the same member through a fresh invite from someone else: every record that had synced arrives, balances are as they were, no second member appears, and what it writes is that member's. | `apps/web/e2e/recovery.spec.ts`; relay: recovers a member whose only phone is gone … |
 | Two devices that share a replica id and wrote different records are caught: the second to connect is stopped with `mismatch` before the server sends or stores anything. | relay: closes with mismatch at hello …; `packages/chit/src/sync.test.ts`, "the digest in hello"; real Worker: refuses a hello whose digest disagrees |
+| Two tabs or windows of one browser profile never write at once, so they cannot make that clash: only the holder of the writer lock opens storage, a holder hands over only after a write in flight completes, and a tab whose lock was taken writes nothing more (ADR-0023). Browsers without Web Locks fall back to the check above. | `apps/web/e2e/one-tab.spec.ts` |
 | A held dot offered with different content is refused and never stored. | relay: closes with mismatch on a held dot …; real Worker |
 
 ## What is not defended

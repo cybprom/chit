@@ -5,6 +5,7 @@ import { hintOf, type InviteHint, inviteUrl, readInviteUrl } from '../invite-lin
 import { groupPath, navigate, routeOf } from '../route.ts'
 import { saveCopy } from '../save-copy.ts'
 import { createGroup, joinGroup, type Ledger, openLedger, thisDevice } from './device.ts'
+import { oneTabTesting } from './one-tab.ts'
 
 type SpendInput = {
   readonly amountMinor: number
@@ -42,6 +43,7 @@ function liveExpense(ledger: Ledger, description: string) {
 const go = (group: GroupId) => navigate(groupPath(group))
 
 export const devHook = {
+  tab: oneTabTesting,
   async create(name: string, currency: string, you: string): Promise<GroupId> {
     const ledger = await createGroup({ name, currency, member: you })
     go(ledger.replica.group)

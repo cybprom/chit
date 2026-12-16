@@ -1666,6 +1666,14 @@ For each: what is missing, and the principle that should guide the choice.
       iPhone the line reads "Get signal to send them." No divider above the line: there is
       no hairline token on the dark card.
 
+46. **Tally open in another tab. Decided (owner, 2026-12-16); not drawn.** Only one tab or
+    window writes at a time (ADR-0023). Every other one, and the one that hands over, shows
+    `04-join-6`'s quiet layout with no icon: "Tally is open somewhere else", then "Tally
+    runs in one tab or window at a time on this phone, so nothing you add gets mixed up.",
+    and one confirm-style button, ink outlined, "Use Tally here". No terracotta, no dark
+    card, no footer (a sync state shown there would be stale), and never called an error.
+    Before a tab knows which it is, it renders `--page` and nothing else (§10.10).
+
 ### Old item numbers
 
 Code comments written for the previous design cite `DESIGN §10.N`. Where each item now is:
