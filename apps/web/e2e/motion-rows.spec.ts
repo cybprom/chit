@@ -331,7 +331,8 @@ test.describe('arrivals', () => {
     await p.a.reload()
     await p.a.waitForFunction(() => window.chit !== undefined)
     for (const what of shared) await spend(p.a, what)
-    for (const page of [p.a, p.t]) if (shared.length > 0) await expect(rows(page)).toHaveCount(Math.min(3, shared.length), synced)
+    // The last three, newest first: a count alone is met before the last one has crossed.
+    for (const page of [p.a, p.t]) await expect(rows(page)).toHaveText([...shared].reverse().slice(0, 3), synced)
     await expect(footer(p.a)).toHaveText('Up to date', synced)
     await finish(p.a)
     await played(p.a)
