@@ -175,8 +175,11 @@
   /* Read by ui/motion.ts. */
   --duration-roll: 250ms;
   --duration-label: 400ms;
+  --duration-strike: 200ms;
   --duration-draw: 320ms;
+  --duration-screen: 280ms;
   --stagger-column: 30ms;
+  --stagger-item: 60ms;
   /* A critically damped spring: quick to leave, no overshoot. */
   --ease-spring: linear(0, 0.079 5%, 0.236 10%, 0.403 15%, 0.551 20%, 0.672 25%, 0.765 30%, 0.884 40%, 0.945 50%, 0.975 60%, 0.993 75%, 1);
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { mergeOf } from '../expense.ts'
 import { meet, otherPhone, type Phone, phoneOf, testGroup } from '../testing/group.ts'
 import type { Segment } from '../ui/Words.tsx'
-import { conflictScreen, mergeScreen } from './conflict-model.ts'
+import { conflictScreen, keptOf, mergeScreen } from './conflict-model.ts'
 
 const TODAY = '2026-03-08'
 const text = (parts: readonly Segment[]): string => parts.map((p) => (typeof p === 'string' ? p : p.figure)).join('')
@@ -153,6 +153,26 @@ describe('the decision screen (08-conflict-2-decision)', () => {
     for (const phone of await everyone([me, mayas, theos])) {
       expect(expenseIn(phone.replica.getSnapshot(), id)).toMatchObject({ status: 'live', contested: [], money: { amountMinor: 15000 } })
     }
+  })
+
+  it('names the version that was kept, on every phone, of three, and after a later edit', async () => {
+    const { id, ines, input, mayas, theos, settle, mine } = await lisbon()
+    const ineses = await otherPhone(mine, ines, 13)
+    await mayas.replica.editExpense(id, input(15000))
+    await theos.replica.removeExpense(id)
+    await ineses.replica.editExpense(id, input(9000))
+    const [me, ...others] = await settle(mayas, theos, ineses)
+    const shown = decision(me as Phone, id).versions
+    const keep = shown.find((v) => v.name === 'Theo')
+    if (keep === undefined) throw new Error('no side')
+    expect(keptOf(expenseIn((me as Phone).replica.getSnapshot(), id), shown), 'nothing is decided yet').toBeNull()
+    await (me as Phone).replica.resolveExpense(keep.choose)
+    const phones = await everyone([me as Phone, ...others])
+    for (const phone of phones) expect(keptOf(expenseIn(phone.replica.getSnapshot(), id), shown)).toBe(keep.event)
+    const [first] = phones
+    await first?.replica.restoreExpense(id, input(7000))
+    expect(keptOf(expenseIn((first as Phone).replica.getSnapshot(), id), shown)).toBe(keep.event)
+    expect(keptOf(expenseIn((first as Phone).replica.getSnapshot(), id), []), 'a version that was not on screen').toBeNull()
   })
 })
 

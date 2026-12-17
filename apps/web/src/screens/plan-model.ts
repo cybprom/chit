@@ -42,7 +42,7 @@ export function planScreen(view: View, me: MemberId, obligation: BalanceObligati
     transfers.length === 0
       ? ['Everyone is square.']
       : simplified
-        ? [{ figure: String(transfers.length) }, ` ${transfers.length === 1 ? 'payment settles' : 'payments settle'} the whole group, instead of `, { figure: String(direct) }]
+        ? [{ figure: String(transfers.length), count: 'now' }, ` ${transfers.length === 1 ? 'payment settles' : 'payments settle'} the whole group, instead of `, { figure: String(direct), count: 'before' }]
         : [
             pays.length === 0
               ? 'Nothing to simplify: these payments were always going to settle everyone.'

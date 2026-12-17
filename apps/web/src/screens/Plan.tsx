@@ -3,17 +3,18 @@
 // terracotta, as drawn, and it repeats my payment (assertions 02, 04). The footer shows, as on
 // every screen with group money (DESIGN §10.12; the frame's missing footer is listed in §9).
 import type { GroupId } from 'chit-ledger'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
-import { auditPath, groupPath, navigate } from '../route.ts'
+import { auditPath, cameFrom, groupPath, navigate } from '../route.ts'
 import { MoveButton } from '../ui/Actions.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { ArrowRight } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { Link } from '../ui/Link.tsx'
 import { ListSection, ListSheet, listItem } from '../ui/ListSection.tsx'
+import { simplify } from '../ui/motion.ts'
 import { OneItem, rowLabel } from '../ui/OneItem.tsx'
 import { Page } from '../ui/Page.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
@@ -100,6 +101,15 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
   const [putBack, setPutBack] = useState<readonly string[]>([])
   // My own claims only: answering a claim to me is the balance's move.
   const sent = claimCards(view, member, null, putBack).filter((c) => c.kind === 'sent' || c.kind === 'not-arrived' || c.kind === 'put-back')
+  // Opened by tapping Settle up, not by back, a reload or the way back from every position.
+  const tapped = useRef(cameFrom() === groupPath(group))
+  const count = useRef<HTMLParagraphElement>(null)
+  const others = useRef<HTMLUListElement>(null)
+  useLayoutEffect(() => {
+    if (!tapped.current || count.current === null) return
+    tapped.current = false
+    simplify(count.current, [...(others.current?.children ?? [])])
+  }, [])
   const writing = useRef(false)
   const claim = async () => {
     if (screen.claim === null || writing.current) return
@@ -133,7 +143,7 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
       <TopBar href={groupPath(group)} label={screen.title} />
       <section className="flex flex-col gap-6">
         <h1 className="type-title text-ink">Settle up</h1>
-        <p className="type-body text-ink-secondary">
+        <p ref={count} className="type-body text-ink-secondary">
           <Sentence parts={screen.count} strong />
         </p>
         {screen.move === null && screen.audit && <AuditLink group={group} />}
@@ -143,7 +153,7 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
       {screen.others !== null && (
         <ListSection label={screen.others.label} aside={screen.others.aside}>
           <ListSheet>
-            <ul>
+            <ul ref={others}>
               {screen.others.rows.map((row, i, rows) => (
                 <Other key={`${row.from.key}>${row.to.key}`} row={row} last={i === rows.length - 1} />
               ))}

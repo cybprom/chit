@@ -3,7 +3,7 @@
 import { type Browser, expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { motionDuring, offReduced, played, slowed } from './motion.ts'
-import { LISBON, link, seed, twoPhones } from './seed.ts'
+import { FLAT_4B, LISBON, link, ready, seed, SKI_HOUSE, twoPhones } from './seed.ts'
 import { tap, tapNow } from './touch.ts'
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true })
@@ -502,5 +502,379 @@ test.describe('settling draws the line', () => {
     await expect(total(a)).toHaveText('€0.00')
     expect(await played(a)).toEqual([])
     await close()
+  })
+})
+
+test.describe('the plan simplifies', () => {
+  const settle = (page: Page) => button(page, 'Pay Nkem 22.20')
+  const count = (page: Page, which: 'now' | 'before') => page.locator(`[data-count="${which}"]`)
+  const opened = (page: Page) => expect(page.locator('h1')).toHaveText('Settle up')
+
+  // When each thing moves, in the page's own milliseconds.
+  const timings = (page: Page, times: number) =>
+    page.evaluate((times) => {
+      const of = (selector: string) =>
+        [...document.querySelectorAll(selector)].map((el) =>
+          el.getAnimations().map((a) => {
+            const { delay, duration } = a.effect?.getTiming() ?? {}
+            return [Math.round(Number(delay) / times), Math.round(Number(duration) / times)]
+          }),
+        )
+      return { strike: of('[data-strike]'), now: of('[data-count="now"]'), rows: of('main section li') }
+    }, times)
+
+  test('Settle up strikes the old count, drops in the new one, then the others one by one', async ({ page }) => {
+    await slowed(page, 100)
+    await seed(page, SKI_HOUSE)
+    await finish(page)
+    await settle(page).click()
+    await opened(page)
+    const { strike, now, rows } = await timings(page, 100)
+    expect(strike).toEqual([[[0, 200]]])
+    expect(now).toEqual([[[200, 180], [200, 180]]])
+    expect(rows.length).toBeGreaterThan(1)
+    expect(rows).toEqual(rows.map((_, i) => [[380 + i * 60, 180]]))
+    // The words are whole from the first frame, and my move is not part of it.
+    await expect(page.locator('h1 + p')).toHaveText(/^\d+ payments settle the whole group, instead of \d+$/)
+    expect(await page.locator('section[aria-labelledby="your-move"]').evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
+    await finish(page)
+    // At rest the old count stays struck, 1px, and nothing is left holding a style.
+    await expect.poll(() => page.evaluate(() => document.querySelector('main')?.getAnimations({ subtree: true }).length)).toBe(0)
+    const line = await page.locator('[data-strike]').evaluate((el) => ({ height: el.getBoundingClientRect().height, width: el.getBoundingClientRect().width, colour: getComputedStyle(el).backgroundColor }))
+    expect(line).toEqual({ height: 1, width: (await count(page, 'before').boundingBox())?.width, colour: 'rgb(79, 92, 84)' })
+    await expect(count(page, 'now')).toHaveCSS('opacity', '1')
+  })
+
+  test('past the sixth, the rest of the rows come in with it', async ({ page }) => {
+    const others = ['Ana B.', 'Ben C.', 'Cleo D.', 'Dev E.', 'Eli F.', 'Fay G.', 'Gus H.', 'Hal I.', 'Ida J.']
+    await slowed(page, 100)
+    // Eight of us owe both Ana and Ben.
+    await seed(page, {
+      name: 'Big house',
+      you: 'Aleks R.',
+      others,
+      spends: ['Aleks R.', ...others.slice(2)].flatMap((who, i) => [
+        { amountMinor: 2000 + i * 200, paidBy: 'Ben C.', among: [who, 'Ben C.'], description: `Thing ${i}` },
+        { amountMinor: 3000, paidBy: 'Ana B.', among: [who, 'Ana B.'], description: `House ${i}` },
+      ]),
+    })
+    await finish(page)
+    await button(page, /^(Settle|Pay) /).click()
+    await opened(page)
+    const { rows } = await timings(page, 100)
+    expect(rows.length).toBeGreaterThan(6)
+    expect(rows.map(([a]) => a?.[0])).toEqual(rows.map((_, i) => 380 + Math.min(i, 5) * 60))
+  })
+
+  test('“I’ve sent” is there in the first frame, and works at once', async ({ page }) => {
+    await slowed(page, 100)
+    await seed(page, SKI_HOUSE)
+    await finish(page)
+    await page.evaluate(() => {
+      const look = () => {
+        if (document.querySelector('[data-strike]') === null) return requestAnimationFrame(look)
+        const sent = [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('I’ve sent'))
+        const box = sent?.getBoundingClientRect()
+        const top = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        ;(window as unknown as { first: unknown }).first = { there: sent !== undefined && sent.contains(top ?? null), moving: document.getAnimations().length > 0 }
+      }
+      requestAnimationFrame(look)
+    })
+    await settle(page).click()
+    const sent = button(page, 'I’ve sent Nkem 22.20')
+    await tapNow(page, sent)
+    await expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    await expect(page.locator('main')).toContainText('on its way to Nkem')
+    expect(await page.evaluate(() => (window as unknown as { first: unknown }).first)).toEqual({ there: true, moving: true })
+  })
+
+  test('nothing runs on reload, on back, from every position, or where the plan saves nothing', async ({ page }) => {
+    await slowed(page, 1)
+    await seed(page, SKI_HOUSE)
+    await still(page)
+    await settle(page).click()
+    await opened(page)
+    expect(await kinds(page)).toEqual(expect.arrayContaining(['strike', 'drop', 'row']))
+    await page.goBack()
+    await expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    await page.goForward()
+    await opened(page)
+    expect(await played(page), 'forward, from the balance').toEqual([])
+    await page.getByRole('link', { name: 'See every position' }).click()
+    await expect(page.locator('h1')).not.toHaveText('Settle up')
+    await page.goBack()
+    await opened(page)
+    expect(await played(page), 'back').toEqual([])
+    await page.getByRole('link', { name: 'See every position' }).click()
+    await page.getByRole('link', { name: 'Settle up' }).first().click()
+    await opened(page)
+    expect(await played(page), 'the link back').toEqual([])
+    await page.reload()
+    await opened(page)
+    await expect(count(page, 'before')).toBeVisible()
+    expect(await played(page), 'reload').toEqual([])
+
+    await seed(page, FLAT_4B)
+    await still(page)
+    await played(page)
+    await button(page, 'Pay Maya 12.40').click()
+    await opened(page)
+    await expect(page.locator('main')).toContainText('Nothing to simplify')
+    expect(await played(page), 'nothing saved').toEqual([])
+  })
+
+  test('reduced motion: the struck count, the new one and every row, at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await slowed(page, 1)
+    await seed(page, SKI_HOUSE)
+    expect(offReduced(await motionDuring(page, () => settle(page).click()))).toEqual([])
+    await opened(page)
+    await expect(page.locator('[data-strike]')).toBeVisible()
+    expect(await played(page)).toEqual([])
+  })
+})
+
+test.describe('choosing a version', () => {
+  const footer = (page: Page) => page.locator('[data-sync-footer]')
+  const card = (page: Page, who: string) => page.locator('[data-version]').filter({ has: page.getByText(who, { exact: true }) })
+
+  // Both phones on the decision screen: Aleks made it 150.00 and Theo 180.00.
+  async function deciding(browser: Browser, times: number) {
+    const p = await twoPhones(browser)
+    await spend(p.a, 12000, 'Boat ticket')
+    await expect(button(p.t, 'Pay Aleks 60.00')).toBeVisible({ timeout: 45_000 })
+    await p.aNet.cut()
+    await p.tNet.cut()
+    await change(p.a, 'Boat ticket', 15000)
+    await change(p.t, 'Boat ticket', 18000)
+    p.aNet.restore()
+    p.tNet.restore()
+    for (const page of [p.a, p.t]) {
+      await expect(button(page, 'Choose a version')).toBeVisible({ timeout: 45_000 })
+      await expect(footer(page)).toHaveText('Up to date', { timeout: 45_000 })
+      await slowed(page, times)
+      await page.reload()
+      await button(page, 'Choose a version').click()
+      await expect(card(page, 'Theo').or(card(page, 'You')).first()).toBeVisible()
+      await expect(footer(page)).toHaveText('Up to date', { timeout: 45_000 })
+    }
+    return p
+  }
+
+  // What every frame had on it, from now on.
+  const watch = (page: Page) =>
+    page.evaluate(() => {
+      const frames: string[] = []
+      ;(window as unknown as { frames: string[] }).frames = frames
+      const look = () => {
+        const title = document.querySelector('h1')?.textContent ?? 'BLANK'
+        const now = `${title}${document.querySelector('[data-attend]') === null ? '' : ' + dark card'}`
+        if (frames.at(-1) !== now) frames.push(now)
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+  const seen = (page: Page) => page.evaluate(() => (window as unknown as { frames: string[] }).frames)
+  const DECIDING = 'Two versions of Boat ticket need your decision + dark card'
+
+  const captured = (page: Page) =>
+    page.evaluate(() => [...new Set(document.getAnimations().flatMap((a) => (a.effect as KeyframeEffect).pseudoElement?.match(/^::view-transition-group\((.*)\)$/)?.[1] ?? []))].sort())
+  // Where a captured part is, `at` from 0 to 1 of the way.
+  const look = (page: Page, name: string, at: number) =>
+    page.evaluate(([name, at]) => {
+      for (const a of document.getAnimations()) {
+        if (a instanceof CSSTransition) continue
+        a.pause()
+        a.currentTime = Number(a.effect?.getTiming().duration) * at
+      }
+      const s = getComputedStyle(document.documentElement, `::view-transition-group(${name})`)
+      return { width: Number.parseFloat(s.width), height: Number.parseFloat(s.height), translate: s.translate, clip: s.clipPath }
+    }, [name, at] as const)
+  const over = (page: Page) => expect.poll(() => captured(page)).toEqual([])
+
+  test('its card grows into the expense, the other leaves by its own side, Before folds, and no frame is blank', async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { a, close } = await deciding(browser, 60)
+    const box = await card(a, 'You').boundingBox()
+    const other = await card(a, 'Theo').boundingBox()
+    await watch(a)
+    await button(a, 'Keep my 150.00').click()
+    await expect(a.locator('h1')).toHaveText('Boat ticket')
+    expect(await captured(a), 'only what moves; never the page').toEqual(['before', 'chosen', 'other-0'])
+    await expect.poll(() => seen(a)).toEqual([DECIDING, 'Boat ticket'])
+
+    // The overlay lets every point through, without a touch to end it first.
+    const edit = await button(a, 'Edit').evaluate((el) => {
+      const b = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+    })
+    expect(edit).toBe(true)
+
+    // The card's words are gone before the expense's can be read.
+    for (const at of [0, 0.1, 0.2, 0.3, 0.5, 0.8, 1]) {
+      await look(a, 'chosen', at)
+      const [old, now] = await a.evaluate(() => ['old', 'new'].map((x) => Number(getComputedStyle(document.documentElement, `::view-transition-${x}(chosen)`).opacity)))
+      expect(Math.min(old ?? 1, now ?? 1), `both readable at ${at}`).toBeLessThan(0.1)
+    }
+
+    const start = await look(a, 'chosen', 0)
+    expect(start.width).toBeCloseTo(box?.width ?? 0, 0)
+    expect(start.height).toBeCloseTo(box?.height ?? 0, 0)
+    expect(Number.parseFloat((await look(a, 'other-0', 0)).translate) || 0).toBe(0)
+    const gone = Number.parseFloat((await look(a, 'other-0', 1)).translate)
+    expect(Math.sign(gone)).toBe((other?.x ?? 0) > (box?.x ?? 0) ? 1 : -1)
+    expect((await look(a, 'before', 0)).clip).toMatch(/^inset\(0(px)?/)
+    const folded = await look(a, 'before', 1)
+    expect(Number(/([\d.]+)px\)$/.exec(folded.clip)?.[1])).toBeCloseTo(folded.height, 0)
+    const end = await look(a, 'chosen', 1)
+    expect(end.width).toBeCloseTo((await a.locator('[data-grows]').boundingBox())?.width ?? 0, 0)
+
+    await a.evaluate(() => { for (const x of document.getAnimations()) x.finish() })
+    await over(a)
+    expect(await a.evaluate(() => document.querySelectorAll('[style*="view-transition"]').length)).toBe(0)
+    expect(await seen(a)).toEqual([DECIDING, 'Boat ticket'])
+    await played(a)
+    await a.reload()
+    await expect(a.locator('h1')).toHaveText('Boat ticket')
+    expect(await played(a), 'not on reload').toEqual([])
+    await close()
+  })
+
+  test('a tap in the middle does its job, and a touch on what moves ends it', async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { a, t, close } = await deciding(browser, 60)
+    await button(a, 'Keep my 150.00').click()
+    await expect(a.locator('h1')).toHaveText('Boat ticket')
+    // The same on Theo's phone, who only watched.
+    await expect(t.locator('h1')).toHaveText('Boat ticket', { timeout: 45_000 })
+    expect(await captured(t)).toEqual(['before', 'chosen', 'other-0'])
+    expect(await captured(a)).toContain('chosen')
+    await tapNow(a, button(a, 'Edit'))
+    await expect(a.locator('[data-keypad]')).toBeVisible()
+    await over(a)
+    await tapNow(t, t.locator('h1'))
+    await over(t)
+    await expect(t.locator('h1')).toBeVisible()
+    await close()
+  })
+
+  test('decided on the other phone, it plays the same way', async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { a, t, close } = await deciding(browser, 60)
+    const box = await card(t, 'Aleks').boundingBox()
+    await watch(t)
+    await button(a, 'Keep my 150.00').click()
+    await expect(t.locator('h1')).toHaveText('Boat ticket', { timeout: 45_000 })
+    expect(await captured(t)).toEqual(['before', 'chosen', 'other-0'])
+    await expect.poll(() => seen(t)).toEqual([DECIDING, 'Boat ticket'])
+    expect((await look(t, 'chosen', 0)).width).toBeCloseTo(box?.width ?? 0, 0)
+    await close()
+  })
+
+  test('what the scroller hides stays hidden: nothing is drawn over the actions', async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { a, close } = await deciding(browser, 60)
+    await a.setViewportSize({ width: 412, height: 560 })
+    const under = (selector: string) =>
+      a.locator(selector).evaluate((el) => Math.max(0, el.getBoundingClientRect().bottom - (el.closest('[data-scroller]')?.getBoundingClientRect().bottom ?? 0)))
+    const bottom = (clip: string) => Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(clip)?.[1])
+    const version = await card(a, 'You').getAttribute('data-version')
+    const card0 = await under(`[data-version="${version}"]`)
+    expect(card0).toBeGreaterThan(10)
+    await button(a, 'Keep my 150.00').click()
+    await expect(a.locator('h1')).toHaveText('Boat ticket')
+    expect(await captured(a)).toContain('chosen')
+    expect(bottom((await look(a, 'chosen', 0)).clip)).toBeCloseTo(card0, 0)
+    const screen = await under('[data-grows]')
+    expect(screen).toBeGreaterThan(10)
+    expect(bottom((await look(a, 'chosen', 1)).clip)).toBeCloseTo(screen, 0)
+    await close()
+  })
+
+  test('left in the instant before the screen changes: they stay where they went, and nothing plays', async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { a, close } = await deciding(browser, 60)
+    await a.evaluate(() => {
+      const start = document.startViewTransition.bind(document)
+      document.startViewTransition = ((change: () => void) =>
+        start(async () => {
+          const gone = new Promise((done) => addEventListener('popstate', () => setTimeout(done, 50), { once: true }))
+          history.back()
+          await gone
+          change()
+        })) as typeof document.startViewTransition
+    })
+    await button(a, 'Keep my 150.00').click()
+    await expect(a.locator('h1')).toHaveText('Lisbon, March')
+    await a.waitForTimeout(300)
+    await expect(a.locator('h1')).toHaveText('Lisbon, March')
+    expect(a.url()).not.toContain('/e/')
+    expect(await captured(a)).toEqual([])
+    await close()
+  })
+
+  for (const flagged of [false, true]) {
+    test(`going back in the middle ends it${flagged ? ', when the phone has drawn its own swipe' : ''}`, async ({ browser }) => {
+      test.setTimeout(180_000)
+      const { a, close } = await deciding(browser, 60)
+      await button(a, 'Keep my 150.00').click()
+      await expect(a.locator('h1')).toHaveText('Boat ticket')
+      expect(await captured(a)).toContain('chosen')
+      await played(a)
+      if (flagged) await a.evaluate(() => void dispatchEvent(new PopStateEvent('popstate', { hasUAVisualTransition: true })))
+      else {
+        await a.goBack()
+        await expect(a.locator('h1')).toHaveText('Lisbon, March')
+      }
+      await over(a)
+      expect((await played(a)).filter((p) => p.kind === 'screen')).toEqual([])
+      await close()
+    })
+  }
+
+  test('reduced motion: the expense’s screen fades in, 120ms, and no frame is blank', async ({ browser }) => {
+    test.setTimeout(180_000)
+    const { a, close } = await deciding(browser, 1)
+    await a.emulateMedia({ reducedMotion: 'reduce' })
+    await watch(a)
+    const motions = await motionDuring(a, () => button(a, 'Keep my 150.00').click())
+    await expect(a.locator('h1')).toHaveText('Boat ticket')
+    expect(offReduced(motions)).toEqual([])
+    expect(motions.filter((m) => m.on === 'div')).toEqual([{ on: 'div', moves: 'opacity', ms: 120 }])
+    expect((await played(a)).map((p) => p.kind)).toEqual(['row'])
+    expect(await seen(a)).toEqual([DECIDING, 'Boat ticket'])
+    await close()
+  })
+
+  test('with three versions every other card leaves, each by its own side', async ({ browser }) => {
+    test.setTimeout(240_000)
+    const p = await twoPhones(browser)
+    await p.a.evaluate(() => window.chit?.member('Maya O.'))
+    const invite = await p.a.evaluate(() => window.chit?.invite('Maya O.'))
+    if (invite === undefined) throw new Error('no invite')
+    await expect(footer(p.a)).toHaveText('Up to date', { timeout: 45_000 })
+    const context = await browser.newContext()
+    const m = await context.newPage()
+    const mNet = await link(context)
+    await ready(m)
+    expect(await m.evaluate((url) => window.chit?.join(url), invite)).toBe('joined')
+    await spend(p.a, 12000, 'Boat ticket')
+    for (const page of [p.t, m]) await expect(page.locator('main')).toContainText('Boat ticket', { timeout: 45_000 })
+    for (const net of [p.aNet, p.tNet, mNet]) await net.cut()
+    await change(p.a, 'Boat ticket', 15000)
+    await change(p.t, 'Boat ticket', 18000)
+    await change(m, 'Boat ticket', 9000)
+    for (const net of [p.aNet, p.tNet, mNet]) net.restore()
+    await slowed(p.a, 60)
+    await p.a.reload()
+    await button(p.a, 'Choose a version').click({ timeout: 45_000 })
+    await expect(p.a.locator('[data-version]')).toHaveCount(3, { timeout: 45_000 })
+    const columns = await p.a.locator('[data-version]').evaluateAll((els) => els.flatMap((el, i) => (el.textContent?.startsWith('YYou') ? [] : [i % 2 === 0 ? -1 : 1])))
+    await button(p.a, 'Keep my 150.00').click()
+    await expect(p.a.locator('h1')).toHaveText('Boat ticket')
+    expect(await captured(p.a)).toEqual(['before', 'chosen', 'other-0', 'other-1'])
+    for (const [i, side] of columns.entries()) expect(Math.sign(Number.parseFloat((await look(p.a, `other-${i}`, 1)).translate))).toBe(side)
+    await context.close()
+    await p.close()
   })
 })

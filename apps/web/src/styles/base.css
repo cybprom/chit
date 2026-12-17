@@ -38,6 +38,31 @@
       transition-duration: var(--duration-reduced);
     }
   }
+  /* Screen changes (ADR-0025): only what moves is captured, never the page, so the rest of the
+     new screen is live from its first frame, and the overlay takes no taps. The names are
+     given in ui/motion.ts, for as long as the change lasts. */
+  :root {
+    view-transition-name: none;
+  }
+  ::view-transition {
+    pointer-events: none;
+  }
+  ::view-transition-group(*) {
+    animation-duration: var(--duration-screen);
+    animation-timing-function: var(--ease-spring);
+  }
+  /* Both at their own size, top left, so words are uncovered and never stretched; what fades
+     is said in ui/motion.ts. */
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    inline-size: auto;
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-group(chosen) {
+    z-index: 1;
+  }
+
   /* DESIGN §10.31: hidden rather than dimmed. */
   @media (prefers-reduced-transparency: reduce) {
     .behind-sheet {

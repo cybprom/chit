@@ -35,7 +35,7 @@ describe('planScreen: the action view (09-settle-1-action-view)', () => {
     const g = await skiHouse(ME)
     const { plan } = g.replica.getSnapshot()
     expect(plan.transfers.length).toBeLessThan(plan.direct)
-    expect(planOf(g).count).toEqual([{ figure: String(plan.transfers.length) }, ' payments settle the whole group, instead of ', { figure: String(plan.direct) }])
+    expect(planOf(g).count).toEqual([{ figure: String(plan.transfers.length), count: 'now' }, ' payments settle the whole group, instead of ', { figure: String(plan.direct), count: 'before' }])
     expect(planOf(g).audit).toBe(true)
   })
 

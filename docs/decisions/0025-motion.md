@@ -190,3 +190,27 @@ Tried on a phone the same day, it could not be seen, least of all on arriving fr
 where the whole screen changes in the same frame. It ran on the spring, which is half done in its
 first fifth: right for something that travels, wrong for a fade. It is now 400ms, ease-out, out
 of a 4px blur (owner). The old words still go at once, and nothing scales.
+
+## Amendment, 2026-12-17: the three conditions on View Transitions, tried
+
+Tried on a bare page before any screen used them, in Chromium 159 and WebKit 27.2.
+
+- **The root is not captured:** holds in both. A control outside what moves is the topmost thing
+  at its place from the first frame.
+- **A tap reaches the new screen:** holds in both for touch. `::view-transition` needs
+  `pointer-events: none`, and a captured element takes no taps even so, which is why a touch ends
+  the transition: the click that follows finds the real control. A mouse click on a captured
+  element is lost, as the browser has already chosen its target. So **a control is never put
+  inside a captured element**; the expense's back link, buttons and footer are outside it.
+- **Ours stays out of a back-swipe:** holds in both for `history.back()` and for an event that
+  says `hasUAVisualTransition`. Ours starts only from a decision, never from going back, and any
+  navigation ends it, so the rule does not rest on the flag. A finger's own swipe could not be
+  made by Playwright or by the iOS simulator's test driver, and is to be tried on a phone.
+
+Two things the browser does that the code has to answer. A captured element is drawn outside its
+scroller, so what the scroller hid is clipped again. And a script animation on a pseudo-element
+outlives it and would take hold of the next transition's, so each is cancelled at the end.
+
+"No blank frame" needed more than holding the decision on screen until the route changes. Every
+screen drew nothing in its first frame, waiting for a ledger that was already open. An open one
+is now there at once, for every screen.

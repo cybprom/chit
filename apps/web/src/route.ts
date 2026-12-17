@@ -58,14 +58,27 @@ export const editPath = (group: GroupId, expense: ExpenseId): string => `${expen
 export const choosePath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/choose`
 export const mergedPath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/merged`
 
+// The path the app's own last navigation left; null after back, forward or a reload. It tells
+// a screen opened by a tap from one merely opened (ADR-0025 rule 1).
+let left: string | null = null
+let announcing = false
+export const cameFrom = (): string | null => left
+
 export const onNavigate = (listener: () => void): (() => void) => {
-  addEventListener('popstate', listener)
-  return () => removeEventListener('popstate', listener)
+  const heard = () => {
+    if (!announcing) left = null
+    listener()
+  }
+  addEventListener('popstate', heard)
+  return () => removeEventListener('popstate', heard)
 }
 
 // pushState fires nothing, so announce it the way the browser announces back and forward.
 export function navigate(path: string, { replace = false }: { replace?: boolean } = {}): void {
+  left = location.pathname
   if (replace) history.replaceState(null, '', path)
   else history.pushState(null, '', path)
+  announcing = true
   dispatchEvent(new PopStateEvent('popstate'))
+  announcing = false
 }

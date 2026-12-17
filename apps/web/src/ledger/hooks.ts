@@ -1,12 +1,12 @@
 import type { GroupId, MemberId, View } from 'chit-ledger'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { readTable, type RateTable } from '../rates.ts'
-import { type DeviceSnapshot, deviceStore, type Ledger, openLedger, ratesUrl, saveRates, storedRates, thisDevice } from './device.ts'
+import { type DeviceSnapshot, deviceStore, type Ledger, openedLedger, openLedger, ratesUrl, saveRates, storedRates, thisDevice } from './device.ts'
 import type { SyncSnapshot } from './sync-store.ts'
 
 // Undefined until storage is open, or when this device is not in the group (DESIGN §10.8).
 export function useLedger(group: GroupId): Ledger | undefined {
-  const [ledger, setLedger] = useState<Ledger>()
+  const [ledger, setLedger] = useState(() => openedLedger(group))
   useEffect(() => {
     let current = true
     openLedger(group).then(

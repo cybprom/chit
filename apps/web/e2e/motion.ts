@@ -34,7 +34,7 @@ export async function motionDuring(page: Page, act: () => Promise<void>): Promis
 const CROSSFADE = /^(?:opacity|color|background-color|border(?:-(?:top|right|bottom|left))?-color|outline-color|fill)$/
 export const offReduced = (motions: Motion[]) => motions.filter((m) => !m.moves.split(',').every((p) => CROSSFADE.test(p.trim())) || m.ms > 120)
 
-export type Play = { readonly kind: 'roll' | 'slide' | 'draw' | 'words'; readonly was: string; readonly now: string }
+export type Play = { readonly kind: 'roll' | 'slide' | 'draw' | 'words' | 'strike' | 'drop' | 'row' | 'screen'; readonly was: string; readonly now: string }
 
 // Every animation script starts, in any page this one becomes, and each `times` as long: what
 // plays can be tapped through, and what should not play cannot be too quick to see.
@@ -42,9 +42,16 @@ export async function slowed(page: Page, times: number): Promise<void> {
   await page.addInitScript((times) => {
     const plays: unknown[] = []
     ;(window as unknown as { plays: unknown[] }).plays = plays
+    addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--duration-screen', `${280 * times}ms`))
     const animate = Element.prototype.animate
     Element.prototype.animate = function (keyframes, options) {
-      const kind = this.matches('.roll-column') ? 'roll' : this.matches('.roll-strip') ? 'slide' : this.matches('h2') ? 'words' : 'draw'
+      const { pseudoElement } = options as KeyframeAnimationOptions
+      if (typeof pseudoElement === 'string') {
+        // Its duration is the token, which is slowed below for the browser's own part too.
+        plays.push({ kind: 'screen', was: '', now: pseudoElement })
+        return animate.call(this, keyframes, options)
+      }
+      const kind = this.matches('[data-strike]') ? 'strike' : this.matches('[data-count]') ? 'drop' : this.matches('main li, [data-grows]') ? 'row' : this.matches('.roll-column') ? 'roll' : this.matches('.roll-strip') ? 'slide' : this.matches('h2') ? 'words' : 'draw'
       plays.push({ kind, was: this.getAttribute('data-was') ?? '', now: this.textContent ?? '' })
       const timing = options as KeyframeAnimationOptions
       return animate.call(this, keyframes, { ...timing, duration: Number(timing.duration) * times, delay: (timing.delay ?? 0) * times })

@@ -147,6 +147,12 @@ export function conflictScreen(view: View, me: MemberId, e: ExpenseView, today: 
   }
 }
 
+// Which of the versions shown was kept, whoever decided; null if it was none of them.
+export function keptOf(e: ExpenseView, shown: readonly { readonly event: string }[]): string | null {
+  const kept = new Set(e.history.flatMap((event) => event.kept))
+  return shown.find((v) => kept.has(v.event))?.event ?? null
+}
+
 // Null if the expense has no merge to show (expense.ts mergeOf).
 export function mergeScreen(view: View, me: MemberId, e: ExpenseView, today: string): MergeScreen | null {
   const merge = mergeOf(e)

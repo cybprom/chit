@@ -297,6 +297,10 @@ const started = (replica: Replica, storage: StorageAdapter, notes: Notes): Ledge
 
 const NO_NOTES: Notes = { joined: undefined, merges: undefined, waited: [], putBack: [], reopened: undefined }
 
+// The ones already open, so a screen of one draws in its first frame.
+const open = new Map<GroupId, Ledger>()
+export const openedLedger = (group: GroupId): Ledger | undefined => open.get(group)
+
 // Rejects when this device holds no identity in the group (ReplicaError 'no-identity').
 export function openLedger(group: GroupId): Promise<Ledger> {
   let ledger = ledgers.get(group)
@@ -305,7 +309,10 @@ export function openLedger(group: GroupId): Promise<Ledger> {
       const replica = await Replica.open(o, group)
       return started(replica, o.storage, await readNotes(o.storage, group))
     })
-    ledger.catch(() => ledgers.delete(group))
+    ledger.then(
+      (l) => open.set(group, l),
+      () => ledgers.delete(group),
+    )
     ledgers.set(group, ledger)
   }
   return ledger
@@ -315,6 +322,7 @@ export async function createGroup(group: { readonly name: string; readonly curre
   const o = await device()
   const ledger = started(await Replica.createGroup(o, group), o.storage, NO_NOTES)
   ledgers.set(ledger.replica.group, Promise.resolve(ledger))
+  open.set(ledger.replica.group, ledger)
   wrote()
   return ledger
 }
@@ -371,7 +379,9 @@ async function tryJoin(link: InviteLink, name: string, own: boolean, move: boole
   const refused = { ...(snapshot?.refused ?? {}) }
   if (result.status === 'joined') {
     if (already === undefined) {
-      ledgers.set(link.group, Promise.resolve(started(result.replica, o.storage, NO_NOTES)))
+      const ledger = started(result.replica, o.storage, NO_NOTES)
+      ledgers.set(link.group, Promise.resolve(ledger))
+      open.set(link.group, ledger)
       rememberJoined(o.storage, link.group, name)
     } else {
       // Joined again after the server refused this phone: the same replica, syncing again;

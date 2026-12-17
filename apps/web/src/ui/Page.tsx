@@ -26,7 +26,7 @@ export function Page({
     <div className="flex h-dvh flex-col text-ink">
       {trail && <Breadcrumb trail={trail} />}
       <main className="mx-auto flex min-h-0 w-full max-w-column flex-1 flex-col bg-page wide:pt-24">
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div data-scroller className="min-h-0 flex-1 overflow-y-auto">
           <div className={`flex min-h-full flex-col ${form ? 'gap-16' : detail ? 'gap-20' : 'gap-24'} px-20 ${bare ? 'pt-20' : 'pt-8'} pb-12`}>{children}</div>
         </div>
         <div className={`flex flex-col gap-24 px-20 pt-12 ${keypadUp ? 'pb-20' : 'pb-28'}`}>{bottom}</div>

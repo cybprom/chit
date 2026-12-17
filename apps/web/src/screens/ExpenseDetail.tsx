@@ -131,70 +131,73 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
       }
     >
       <TopBar href={groupPath(replica.group)} label={screen.group} />
-      <Head screen={screen} />
-      {/* A quiet card (DESIGN §3 Surface): removed is not contested, so never the dark card. */}
-      {screen.removedNote !== null && (
-        <p className="flex items-center gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink-secondary">
-          <Archive size={16} />
-          <span className="min-w-0">{screen.removedNote}</span>
-        </p>
-      )}
-      {screen.contested !== null && (
-        <AttendCard title={screen.contested.title} body={screen.contested.body} action={screen.contested.action} onAction={() => navigate(choosePath(replica.group, expense))} />
-      )}
-      {/* Counts for nothing, and only an edit can fix it: a quiet card, never the dark one (08-not-counted; DESIGN §10.11). */}
-      {screen.uncounted !== null && (
-        <p className="flex items-start gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink">
-          <span className="text-ink-secondary">
-            <CircleSlash size={18} />
-          </span>
-          <span className="min-w-0">{screen.uncounted}</span>
-        </p>
-      )}
-      <ul className="rounded-card bg-surface px-4">
-        <Detail label="When" value={screen.when}>
-          <span className="truncate">
-            <Words text={screen.when} />
-          </span>
-        </Detail>
-        <Detail label="Paid by" value={textOf(screen.paidBy.words)}>
-          {screen.paidBy.faces.length === 1 && screen.paidBy.faces[0] !== undefined ? (
-            <Initials face={screen.paidBy.faces[0]} size="value" />
-          ) : (
-            <InitialsStack faces={screen.paidBy.faces} more={screen.paidBy.more} size="inline" on="surface" />
-          )}
-          <span className="truncate">
-            <Sentence parts={screen.paidBy.words} />
-          </span>
-        </Detail>
-        <Detail label="Split" value={screen.split}>
-          <span className="truncate">
-            <Words text={screen.split} />
-          </span>
-        </Detail>
-        <Detail label="Your share" value={screen.share} last={screen.extra === null}>
-          <span className="type-figure-plain">{screen.share}</span>
-        </Detail>
-        {screen.extra !== null && (
-          <Detail label={screen.extra.label} value={screen.extra.value} last>
-            <span className="truncate">{screen.extra.value}</span>
-          </Detail>
+      {/* What a chosen version grows into (DESIGN §3 Motion 3). No control but the dark card's. */}
+      <div data-grows className="flex flex-col gap-20">
+        <Head screen={screen} />
+        {/* A quiet card (DESIGN §3 Surface): removed is not contested, so never the dark card. */}
+        {screen.removedNote !== null && (
+          <p className="flex items-center gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink-secondary">
+            <Archive size={16} />
+            <span className="min-w-0">{screen.removedNote}</span>
+          </p>
         )}
-      </ul>
-      <ListSection label="What happened">
-        <ol data-history className="rounded-card bg-surface px-4">
-          {screen.lines.map((line, i) => (
-            <li key={line.key} className={listItem(i === screen.lines.length - 1)}>
-              <div className="flex items-start gap-12 px-12 py-8">
-                <Initials face={line.face} size="inline" />
-                <p className="min-w-0 flex-1 type-body text-ink">
-                  <Sentence parts={line.parts} />
-                </p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </ListSection>
+        {screen.contested !== null && (
+          <AttendCard title={screen.contested.title} body={screen.contested.body} action={screen.contested.action} onAction={() => navigate(choosePath(replica.group, expense))} />
+        )}
+        {/* Counts for nothing, and only an edit can fix it: a quiet card, never the dark one (08-not-counted; DESIGN §10.11). */}
+        {screen.uncounted !== null && (
+          <p className="flex items-start gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink">
+            <span className="text-ink-secondary">
+              <CircleSlash size={18} />
+            </span>
+            <span className="min-w-0">{screen.uncounted}</span>
+          </p>
+        )}
+        <ul className="rounded-card bg-surface px-4">
+          <Detail label="When" value={screen.when}>
+            <span className="truncate">
+              <Words text={screen.when} />
+            </span>
+          </Detail>
+          <Detail label="Paid by" value={textOf(screen.paidBy.words)}>
+            {screen.paidBy.faces.length === 1 && screen.paidBy.faces[0] !== undefined ? (
+              <Initials face={screen.paidBy.faces[0]} size="value" />
+            ) : (
+              <InitialsStack faces={screen.paidBy.faces} more={screen.paidBy.more} size="inline" on="surface" />
+            )}
+            <span className="truncate">
+              <Sentence parts={screen.paidBy.words} />
+            </span>
+          </Detail>
+          <Detail label="Split" value={screen.split}>
+            <span className="truncate">
+              <Words text={screen.split} />
+            </span>
+          </Detail>
+          <Detail label="Your share" value={screen.share} last={screen.extra === null}>
+            <span className="type-figure-plain">{screen.share}</span>
+          </Detail>
+          {screen.extra !== null && (
+            <Detail label={screen.extra.label} value={screen.extra.value} last>
+              <span className="truncate">{screen.extra.value}</span>
+            </Detail>
+          )}
+        </ul>
+        <ListSection label="What happened">
+          <ol data-history className="rounded-card bg-surface px-4">
+            {screen.lines.map((line, i) => (
+              <li key={line.key} className={listItem(i === screen.lines.length - 1)}>
+                <div className="flex items-start gap-12 px-12 py-8">
+                  <Initials face={line.face} size="inline" />
+                  <p className="min-w-0 flex-1 type-body text-ink">
+                    <Sentence parts={line.parts} />
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </ListSection>
+      </div>
     </Page>
   )
 }

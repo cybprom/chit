@@ -1,5 +1,7 @@
 // Money inside a sentence is a figure (DESIGN §6 ruling 1).
-export type Segment = string | { readonly figure: string }
+// `count`: one of a pair, what it is now and what it was before, the latter struck through
+// (DESIGN §3 Motion 2).
+export type Segment = string | { readonly figure: string; readonly count?: 'now' | 'before' }
 
 // The same sentence as plain text, for a label.
 export const textOf = (parts: readonly Segment[]): string => parts.map((part) => (typeof part === 'string' ? part : part.figure)).join('')
@@ -33,8 +35,9 @@ export function Sentence({ parts, strong = false }: { parts: readonly Segment[];
           part
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed sentence
-          <span key={i} className={`type-figure-inline ${strong ? 'text-ink' : ''}`}>
+          <span key={i} data-count={part.count} className={`type-figure-inline ${strong && part.count !== 'before' ? 'text-ink' : ''} ${part.count ? 'relative inline-block' : ''} ${part.count === 'before' ? 'px-4' : ''}`}>
             {part.figure}
+            {part.count === 'before' && <span aria-hidden data-strike className="rule-barrier absolute inset-x-0 top-1/2 origin-left" />}
           </span>
         ),
       )}
