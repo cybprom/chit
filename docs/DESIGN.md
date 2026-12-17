@@ -817,8 +817,9 @@ MOMENT                 SPEC                                       REDUCED MOTION
 - **4:** if a payment is confirmed on the balance and History is opened later in the visit, the
   line is drawn then, once. The line never moves from its place (assertion 18).
 - **5:** nothing runs when the phone has drawn its own back-swipe.
-- **6:** Recent is ordered by date, so a row may open in the middle, or not be in Recent at
-  all. While a finger is down on the list, an arrival waits for it to lift.
+- **6:** Recent is ordered by when each was added, so one added offline may open in the
+  middle, or not be in Recent at all. While a finger is down on the list, an arrival waits for
+  it to lift.
 - **7:** only the key's face dips; what takes the tap stays 50 high and full width. A person
   left out of a split rests with an empty circle, `--field`, initials in `--initials-ink`, on that
   sheet only. "Left out" still says it in words (assertion 08).
