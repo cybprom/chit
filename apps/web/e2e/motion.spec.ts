@@ -635,6 +635,8 @@ test.describe('the plan simplifies', () => {
 })
 
 test.describe('choosing a version', () => {
+  // Within a pixel: engines round the same box differently.
+  const near = (is: number, should: number) => expect(Math.abs(is - should), `${is} is not ${should}`).toBeLessThanOrEqual(1)
   const footer = (page: Page) => page.locator('[data-sync-footer]')
   const card = (page: Page, who: string) => page.locator('[data-version]').filter({ has: page.getByText(who, { exact: true }) })
 
@@ -726,16 +728,16 @@ test.describe('choosing a version', () => {
     }
 
     const start = await look(a, 'chosen', 0)
-    expect(start.width).toBeCloseTo(box?.width ?? 0, 0)
-    expect(start.height).toBeCloseTo(box?.height ?? 0, 0)
+    near(start.width, box?.width ?? 0)
+    near(start.height, box?.height ?? 0)
     expect(Number.parseFloat((await look(a, 'other-0', 0)).translate) || 0).toBe(0)
     const gone = Number.parseFloat((await look(a, 'other-0', 1)).translate)
     expect(Math.sign(gone)).toBe((other?.x ?? 0) > (box?.x ?? 0) ? 1 : -1)
     expect((await look(a, 'before', 0)).clip).toMatch(/^inset\(0(px)?/)
     const folded = await look(a, 'before', 1)
-    expect(Number(/([\d.]+)px\)$/.exec(folded.clip)?.[1])).toBeCloseTo(folded.height, 0)
+    near(Number(/([\d.]+)px\)$/.exec(folded.clip)?.[1]), folded.height)
     const end = await look(a, 'chosen', 1)
-    expect(end.width).toBeCloseTo((await a.locator('[data-grows]').boundingBox())?.width ?? 0, 0)
+    near(end.width, (await a.locator('[data-grows]').boundingBox())?.width ?? 0)
 
     await a.evaluate(() => { for (const x of document.getAnimations()) x.finish() })
     await over(a)
@@ -775,7 +777,7 @@ test.describe('choosing a version', () => {
     await expect(t.locator('h1')).toHaveText('Boat ticket', { timeout: 45_000 })
     await expect.poll(() => captured(t)).toEqual(['before', 'chosen', 'other-0'])
     await expect.poll(() => seen(t)).toEqual([DECIDING, 'Boat ticket'])
-    expect((await look(t, 'chosen', 0)).width).toBeCloseTo(box?.width ?? 0, 0)
+    near((await look(t, 'chosen', 0)).width, box?.width ?? 0)
     await close()
   })
 
@@ -792,10 +794,10 @@ test.describe('choosing a version', () => {
     await button(a, 'Keep my 150.00').click()
     await expect(a.locator('h1')).toHaveText('Boat ticket')
     await expect.poll(() => captured(a)).toContain('chosen')
-    expect(bottom((await look(a, 'chosen', 0)).clip)).toBeCloseTo(card0, 0)
+    near(bottom((await look(a, 'chosen', 0)).clip), card0)
     const screen = await under('[data-grows]')
     expect(screen).toBeGreaterThan(10)
-    expect(bottom((await look(a, 'chosen', 1)).clip)).toBeCloseTo(screen, 0)
+    near(bottom((await look(a, 'chosen', 1)).clip), screen)
     await close()
   })
 
