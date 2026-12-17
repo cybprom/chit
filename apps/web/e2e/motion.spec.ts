@@ -21,6 +21,8 @@ async function finish(page: Page): Promise<void> {
 const rolled = async (page: Page) => (await played(page)).filter((p) => p.kind === 'roll').map((p) => `${p.was}>${p.now}`)
 // The words over the total that faded in.
 const worded = (plays: Awaited<ReturnType<typeof played>>) => plays.filter((p) => p.kind === 'words').map((p) => p.now)
+// What played beside the opening of rows (motion-rows.spec.ts).
+const besides = async (page: Page, kind: 'screen' | 'row') => (await played(page)).filter((p) => p.kind !== kind)
 const kinds = async (page: Page) => [...new Set((await played(page)).map((p) => p.kind))]
 
 const spend = (page: Page, amountMinor: number, description = 'Taxi', paidBy = 'Aleks R.') =>
@@ -76,7 +78,7 @@ test.describe('the balance rolls', () => {
     for (const key of '46') await tap(page, button(page, key))
     await tap(page, button(page, 'Save 46.00'))
     await expect(page.locator('h1')).toHaveText('Dinner')
-    expect(await played(page), 'the expense’s own screen has no total to roll').toEqual([])
+    expect(await besides(page, 'screen'), 'the expense’s own screen has no total to roll').toEqual([])
     expect(await back('€23.00')).toEqual(['8>3', '1>2'])
 
     // Another expense, so the group is not empty once Dinner goes.
@@ -287,7 +289,7 @@ test.describe('the balance rolls', () => {
     await button(page, 'Continue as Aleks').click()
     await page.getByRole('link', { name: /Lisbon, March/ }).click()
     await expect(total(page)).toHaveText('€128.40')
-    expect(await played(page)).toEqual([])
+    expect(await besides(page, 'screen')).toEqual([])
     await page.reload()
     await expect(total(page)).toHaveText('€128.40')
     await page.waitForTimeout(200)
@@ -315,7 +317,7 @@ test.describe('the words over the total', () => {
     await spend(page, 7200, 'Taxi', 'Theo B.')
     await expect(words(page)).toHaveText('Overall, you owe')
     await expect(total(page)).toHaveText('€18.00')
-    expect(await played(page)).toEqual([{ kind: 'words', was: '', now: 'Overall, you owe' }])
+    expect(await besides(page, 'row')).toEqual([{ kind: 'words', was: '', now: 'Overall, you owe' }])
     const look = (ms: number) =>
       words(page).evaluate((el, ms) => {
         const [a, ...more] = el.getAnimations()
@@ -348,7 +350,7 @@ test.describe('the words over the total', () => {
     await played(page)
     await page.getByRole('link', { name: 'Porto' }).first().click()
     await expect(words(page)).toHaveText('Overall, you’re owed')
-    expect(await played(page)).toEqual([{ kind: 'words', was: '', now: 'Overall, you’re owed' }])
+    expect(await besides(page, 'screen')).toEqual([{ kind: 'words', was: '', now: 'Overall, you’re owed' }])
     await expect.poll(() => words(page).evaluate((el) => el.getAnimations().length)).toBe(0)
     await expect(words(page)).toHaveCSS('opacity', '1')
   })
@@ -374,7 +376,7 @@ test.describe('the words over the total', () => {
     expect(offReduced(motions)).toEqual([])
     expect(motions.filter((m) => m.on === 'h2')).toEqual([])
     await expect(words(page)).toHaveText('Overall, you owe')
-    expect(await played(page)).toEqual([])
+    expect(await besides(page, 'row')).toEqual([])
   })
 })
 
@@ -500,7 +502,7 @@ test.describe('settling draws the line', () => {
     await expect(line(a).locator('[data-drawn]').first()).toHaveCSS('clip-path', 'none')
     await a.goBack()
     await expect(total(a)).toHaveText('€0.00')
-    expect(await played(a)).toEqual([])
+    expect(await besides(a, 'row')).toEqual([])
     await close()
   })
 })
@@ -630,7 +632,7 @@ test.describe('the plan simplifies', () => {
     expect(offReduced(await motionDuring(page, () => settle(page).click()))).toEqual([])
     await opened(page)
     await expect(page.locator('[data-strike]')).toBeVisible()
-    expect(await played(page)).toEqual([])
+    expect((await played(page)).filter((p) => p.kind !== 'row' || !/paid/.test(p.now)), 'all but the seeded rows of Recent').toEqual([])
   })
 })
 
@@ -836,8 +838,8 @@ test.describe('choosing a version', () => {
         await a.goBack()
         await expect(a.locator('h1')).toHaveText('Lisbon, March')
       }
-      await over(a)
-      expect((await played(a)).filter((p) => p.kind === 'screen')).toEqual([])
+      await expect.poll(() => captured(a)).not.toContain('chosen')
+      expect((await played(a)).filter((p) => /chosen|other|before/.test(p.now))).toEqual([])
       await close()
     })
   }

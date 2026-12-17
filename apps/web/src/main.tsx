@@ -7,6 +7,7 @@ import { startOneTab, useTab } from './ledger/one-tab.ts'
 import { watchReconnect } from './ledger/reconnect.ts'
 import Elsewhere from './screens/Elsewhere.tsx'
 import { watchStorage } from './storage.ts'
+import { watchFinger } from './ui/at-rest.ts'
 import { watchModality } from './ui/modality.ts'
 
 // Arial and its clones kern 1 against 1 even with tabular-nums; in fallback, kerning goes (DESIGN §8).
@@ -29,6 +30,7 @@ startOneTab()
 watchInstall()
 watchStorage()
 watchModality()
+watchFinger()
 watchReconnect()
 
 // Until the lock answers, --page and nothing else (DESIGN §10.10).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auditPath, duplicatePath, choosePath, editPath, expensePath, mergedPath, historyPath, PASTE_LINK_PATH, peoplePath, planPath, routeOf } from './route.ts'
+import { auditPath, duplicatePath, choosePath, editPath, expensePath, mergedPath, openingOf, historyPath, PASTE_LINK_PATH, peoplePath, planPath, routeOf } from './route.ts'
 
 describe('routeOf: a path to a screen', () => {
   it('names the four routes', () => {
@@ -43,5 +43,19 @@ describe('routeOf: a path to a screen', () => {
     for (const path of ['/g/', '/g/a/b', '/groups', '/G/abc', '//', '/new/x', '/g/a/add/x', '/g//add', '/g/a/e', '/g/a/e/', '/g/a/e/b/c', '/g/a/history/x', '/g/a/e/b/edit/x', '/g/a/e/b/choose/x', '/g/a/e/b/chose', '/g/a/settle/x', '/g/a/settle/positions/x', '/g/a/twice/c', '/g/a/twice/c/r/x']) {
       expect(routeOf(path)).toEqual({ screen: 'none' })
     }
+  })
+})
+
+describe('a row that opens a screen named after it (DESIGN §3 Motion 5)', () => {
+  it('a group on the list and an expense on the balance, there and back', () => {
+    expect(openingOf('/', '/g/a')).toEqual({ row: '/g/a', opens: true, amount: false })
+    expect(openingOf('/g/a', '/')).toEqual({ row: '/g/a', opens: false, amount: false })
+    expect(openingOf('/g/a', '/g/a/e/x')).toEqual({ row: '/g/a/e/x', opens: true, amount: true })
+    expect(openingOf('/g/a/e/x', '/g/a')).toEqual({ row: '/g/a/e/x', opens: false, amount: true })
+  })
+
+  it('every other change of screen cuts', () => {
+    for (const [from, to] of [['/', '/new'], ['/', '/g/a/e/x'], ['/g/a', '/g/b'], ['/g/a', '/g/b/e/x'], ['/g/a/e/x', '/'], ['/g/a/history', '/g/a/e/x'], ['/g/a/e/x/choose', '/g/a/e/x'], ['/g/a/e/x/edit', '/g/a/e/x'], ['/g/a', '/g/a/people'], ['/g/a/settle', '/g/a'], ['/j', '/g/a'], ['/g/a', '/g/a'], ['/', '/']] as const)
+      expect(openingOf(from, to), `${from} to ${to}`).toBeNull()
   })
 })

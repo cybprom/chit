@@ -1,6 +1,6 @@
 // What the balance screen shows, as data (05-balance-*). Signal colour comes only from the
 // obligation passed in (DESIGN §10.1).
-import { compareText, type CountedExpenseView, type Debt, type MemberId, type View } from 'chit-ledger'
+import { compareText, type CountedExpenseView, type CountedPaymentView, type Debt, type MemberId, type View } from 'chit-ledger'
 import { rowMoney } from '../expense.ts'
 import { amount, currencyOf, firstName, spokenAmount } from '../format.ts'
 import { type ActionSignal, type BalanceObligation, byAmount, isEmptyGroup } from '../obligation.ts'
@@ -64,6 +64,11 @@ export const inWords = (n: number): string => NUMBER_WORDS[n] ?? String(n)
 export const listOf = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
 const counted = (view: View): CountedExpenseView[] => view.expenses.filter((e) => e.status === 'live' && e.uncounted === undefined)
+
+const countsPayment = (p: CountedPaymentView): boolean => p.status === 'confirmed' && !p.held && p.uncounted === undefined
+
+// Everything Recent could show, with the event that last changed it.
+export const moneyIn = (view: View): ReadonlyMap<string, string> => new Map([...counted(view), ...view.payments.filter(countsPayment)].map((x) => [x.id, x.history[x.history.length - 1]?.id ?? '']))
 
 function membersWords(others: number): string {
   if (others === 0) return 'Just you'
@@ -190,7 +195,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
   // A payment that counts moved the balance as an expense does, so Recent shows it too (owner,
   // 2026-12-10); one in flight has its card.
   const paymentRows = view.payments
-    .filter((p) => p.status === 'confirmed' && !p.held && p.uncounted === undefined)
+    .filter(countsPayment)
     .map((p) => ({ added: p.added, row: { id: p.id, face: faceOf(p.from), title: `${first(p.from)} paid ${p.to === me ? 'you' : first(p.to)}`, line: null, amount: money(p.amountMinor), payment: true } }))
   const recent: RecentRow[] = [...expenseRows, ...paymentRows]
     .sort((a, b) => b.added - a.added || compareText(b.row.id, a.row.id))

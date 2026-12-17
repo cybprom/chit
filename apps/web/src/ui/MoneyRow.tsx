@@ -34,10 +34,10 @@ function Row({ label, lead, title, line, amount, signal, href, trail, removed = 
     <>
       {lead}
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} ${ink}`}>{title}</span>
+        <span data-name className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} ${ink}`}>{title}</span>
         {line !== null && <span className={`${wrap ? '' : 'truncate'} type-secondary ${signal ? 'text-ink' : 'text-ink-secondary'}`}>{line}</span>}
       </div>
-      {amount !== null && <span className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} ${ink}`}>{amount}</span>}
+      {amount !== null && <span data-amount className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} ${ink}`}>{amount}</span>}
       {trail}
     </>
   )

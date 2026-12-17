@@ -1,14 +1,15 @@
 // The balance screen (05-balance-*), the reference implementation: later screens copy its
 // pieces. The obligation is derived once, here; everything signal-coloured receives it as
 // data (ADR-0015, DESIGN §10.1).
-import type { GroupId } from 'chit-ledger'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { GroupId, View } from 'chit-ledger'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { forgetJoined, justJoined, type Ledger, takeMerges, takePutBack, takeReopened } from '../ledger/device.ts'
-import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
+import { useLedger, useThisDevice } from '../ledger/hooks.ts'
 import { screenObligation } from '../obligation.ts'
 import { forgetOwnChange, ownChange, showingScreen } from '../own-change.ts'
 import { addPath, choosePath, duplicatePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
+import { useViewAtRest } from '../ui/at-rest.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { GroupHeader } from '../ui/GroupHeader.tsx'
@@ -16,12 +17,13 @@ import { Hero } from '../ui/Hero.tsx'
 import { Check, GitMerge, Receipt } from '../ui/icons.tsx'
 import { Link } from '../ui/Link.tsx'
 import { ListSection, ListSheet, SectionLink } from '../ui/ListSection.tsx'
+import { arrive } from '../ui/motion.ts'
 import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SettledLine } from '../ui/SettledLine.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
-import { balanceScreen, balanceTotal, type OweSection, type OwedSection } from './balance-model.ts'
+import { balanceScreen, balanceTotal, moneyIn, type OweSection, type OwedSection, type RecentRow } from './balance-model.ts'
 import { ClaimCards } from './Claim.tsx'
 import { claimCards } from './claim-model.ts'
 import { ReopenCards } from './Reopen.tsx'
@@ -110,7 +112,7 @@ function Owed({ owed }: { owed: OwedSection }) {
 // With no Recent list, "See all" would be the only way to History: its join lines show here
 // instead, so a phone that joined as someone is not hidden (DESIGN §10.41).
 function Joins({ ledger }: { ledger: Ledger }) {
-  const view = useView(ledger)
+  const view = useViewAtRest(ledger.replica)
   const device = useThisDevice()
   const [today] = useState(() => isoDate(new Date()))
   const [not, setNot] = useState<JoinLine | null>(null)
@@ -138,7 +140,7 @@ function Joins({ ledger }: { ledger: Ledger }) {
 // Edits that merged with nothing to choose, told once, on the balance this phone is on when it
 // learns of them (owner, 2026-12-07). A quiet card that opens the receipt; no signal colour.
 function Merged({ ledger }: { ledger: Ledger }) {
-  const view = useView(ledger)
+  const view = useViewAtRest(ledger.replica)
   const { group } = ledger.replica
   const [today] = useState(() => isoDate(new Date()))
   const [told, setTold] = useState<readonly string[]>([])
@@ -173,9 +175,33 @@ function Merged({ ledger }: { ledger: Ledger }) {
   })
 }
 
+// What is new in Recent since it was last drawn (DESIGN §3 Motion 6). On opening only what this
+// person just added is. An older row that moves up into a gap is not new.
+function useArrivals(view: View, rows: readonly RecentRow[], added: ReadonlySet<string> = new Set()) {
+  const list = useRef<HTMLUListElement>(null)
+  const height = useRef(0)
+  const [first] = useState(() => new Set([...moneyIn(view).keys()].filter((id) => !added.has(id))))
+  const known = useRef<ReadonlySet<string>>(first)
+  const mine = thisPhoneIn(useThisDevice())
+  const arrived = useEffectEvent(() => {
+    const now = moneyIn(view)
+    const items = rows.flatMap((row, i) => {
+      const element = list.current?.children[i]
+      return known.current.has(row.id) || element === undefined ? [] : [{ element, own: added.has(row.id) || mine(now.get(row.id) ?? '') }]
+    })
+    known.current = new Set(now.keys())
+    const was = height.current
+    height.current = [...(list.current?.children ?? [])].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+    if (list.current !== null && items.length > 0) arrive(list.current, was, { own: items.filter((x) => x.own).map((x) => x.element), others: items.filter((x) => !x.own).map((x) => x.element) })
+  })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new view is what can bring a row
+  useLayoutEffect(() => arrived(), [view])
+  return list
+}
+
 function BalanceOf({ ledger }: { ledger: Ledger }) {
   const risk = useRisk(ledger)
-  const view = useView(ledger)
+  const view = useViewAtRest(ledger.replica)
   const me = ledger.replica.member
   const obligation = screenObligation(view, me)
   const screen = balanceScreen(view, me, obligation.pay)
@@ -183,8 +209,8 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
   // on the way here, or this one, which plays nothing; then whatever was last on screen.
   const { group } = ledger.replica
   const { label, figure } = balanceTotal(view, me)
-  const [opened] = useState(() => ownChange(group, 'balance')?.total ?? { label, figure })
-  const from = useRef(opened)
+  const [made] = useState(() => ownChange(group, 'balance'))
+  const from = useRef(made?.total ?? { label, figure })
   useLayoutEffect(() => {
     from.current = { label, figure }
   }, [label, figure])
@@ -192,6 +218,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
     forgetOwnChange(group, 'balance')
     return showingScreen(group, 'balance')
   }, [group])
+  const recent = useArrivals(view, screen.recent, made?.added)
   // Put back here or elsewhere, told once on the balance (owner, 2026-12-08), as merges are.
   const [putBack, setPutBack] = useState<readonly string[]>([])
   useEffect(() => {
@@ -263,7 +290,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       {screen.recent.length > 0 && (
         <ListSection label="Recent" action={<SectionLink href={historyPath(ledger.replica.group)}>See all</SectionLink>}>
           <ListSheet>
-            <ul>
+            <ul ref={recent}>
               {screen.recent.map((row) => (
                 <PersonRow key={row.id} face={row.face} name={row.title} line={row.line} amount={row.amount} size="dense" href={row.payment ? undefined : expensePath(ledger.replica.group, row.id)} />
               ))}

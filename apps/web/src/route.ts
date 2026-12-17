@@ -58,16 +58,31 @@ export const editPath = (group: GroupId, expense: ExpenseId): string => `${expen
 export const choosePath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/choose`
 export const mergedPath = (group: GroupId, expense: ExpenseId): string => `${expensePath(group, expense)}/merged`
 
+// A row that opens a screen named after it: a group on the list, an expense on the balance.
+// `row` is where it leads; `opens` is false on the way back (DESIGN §3 Motion 5).
+export type Opening = { readonly row: string; readonly opens: boolean; readonly amount: boolean }
+
+export function openingOf(from: string, to: string): Opening | null {
+  const listOf = (path: string): string | null => {
+    const route = routeOf(path)
+    return route.screen === 'group' ? '/' : route.screen === 'expense' ? groupPath(route.group) : null
+  }
+  const amount = (path: string) => routeOf(path).screen === 'expense'
+  if (listOf(to) === from) return { row: to, opens: true, amount: amount(to) }
+  if (listOf(from) === to) return { row: from, opens: false, amount: amount(from) }
+  return null
+}
+
 // The path the app's own last navigation left; null after back, forward or a reload. It tells
 // a screen opened by a tap from one merely opened (ADR-0025 rule 1).
 let left: string | null = null
 let announcing = false
 export const cameFrom = (): string | null => left
 
-export const onNavigate = (listener: () => void): (() => void) => {
-  const heard = () => {
+export const onNavigate = (listener: (event: PopStateEvent) => void): (() => void) => {
+  const heard = (event: PopStateEvent) => {
     if (!announcing) left = null
-    listener()
+    listener(event)
   }
   addEventListener('popstate', heard)
   return () => removeEventListener('popstate', heard)

@@ -1,7 +1,8 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { setDeviceName } from './ledger/device.ts'
 import { useDevice } from './ledger/hooks.ts'
-import { onNavigate, routeOf } from './route.ts'
+import { onNavigate, openingOf, routeOf } from './route.ts'
 import AddExpense, { EditExpense } from './screens/AddExpense.tsx'
 import Balance from './screens/Balance.tsx'
 import CaughtUp from './screens/CaughtUp.tsx'
@@ -17,6 +18,7 @@ import People from './screens/People.tsx'
 import Plan from './screens/Plan.tsx'
 import PlanAudit from './screens/PlanAudit.tsx'
 import Duplicate from './screens/Duplicate.tsx'
+import { growRow } from './ui/motion.ts'
 
 const Specimen = lazy(() => import('./specimen/Specimen.tsx'))
 // Preview builds only: the inline test folds away in production, chunk and all (check-preview).
@@ -31,9 +33,23 @@ function Named({ screen }: { screen: 'groups' | 'new-group' }) {
   return screen === 'groups' ? <Groups device={device} /> : <CreateGroup me={name} />
 }
 
+// The path on screen, which the address runs ahead of while a row is about to grow.
+let drawn = location.pathname
+// A row's name grows into its screen's title and back, unless the phone has drawn its own
+// back-swipe (DESIGN §3 Motion 5); every other change of screen cuts.
+const follow = (listener: () => void) =>
+  onNavigate((event) => {
+    const opening = event.hasUAVisualTransition ? null : openingOf(drawn, location.pathname)
+    const draw = () => {
+      drawn = location.pathname
+      listener()
+    }
+    if (opening === null || !growRow(opening, () => flushSync(draw))) draw()
+  })
+
 export function App() {
   // The hash is part of the snapshot: the invite rides in it (ADR-0021).
-  const at = useSyncExternalStore(onNavigate, () => location.pathname + location.hash)
+  const at = useSyncExternalStore(follow, () => location.pathname + location.hash)
   const route = routeOf(at.split('#')[0] ?? '')
   if (import.meta.env.VITE_PREVIEW === '1' && Diagnostics !== null && at.split('#')[0] === '/diagnostics')
     return (

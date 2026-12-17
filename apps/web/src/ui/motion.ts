@@ -1,3 +1,6 @@
+import type { Opening } from '../route.ts'
+import { onLift, onPress } from './at-rest.ts'
+
 // The only place script animates (ADR-0025). Durations are the tokens in theme.css. Under
 // reduced motion, or where the browser cannot, it returns null and the change shows at once.
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -87,6 +90,70 @@ function hidden(element: Element): { top: number; bottom: number; height: number
   return { top: Math.max(0, view.top - box.top), bottom: Math.max(0, box.bottom - view.bottom), height: box.height }
 }
 
+type Name = (element: Element | null, as: string) => void
+type Part = (on: string, keyframes: Keyframe[], ease?: `--ease-${string}`) => void
+
+// The change of screen now on its way: whether the new screen is still to be drawn, and how to end it.
+let running: { waiting: boolean; stop: () => void } | undefined
+
+// One View Transition under ADR-0025's conditions. `was` names what is on screen; `change` draws
+// the new screen and always runs; `is` names its parts, or says there is nothing to move to;
+// `move` says how they get there. Whatever else starts, or any touch, ends it.
+function changeScreen({ was, change, is, move }: { was: (name: Name) => void; change: () => boolean; is: (name: Name) => boolean; move: (part: Part) => void }): void {
+  running?.stop()
+  const named = new Set<HTMLElement>()
+  const name: Name = (element, as) => {
+    if (!(element instanceof HTMLElement)) return
+    named.add(element)
+    element.style.setProperty('view-transition-name', as)
+  }
+  was(name)
+
+  let changing = false
+  let ended = false
+  const transition = document.startViewTransition(() => {
+    changing = true
+    const opened = change()
+    changing = false
+    self.waiting = false
+    if (ended || !opened || !is(name)) transition.skipTransition()
+  })
+  // Held until the end and then let go, or they would take hold of the next one's groups.
+  const ours: (Animation | null)[] = []
+  transition.ready.then(
+    () => {
+      if (!ended) move((on, keyframes, ease) => void ours.push(play(document.documentElement, keyframes, { duration: '--duration-screen', on: `::view-transition-${on}`, ...(ease && { ease }) })))
+    },
+    () => undefined,
+  )
+
+  // A touch, or going anywhere else, ends it at once: the browser's picture of what moves
+  // takes no taps, and its own back-swipe must never run under ours.
+  const end = () => {
+    if (changing) return
+    ended = true
+    transition.skipTransition()
+  }
+  const clear = () => {
+    for (const motion of ours) motion?.cancel()
+    for (const element of named) element.style.removeProperty('view-transition-name')
+    removeEventListener('pointerdown', end, { capture: true })
+    removeEventListener('popstate', end)
+    if (running === self) running = undefined
+  }
+  const self = {
+    waiting: true,
+    stop: () => {
+      end()
+      clear()
+    },
+  }
+  running = self
+  addEventListener('pointerdown', end, { capture: true })
+  addEventListener('popstate', end)
+  transition.finished.then(clear, clear)
+}
+
 // Choosing a version (DESIGN §3 Motion 3): `change` opens the expense's screen; its
 // `[data-grows]` grows out of the chosen card while the others leave. `change` always runs,
 // says whether it did open it, and the new screen is real before anything moves.
@@ -102,42 +169,30 @@ export function growInto({ chosen, others, before }: Cards, change: () => boolea
     return
   }
 
-  const named = new Set<HTMLElement>()
-  const name = (element: Element | null, as: string) => {
-    if (!(element instanceof HTMLElement)) return
-    named.add(element)
-    element.style.setProperty('view-transition-name', as)
-  }
   const leaving = others.map((card, i) => {
     const box = card.getBoundingClientRect()
     const column = card.parentElement?.getBoundingClientRect() ?? box
     const right = box.left + box.width / 2 > column.left + column.width / 2
-    name(card, `other-${i}`)
-    return { as: `other-${i}`, cut: hidden(card), by: right ? innerWidth - box.left : -box.right }
+    return { card, as: `other-${i}`, cut: hidden(card), by: right ? innerWidth - box.left : -box.right }
   })
-  name(before, 'before')
-  name(chosen, 'chosen')
   const was = hidden(chosen)
   const folded = before === null ? null : hidden(before)
-
-  let changing = false
-  const transition = document.startViewTransition(() => {
-    changing = true
-    const opened = change()
-    changing = false
-    if (opened) name(grown(), 'chosen')
-    else transition.skipTransition()
-  })
-  // Held until the end and then let go, or they would take hold of the next one's groups.
-  const ours: (Animation | null)[] = []
-  const part = (on: string, keyframes: Keyframe[], ease?: `--ease-${string}`) => void ours.push(play(document.documentElement, keyframes, { duration: '--duration-screen', on: `::view-transition-${on}`, ...(ease && { ease }) }))
-  const group = (as: string, keyframes: Keyframe[]) => part(`group(${as})`, keyframes)
-  transition.ready.then(
-    () => {
+  changeScreen({
+    was: (name) => {
+      for (const { card, as } of leaving) name(card, as)
+      name(before, 'before')
+      name(chosen, 'chosen')
+    },
+    change,
+    is: (name) => {
+      name(grown(), 'chosen')
+      return true
+    },
+    move: (part) => {
       const screen = grown()
       if (screen !== null) {
         const is = hidden(screen)
-        group('chosen', [
+        part('group(chosen)', [
           { clipPath: `inset(${was.top}px 0 ${was.bottom}px 0 round ${token('--radius-row')})`, backgroundColor: token('--color-surface') },
           { clipPath: `inset(${is.top}px 0 ${is.bottom}px 0 round 0px)`, backgroundColor: token('--color-page') },
         ])
@@ -147,25 +202,121 @@ export function growInto({ chosen, others, before }: Cards, change: () => boolea
       }
       for (const { as, cut, by } of leaving) {
         const clipPath = `inset(${cut.top}px 0 ${cut.bottom}px 0)`
-        group(as, [{ clipPath, translate: '0' }, { clipPath, translate: `${by}px` }])
+        part(`group(${as})`, [{ clipPath, translate: '0' }, { clipPath, translate: `${by}px` }])
       }
-      if (folded !== null) group('before', [{ clipPath: `inset(${folded.top}px 0 ${folded.bottom}px 0)` }, { clipPath: `inset(${folded.top}px 0 ${folded.height - folded.top}px 0)` }])
+      if (folded !== null) part('group(before)', [{ clipPath: `inset(${folded.top}px 0 ${folded.bottom}px 0)` }, { clipPath: `inset(${folded.top}px 0 ${folded.height - folded.top}px 0)` }])
     },
-    () => undefined,
-  )
+  })
+}
 
-  // A touch, or going anywhere else, ends it at once: the browser's picture of what moves
-  // takes no taps, and its own back-swipe must never run under ours.
-  const end = () => {
-    if (!changing) transition.skipTransition()
+// How words sit in their box: what the scroller hides of it, the size of their type, how far down
+// the first line starts, and how long they are when they are whole on one line.
+function setting(element: Element) {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  const lines = range.getClientRects()
+  const line = lines[0] ?? element.getBoundingClientRect()
+  const whole = lines.length === 1 && element.scrollWidth <= Math.ceil(element.getBoundingClientRect().width)
+  return { ...hidden(element), size: Number.parseFloat(getComputedStyle(element).fontSize), down: line.top - element.getBoundingClientRect().top, long: whole ? line.width : null }
+}
+
+// Opening a row (DESIGN §3 Motion 5): its name, and an expense's amount, grow into the new
+// screen's, and back. Only the new words are drawn, as long as the old at first: the two are set
+// at different weights, and over each other read as a figure with a digit too many. They keep
+// their shape, scaled alike both ways, with the first line where it was. False, with nothing done, when there is nothing
+// to grow; otherwise `change` draws the new screen.
+export function growRow({ row, opens, amount }: Opening, change: () => void): boolean {
+  const pairs = [{ as: 'name', across: '0' }, ...(amount ? [{ as: 'amount', across: '-100vw' }] : [])]
+  const inRow = (): (Element | null)[] => {
+    const link = [...document.querySelectorAll('main a')].find((a) => a.getAttribute('href') === row && a.closest('[inert]') === null)
+    return pairs.map(({ as }) => link?.querySelector(`[data-${as}]`) ?? null)
   }
-  addEventListener('pointerdown', end, { capture: true })
-  addEventListener('popstate', end)
-  const clear = () => {
-    for (const motion of ours) motion?.cancel()
-    for (const element of named) element.style.removeProperty('view-transition-name')
-    removeEventListener('pointerdown', end, { capture: true })
-    removeEventListener('popstate', end)
+  const onScreen = (): (Element | null)[] => pairs.map(({ as }) => document.querySelector(as === 'name' ? 'main [data-title]' : 'main [data-figure]'))
+  const from = opens ? inRow() : onScreen()
+  const to = opens ? onScreen : inRow
+  // Two taps in one frame: the second has nowhere to grow from that anyone has seen.
+  const waiting = running?.waiting === true
+  if (waiting || reducedMotion() || typeof document.startViewTransition !== 'function' || from.includes(null)) return false
+
+  const were = from.map((element) => element && setting(element))
+  changeScreen({
+    was: (name) => {
+      for (const [i, { as }] of pairs.entries()) name(from[i] ?? null, as)
+    },
+    change: () => {
+      change()
+      return true
+    },
+    is: (name) => {
+      const found = to()
+      if (found.includes(null)) return false
+      for (const [i, { as }] of pairs.entries()) name(found[i] ?? null, as)
+      return true
+    },
+    move: (part) => {
+      const found = to()
+      for (const [i, { as, across }] of pairs.entries()) {
+        const [was, element] = [were[i], found[i]]
+        if (!was || !element) continue
+        const is = setting(element)
+        const by = was.long !== null && is.long !== null ? was.long / is.long : was.size / is.size
+        part(`group(${as})`, [{ clipPath: `inset(${was.top}px ${across} ${was.bottom}px ${across})` }, { clipPath: `inset(${is.top}px ${across} ${is.bottom}px ${across})` }])
+        part(`new(${as})`, [{ transform: `translateY(${was.down - is.down * by}px) scale(${by})` }, { transform: 'translateY(0) scale(1)' }])
+        part(`old(${as})`, [{ opacity: 0 }, { opacity: 0 }])
+      }
+    },
+  })
+  return true
+}
+
+// Rows still opening. They stop while a finger is down, so that none moves from under it.
+const opening = new Set<Animation>()
+onPress(() => {
+  for (const motion of opening) {
+    // A pause alone waits for the next frame, one step too late.
+    const { currentTime } = motion
+    motion.pause()
+    motion.currentTime = currentTime
   }
-  transition.finished.then(clear, clear)
+})
+onLift(() => {
+  for (const motion of opening) motion.play()
+})
+let growing: { list: Element; motion: Animation } | undefined
+
+// Arrivals (DESIGN §3 Motion 6). A row from another phone opens its height and slides in from
+// under the one above, all that came together at once; `was` is the list's height before them.
+// A row of one's own fades in. Nothing to open in reduced motion: every row fades.
+export function arrive(list: Element, was: number, { own, others }: { readonly own: readonly Element[]; readonly others: readonly Element[] }): void {
+  const reduced = reducedMotion()
+  const fade = (row: Element) => once(play(row, FADE_IN, { duration: reduced ? '--duration-reduced' : '--duration-arrive', ease: '--ease-release', reduced: true }))
+  for (const row of own) fade(row)
+  if (reduced) for (const row of others) fade(row)
+  if (reduced || others.length === 0) return
+
+  const open = (element: Element, keyframes: Keyframe[]): Animation | null => {
+    const motion = play(element, keyframes, { duration: '--duration-expand' })
+    if (motion === null) return null
+    opening.add(motion)
+    const done = () => {
+      opening.delete(motion)
+      motion.cancel()
+    }
+    motion.finished.then(done, () => opening.delete(motion))
+    return motion
+  }
+  // More arriving in the middle goes on from the height on screen. A row's own height is never
+  // animated, only the room it is given, so the list's full height can be read at any time.
+  const from = growing?.list === list && opening.has(growing.motion) ? list.getBoundingClientRect().height : was
+  if (growing?.list === list) growing.motion.cancel()
+  const full = [...list.children].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+  const motion = open(list, [{ height: `${from}px` }, { height: `${full}px` }])
+  growing = motion === null ? undefined : { list, motion }
+  for (const row of others) {
+    const { height } = row.getBoundingClientRect()
+    open(row, [
+      { marginBottom: `${-height}px`, transform: `translateY(${-height}px)`, clipPath: `inset(${height}px 0 0 0)` },
+      { marginBottom: '0px', transform: 'translateY(0)', clipPath: 'inset(0px 0 0 0)' },
+    ])
+  }
 }

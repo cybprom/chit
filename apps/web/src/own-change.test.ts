@@ -28,13 +28,33 @@ describe('the change this person just made (ADR-0025 rule 2)', () => {
     expect(ownChange(g.replica.group, 'balance')?.total).toEqual({ label: 'Overall, you’re owed', figure: '18.00' })
   })
 
-  it('keeps nothing for a change the balance was showing, or one that leaves it as it was', async () => {
+  it('keeps nothing for a change the balance was showing, or one that changes nothing on it', async () => {
     const g = await group()
     const gone = showingScreen(g.replica.group, 'balance')
     await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.', 'Theo B.']))
     gone()
-    await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.']))
+    await ownWrite(g.replica, () => g.member('Maya O.'))
     expect(ownChange(g.replica.group, 'balance')).toBeUndefined()
+  })
+
+  it('keeps what was added, for its row, even when the total stays as it was', async () => {
+    const g = await group()
+    await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.']))
+    const { expenses } = g.replica.getSnapshot()
+    expect([...(ownChange(g.replica.group, 'balance')?.added ?? [])]).toEqual([expenses.find((e) => e.money?.amountMinor === 1000)?.id])
+    expect(ownChange(g.replica.group, 'balance')?.total).toEqual(balanceTotal(g.replica.getSnapshot(), g.me))
+  })
+
+  it('an expense removed and put back before the balance shows is not new; one added after it is', async () => {
+    const g = await group()
+    await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.']))
+    forgetOwnChange(g.replica.group, 'balance')
+    const own = g.replica.getSnapshot().expenses.find((e) => e.money?.amountMinor === 1000)?.id ?? ''
+    await ownWrite(g.replica, () => g.replica.removeExpense(own))
+    await ownWrite(g.replica, () => g.replica.restoreExpense(own, { amountMinor: 1000, payers: [{ member: g.me, amountMinor: 1000 }], split: { kind: 'equal', members: [g.me] }, description: 'Dinner', date: '2026-03-07' }))
+    expect(ownChange(g.replica.group, 'balance')?.added).toEqual(new Set())
+    await ownWrite(g.replica, () => g.spend('Aleks R.', 500, ['Aleks R.']))
+    expect(ownChange(g.replica.group, 'balance')?.added.size).toBe(1)
   })
 
   it('keeps a change of side that leaves the figure as it was', async () => {

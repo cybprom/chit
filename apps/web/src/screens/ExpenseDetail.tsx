@@ -71,10 +71,10 @@ function Head({ screen }: { screen: ExpenseScreen }) {
   const ink = screen.removed ? 'text-ink-secondary' : 'text-ink'
   return (
     <section className="flex flex-col gap-6">
-      <h1 className={`type-title break-words ${ink}`}>{screen.title}</h1>
+      <h1 data-title className={`type-title break-words ${ink}`}>{screen.title}</h1>
       <OneItem label={screen.spoken} className="flex items-center gap-4">
         <span className="type-symbol-move text-ink-secondary">{screen.glyph}</span>
-        <span className={`type-move ${ink}`}>{screen.amount}</span>
+        <span data-figure className={`type-move ${ink}`}>{screen.amount}</span>
       </OneItem>
       {screen.original !== null && (
         <p className="type-secondary text-ink-secondary">

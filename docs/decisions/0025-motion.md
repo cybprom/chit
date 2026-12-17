@@ -225,3 +225,38 @@ A finger's own swipe right after a choice went back as Safari always does, twice
 condition holds there too. The swipe shows the balance as it was before the choice, for a moment, with its
 dark card. That is Safari's own picture of the page, taken on leaving it; the app draws no such
 frame, and a page cannot change it. Then the total rolls, by rule 2.
+
+## Amendment, 2026-12-17: rows that open, and rows that arrive
+
+Motions 5 and 6 are built. What they settled:
+
+**Going back plays too, so the back-swipe rule now rests on the flag.** An earlier amendment
+said no transition of ours starts from going back. Motion 5 reverses on the way back, by the app's
+link or the browser's button, so `hasUAVisualTransition` is now what keeps ours out of a swipe the
+phone has drawn. The alternative, reversing only on the app's own link, would leave an Android
+back button cutting where the link beside it does not. If a phone is found to draw its swipe
+without setting the flag, that alternative is the fallback.
+
+**A captured element may sit inside a control, never a control inside a captured element.** On
+the way back the name lands in a row, which is a link. The link itself is not captured, so it
+takes the click, a mouse's included.
+
+**Only the new words are drawn.** A crossfade was built first. The row and the title are set at
+different weights and spacing, so the two figures did not lie over each other, and 1,284.50 read for
+a moment as 1,284.500, against rule 4. The old words now go at once and the new start at exactly
+the old length. Both directions of the picture are scaled alike, so nothing stretches; a long name
+shows the first line of its title from the start, and the rest is uncovered.
+
+**A screen that is being touched holds still.** Motion 6 says an arrival waits for a finger to lift.
+Holding back only the new row is not enough: the same record can add a row above Recent and
+push the whole list down. So while a finger is down on what scrolls, the balance keeps the whole
+view it shows, total and all, and catches up when the finger lifts. A row already opening stops
+where it is. Nothing is lost or delayed in the ledger, only on screen. The finger is followed
+by touch events, as pointer events end when a scroll begins, with the finger still down.
+
+**New means new to the group, not new to the list.** When an expense is removed, an older one moves
+up into Recent. It did not arrive, so it cuts.
+
+**A layout property moves.** The room a row is given is a negative margin running to zero, and the
+list's own height, not a transform. What is below has to move by the same amount, and a row's own
+height stays readable throughout, so a second arrival can go on from the middle of the first.
