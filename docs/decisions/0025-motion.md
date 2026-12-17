@@ -170,3 +170,18 @@ Motion 13 needed a resting look for a removed amount. The owner chose a line thr
 a removed expense in `--ink-secondary` with no line, so History gains the line too. An expense
 from before a settlement shares that colour in History and is not struck: it still happened.
 Colour alone could not tell the two apart.
+
+## Amendment, 2026-12-17: the words over the total fade in
+
+Motion 1 changed the total's label at once. The figure has no sign, so the words alone say which
+way the money goes, and going from owing 18.00 to being owed 18.00 rolls no digit at all. When
+the words change, the old go at once and the new fade in over 200ms (owner).
+
+The owner's first idea was opacity, scale 0.5 to 1 and a 4px blur, with the reverse on the way
+out. The way out lost: old words fading over a new total say something untrue, which rule 4
+forbids for amounts. Scale lost because it moves a whole line of text and competes with the
+roll. Blur hides an overlap that is no longer there; it is the first thing to try if the fade
+reads as too plain.
+
+The note of a person's own change now holds the words as well as the figure, and
+`check-design` lets `ui/motion.ts`, like `theme.css`, name opacity.

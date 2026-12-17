@@ -21,7 +21,7 @@ import { Page } from '../ui/Page.tsx'
 import { SettledLine } from '../ui/SettledLine.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
-import { balanceFigure, balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
+import { balanceScreen, balanceTotal, type OweSection, type OwedSection } from './balance-model.ts'
 import { ClaimCards } from './Claim.tsx'
 import { claimCards } from './claim-model.ts'
 import { ReopenCards } from './Reopen.tsx'
@@ -179,15 +179,15 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
   const me = ledger.replica.member
   const obligation = screenObligation(view, me)
   const screen = balanceScreen(view, me, obligation.pay)
-  // What the total rolls from (DESIGN §3 Motion 1): on opening, the total before a change made
+  // What the total and its words change from (DESIGN §3 Motion 1): on opening, the total before a change made
   // on the way here, or this one, which plays nothing; then whatever was last on screen.
   const { group } = ledger.replica
-  const figure = balanceFigure(view, me)
-  const [opened] = useState(() => ownChange(group, 'balance')?.figure ?? figure)
+  const { label, figure } = balanceTotal(view, me)
+  const [opened] = useState(() => ownChange(group, 'balance')?.total ?? { label, figure })
   const from = useRef(opened)
   useLayoutEffect(() => {
-    from.current = figure
-  }, [figure])
+    from.current = { label, figure }
+  }, [label, figure])
   useEffect(() => {
     forgetOwnChange(group, 'balance')
     return showingScreen(group, 'balance')

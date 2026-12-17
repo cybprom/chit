@@ -19,9 +19,12 @@ async function finish(page: Page): Promise<void> {
 }
 // "was>now" for each digit that rolled, from the right.
 const rolled = async (page: Page) => (await played(page)).filter((p) => p.kind === 'roll').map((p) => `${p.was}>${p.now}`)
+// The words over the total that faded in.
+const worded = (plays: Awaited<ReturnType<typeof played>>) => plays.filter((p) => p.kind === 'words').map((p) => p.now)
 const kinds = async (page: Page) => [...new Set((await played(page)).map((p) => p.kind))]
 
-const spend = (page: Page, amountMinor: number, description = 'Taxi') => page.evaluate(([amountMinor, description]) => window.chit?.spend({ amountMinor, paidBy: 'Aleks R.', description }), [amountMinor, description] as const)
+const spend = (page: Page, amountMinor: number, description = 'Taxi', paidBy = 'Aleks R.') =>
+  page.evaluate(([amountMinor, description, paidBy]) => window.chit?.spend({ amountMinor, paidBy, description }), [amountMinor, description, paidBy] as const)
 const change = (page: Page, description: string, amountMinor: number) => page.evaluate(([description, amountMinor]) => window.chit?.change(description, amountMinor), [description, amountMinor] as const)
 
 // Aleks and Theo, one expense: the total is half of it.
@@ -302,6 +305,78 @@ test.describe('the balance rolls', () => {
   })
 })
 
+test.describe('the words over the total', () => {
+  const words = (page: Page) => page.locator('main section').first().locator('h2')
+
+  test('crossing sides fades the new words in, the old gone at once, even when no digit changes', async ({ page }) => {
+    await slowed(page, 40)
+    await two(page, 3600)
+    await expect(words(page)).toHaveText('Overall, you’re owed')
+    await spend(page, 7200, 'Taxi', 'Theo B.')
+    await expect(words(page)).toHaveText('Overall, you owe')
+    await expect(total(page)).toHaveText('€18.00')
+    expect(await played(page)).toEqual([{ kind: 'words', was: '', now: 'Overall, you owe' }])
+    const look = (ms: number) =>
+      words(page).evaluate((el, ms) => {
+        const [a, ...more] = el.getAnimations()
+        if (a === undefined || more.length > 0) return null
+        a.pause()
+        a.currentTime = ms
+        const { opacity, transform, scale, filter } = getComputedStyle(el)
+        return { opacity: Number(opacity), still: [transform, scale, filter], lasts: a.effect?.getTiming().duration }
+      }, ms)
+    expect(await look(0)).toEqual({ opacity: 0, still: ['none', 'none', 'none'], lasts: 200 * 40 })
+    const half = (await look(100 * 40))?.opacity ?? 0
+    expect(half).toBeGreaterThan(0.5)
+    expect(half).toBeLessThan(1)
+    await tapNow(page, button(page, 'Add'))
+    await expect(page.locator('[data-keypad]')).toBeVisible()
+    await page.goBack()
+    await expect(words(page)).toHaveText('Overall, you owe')
+    expect(worded(await played(page)), 'not again on the way back').toEqual([])
+  })
+
+  test('a change of side made on another screen fades on the balance, and leaves nothing running', async ({ page }) => {
+    await slowed(page, 1)
+    await two(page, 3600)
+    await spend(page, 7200, 'Taxi', 'Theo B.')
+    await expect(words(page)).toHaveText('Overall, you owe')
+    await page.getByRole('link', { name: /Taxi/ }).click()
+    await button(page, 'Remove').click()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    await played(page)
+    await page.getByRole('link', { name: 'Porto' }).first().click()
+    await expect(words(page)).toHaveText('Overall, you’re owed')
+    expect(await played(page)).toEqual([{ kind: 'words', was: '', now: 'Overall, you’re owed' }])
+    await expect.poll(() => words(page).evaluate((el) => el.getAnimations().length)).toBe(0)
+    await expect(words(page)).toHaveCSS('opacity', '1')
+  })
+
+  test('a total that changes under the same words leaves them alone, and the first expense has none to change', async ({ page }) => {
+    await slowed(page, 1)
+    await seed(page, { name: 'Porto', you: 'Aleks R.', others: ['Theo B.'], spends: [] })
+    await played(page)
+    await spend(page, 3600)
+    await expect(total(page)).toHaveText('€18.00')
+    await spend(page, 1000)
+    await expect(total(page)).toHaveText('€23.00')
+    const plays = await played(page)
+    expect(plays.some((p) => p.kind === 'roll')).toBe(true)
+    expect(worded(plays)).toEqual([])
+  })
+
+  test('reduced motion: the new words, at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await slowed(page, 1)
+    await two(page, 3600)
+    const motions = await motionDuring(page, async () => void (await spend(page, 7200, 'Taxi', 'Theo B.')))
+    expect(offReduced(motions)).toEqual([])
+    expect(motions.filter((m) => m.on === 'h2')).toEqual([])
+    await expect(words(page)).toHaveText('Overall, you owe')
+    expect(await played(page)).toEqual([])
+  })
+})
+
 async function phones(browser: Browser, times = 1) {
   const p = await twoPhones(browser)
   for (const page of [p.a, p.t]) {
@@ -339,7 +414,9 @@ test.describe('settling draws the line', () => {
     await expect(total(a)).toHaveText('€18.00')
     await expect(total(a)).toHaveText('€0.00', { timeout: 15_000 })
     await still(a)
-    expect(await rolled(a)).toEqual(['8>0', '1>'])
+    const settling = await played(a)
+    expect(settling.filter((p) => p.kind === 'roll').map((p) => `${p.was}>${p.now}`)).toEqual(['8>0', '1>'])
+    expect(worded(settling)).toEqual(['Everyone is square'])
     // The payer was on the balance: it rolls there, and the line is not theirs to play later.
     await expect(total(t)).toHaveText('€0.00', { timeout: 45_000 })
     expect(await rolled(t)).toEqual(['8>0', '1>'])

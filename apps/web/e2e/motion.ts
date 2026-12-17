@@ -34,7 +34,7 @@ export async function motionDuring(page: Page, act: () => Promise<void>): Promis
 const CROSSFADE = /^(?:opacity|color|background-color|border(?:-(?:top|right|bottom|left))?-color|outline-color|fill)$/
 export const offReduced = (motions: Motion[]) => motions.filter((m) => !m.moves.split(',').every((p) => CROSSFADE.test(p.trim())) || m.ms > 120)
 
-export type Play = { readonly kind: 'roll' | 'slide' | 'draw'; readonly was: string; readonly now: string }
+export type Play = { readonly kind: 'roll' | 'slide' | 'draw' | 'words'; readonly was: string; readonly now: string }
 
 // Every animation script starts, in any page this one becomes, and each `times` as long: what
 // plays can be tapped through, and what should not play cannot be too quick to see.
@@ -44,7 +44,7 @@ export async function slowed(page: Page, times: number): Promise<void> {
     ;(window as unknown as { plays: unknown[] }).plays = plays
     const animate = Element.prototype.animate
     Element.prototype.animate = function (keyframes, options) {
-      const kind = this.matches('.roll-column') ? 'roll' : this.matches('.roll-strip') ? 'slide' : 'draw'
+      const kind = this.matches('.roll-column') ? 'roll' : this.matches('.roll-strip') ? 'slide' : this.matches('h2') ? 'words' : 'draw'
       plays.push({ kind, was: this.getAttribute('data-was') ?? '', now: this.textContent ?? '' })
       const timing = options as KeyframeAnimationOptions
       return animate.call(this, keyframes, { ...timing, duration: Number(timing.duration) * times, delay: (timing.delay ?? 0) * times })

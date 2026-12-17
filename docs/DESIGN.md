@@ -741,7 +741,9 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        roll, old out at the top, new in from      once
                        below, 250ms, 30ms later per column from
                        the right. Columns match by place value.
-                       The label, symbol and size change at once
+                       The symbol and size change at once. When
+                       the label's words change, the old go at    the new words, at
+                       once and the new fade in, 200ms            once
 2  Plan simplifying    on tapping Settle up: a line draws         the struck 11, the 4
                        through "11", 200ms; "4" drops into its    and every row, at
                        place, 180ms; then the other payments,     once
@@ -844,11 +846,13 @@ Short undo             the chip's fill drains, linear, 8s (§10.36). Reduced
 ```
 
 **Tokens.** The durations already in §1's theme block stay. These join them in `theme.css`
-with the first motion that uses each. The owner gave the 250, 60 and 96%; the other values
-are starting points, to be settled on a real phone as each motion is built.
+with the first motion that uses each. The owner gave the 250, 60 and 96%, and settled the 30
+and 320 on a real phone (2026-12-17); the other values are starting points, to be settled the
+same way as each motion is built.
 
 ```css
 --duration-roll: 250ms;      /* 1, 4, 12 */
+--duration-label: 200ms;     /* 1, the words over the total */
 --duration-strike: 200ms;    /* 2, 13 */
 --duration-draw: 320ms;      /* 4 */
 --duration-screen: 280ms;    /* 3, 5, 11 */

@@ -53,6 +53,13 @@ describe('check-design', () => {
     expect(() => execFileSync('node', [script, fixtures('clean')], { stdio: 'pipe' })).not.toThrow()
   })
 
+  it('lets ui/motion.ts fade, and no other script; an opacity class is refused there too', () => {
+    const fade = 'export const keyframes = [{ opacity: 0 }, { opacity: 1 }]'
+    expect(checkSource('ui/motion.ts', fade)).toEqual([])
+    expect(checkSource('ui/Hero.tsx', fade).map((v) => v.rule)).toEqual(['opacity', 'opacity'])
+    expect(checkSource('ui/motion.ts', "export const dim = 'opacity-50'").map((v) => v.rule)).toEqual(['opacity'])
+  })
+
   // Script animates in one module, which asks about reduced motion (ADR-0025).
   it('lets ui/motion.ts animate, and nothing else', () => {
     for (const call of ['el.animate(frames, 200)', 'el?.animate?.(frames)', 'document.startViewTransition(update)', 'new Animation(effect)', 'new KeyframeEffect(el, frames)']) {

@@ -52,6 +52,7 @@ const RECONNECT = 'ledger/reconnect.ts'
 // ADR-0025: script animates in one module, so reduced motion is asked about in one place.
 const ANIMATE = /\.\s*animate\s*(?:\?\.)?\s*\(|\bstartViewTransition\b|\bnew\s+(?:Animation|KeyframeEffect)\b/g
 const MOTION = 'ui/motion.ts'
+const inMotion = (file: string): boolean => file.split(sep).join('/').endsWith(MOTION)
 const CLOCK =
   /(?<![\w$])(?:toLocaleTimeString|get(?:UTC)?(?:Hours|Minutes)|timeStyle|hour12|hourCycle)\b|(?<![\w$-])(?:hour|minute)\s*:\s*['"`]|HH:mm/g
 
@@ -143,14 +144,15 @@ export function checkSource(file: string, source: string): Violation[] {
     for (const m of code.matchAll(CLOCK)) add('clock', m.index, m[0])
     const reconnect = file.split(sep).join('/').endsWith(RECONNECT)
     for (const m of code.matchAll(ONLINE)) if (!(reconnect && ONLINE_HINT.test(m[0]))) add('online', m.index, m[0])
-    if (!file.split(sep).join('/').endsWith(MOTION)) for (const m of code.matchAll(ANIMATE)) add('animate', m.index, m[0])
+    if (!inMotion(file)) for (const m of code.matchAll(ANIMATE)) add('animate', m.index, m[0])
     for (const m of code.matchAll(/<[A-Za-z][\w.]*(?:\s[^<>]*?)?\s(primary|muted|error|success|warning)(?=[\s=/>])/g)) {
       add('variant', m.index, m[1] ?? m[0])
     }
   }
 
   if (!theme) {
-    for (const m of code.matchAll(OPACITY_PROPERTY)) add('opacity', m.index, m[0])
+    // Content entering may fade (DESIGN §3 Motion, Opacity), and script animates only there.
+    if (!inMotion(file)) for (const m of code.matchAll(OPACITY_PROPERTY)) add('opacity', m.index, m[0])
     if (css) for (const m of code.matchAll(INK_FILL)) add('restricted', m.index, m[0])
     for (const m of code.matchAll(/#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g)) {
       add('hex', m.index, m[0])

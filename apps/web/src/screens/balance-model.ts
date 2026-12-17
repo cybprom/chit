@@ -75,9 +75,22 @@ const asides = ['', 'Your move', 'Your two moves', 'Your three moves']
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 export const people = (n: number): string => `${n} ${n === 1 ? 'person' : 'people'}`
 
-// The total as the balance writes it, 0.00 for a group with nothing in it yet.
-export const balanceFigure = (view: View, me: MemberId): string =>
-  amount(view.balances.net.find((b) => b.member === me)?.amountMinor ?? 0, currencyOf(view.group?.currency ?? '').digits)
+const netOf = (view: View, me: MemberId): number => view.balances.net.find((b) => b.member === me)?.amountMinor ?? 0
+
+// Square when every net is zero: direct balances can outlive a plan everyone followed.
+const stateOf = (view: View): BalanceState => (isEmptyGroup(view) ? 'empty' : view.balances.net.every((b) => b.amountMinor === 0) ? 'square' : 'open')
+
+// The total as the balance writes it, and the words over it: no words and 0.00 for a group
+// with nothing in it yet. The figure has no sign, so only the words say which way it goes.
+export type Total = { readonly label: string | null; readonly figure: string }
+export function balanceTotal(view: View, me: MemberId): Total {
+  const net = netOf(view, me)
+  const state = stateOf(view)
+  return {
+    label: state === 'empty' ? null : state === 'square' ? 'Everyone is square' : net < 0 ? 'Overall, you owe' : 'Overall, you’re owed',
+    figure: amount(net, currencyOf(view.group?.currency ?? '').digits),
+  }
+}
 
 export function balanceScreen(view: View, me: MemberId, obligation: BalanceObligation | null): BalanceScreen {
   const { glyph, digits } = currencyOf(view.group?.currency ?? '')
@@ -90,8 +103,7 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
   const faceOf = (id: MemberId): Face => faceIn(view, id, nameOf(id))
 
   const others = view.members.filter((m) => m.id !== me)
-  // Square when every net is zero: direct balances can outlive a plan everyone followed.
-  const state: BalanceState = isEmptyGroup(view) ? 'empty' : view.balances.net.every((b) => b.amountMinor === 0) ? 'square' : 'open'
+  const state = stateOf(view)
   const members: Members = { ...stack(others.map((m) => faceOf(m.id))), words: membersWords(others.length) }
 
   // The rows are the settlement plan's payments to and from me (owner, 2026-12-11; ADR-0005,
@@ -155,13 +167,14 @@ export function balanceScreen(view: View, me: MemberId, obligation: BalanceOblig
       ? null
       : { ...stack(square.map((m) => faceOf(m.id))), words: `${listOf(square.map((m) => first(m.id)))}: settled, nothing between you` }
 
-  const net = view.balances.net.find((b) => b.member === me)?.amountMinor ?? 0
+  const net = netOf(view, me)
+  const { label } = balanceTotal(view, me)
   const hero: Hero | null =
-    state === 'empty'
+    label === null
       ? null
       : state === 'square'
-        ? { label: 'Everyone is square', glyph, amount: money(0), spoken: spoken(0), note: 'Nothing owed either way.' }
-        : { label: net < 0 ? 'Overall, you owe' : 'Overall, you’re owed', glyph, amount: money(net), spoken: spoken(net), note: heroNote(view, me) }
+        ? { label, glyph, amount: money(0), spoken: spoken(0), note: 'Nothing owed either way.' }
+        : { label, glyph, amount: money(net), spoken: spoken(net), note: heroNote(view, me) }
 
   const expenseRows = counted(view).flatMap((e) => {
     // Several payers are all named, in member order; the face is the first's.

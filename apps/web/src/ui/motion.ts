@@ -27,6 +27,13 @@ export const rollUp = (column: Element, left: number, turn: number): Animation |
 export const slide = (element: Element, from: number, to: number, turn: number): Animation | null =>
   play(element, [{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: '--duration-roll', delay: turn * milliseconds('--stagger-column') })
 
+// Content that takes another's place: the old is already gone.
+export const fadeIn = (element: Element): void =>
+  void play(element, [{ opacity: 0 }, { opacity: 1 }], { duration: '--duration-label' })?.finished.then(
+    (shown) => shown.cancel(),
+    () => undefined,
+  )
+
 // Where a transform has an element right now, in px.
 export function offsetOf(element: Element): { x: number; y: number } {
   const { m41, m42 } = new DOMMatrixReadOnly(getComputedStyle(element).transform)

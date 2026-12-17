@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { forgetOwnChange, ownChange, ownWrite, showingScreen } from './own-change.ts'
+import { balanceTotal } from './screens/balance-model.ts'
 import { otherPhone, phoneOf, testGroup } from './testing/group.ts'
 
 // A new group each time: the notes are kept by group for the length of a visit.
@@ -15,7 +16,7 @@ describe('the change this person just made (ADR-0025 rule 2)', () => {
   it('keeps what the balance said before it, until a balance has shown it', async () => {
     const g = await group()
     await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.', 'Theo B.']))
-    expect(ownChange(g.replica.group, 'balance')?.figure).toBe('18.00')
+    expect(ownChange(g.replica.group, 'balance')?.total).toEqual({ label: 'Overall, you’re owed', figure: '18.00' })
     forgetOwnChange(g.replica.group, 'balance')
     expect(ownChange(g.replica.group, 'balance')).toBeUndefined()
   })
@@ -24,7 +25,7 @@ describe('the change this person just made (ADR-0025 rule 2)', () => {
     const g = await group()
     await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.', 'Theo B.']))
     await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.', 'Theo B.']))
-    expect(ownChange(g.replica.group, 'balance')?.figure).toBe('18.00')
+    expect(ownChange(g.replica.group, 'balance')?.total).toEqual({ label: 'Overall, you’re owed', figure: '18.00' })
   })
 
   it('keeps nothing for a change the balance was showing, or one that leaves it as it was', async () => {
@@ -34,6 +35,20 @@ describe('the change this person just made (ADR-0025 rule 2)', () => {
     gone()
     await ownWrite(g.replica, () => g.spend('Aleks R.', 1000, ['Aleks R.']))
     expect(ownChange(g.replica.group, 'balance')).toBeUndefined()
+  })
+
+  it('keeps a change of side that leaves the figure as it was', async () => {
+    const g = await group()
+    await ownWrite(g.replica, () => g.spend('Theo B.', 7200, ['Aleks R.', 'Theo B.']))
+    expect(balanceTotal(g.replica.getSnapshot(), g.me)).toEqual({ label: 'Overall, you owe', figure: '18.00' })
+    expect(ownChange(g.replica.group, 'balance')?.total).toEqual({ label: 'Overall, you’re owed', figure: '18.00' })
+  })
+
+  it('an empty group said no words, and 0.00', async () => {
+    const g = await testGroup('Aleks R.', 'EUR', 'Lisbon, March', seed++)
+    await g.member('Theo B.')
+    await ownWrite(g.replica, () => g.spend('Aleks R.', 3600, ['Aleks R.', 'Theo B.']))
+    expect(ownChange(g.replica.group, 'balance')?.total).toEqual({ label: null, figure: '0.00' })
   })
 
   it('keeps nothing for a write that was refused, and passes the refusal on', async () => {
