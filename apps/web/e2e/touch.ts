@@ -35,6 +35,14 @@ export async function tap(page: Page, target: Locator): Promise<void> {
   else await page.mouse.click(x, y)
 }
 
+// A tap that does not wait for anything to stop moving: where the control is now, at once.
+export async function tapNow(page: Page, target: Locator): Promise<void> {
+  const { x, y, width, height } = await boxOf(target)
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
+  if (touch) await page.touchscreen.tap(x + width / 2, y + height / 2)
+  else await page.mouse.click(x + width / 2, y + height / 2)
+}
+
 // Typing into a field after tapping it, as a keyboard would.
 export async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
   await tap(page, field)

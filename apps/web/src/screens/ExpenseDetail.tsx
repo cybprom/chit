@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { currencyOf } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useView } from '../ledger/hooks.ts'
+import { ownWrite } from '../own-change.ts'
 import { choosePath, editPath, groupPath, navigate } from '../route.ts'
 import { shownValues } from '../expense.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
@@ -108,12 +109,12 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
       writing.current = false
     }
   }
-  const remove = write(() => replica.removeExpense(expense))
+  const remove = write(() => ownWrite(replica, () => replica.removeExpense(expense)))
   const restore = write(async () => {
     const values = shownValues(e)
     if (values === null) return
     const input = inputOf(values, view.members.map((m) => m.id), currencyOf(values.money.currency).digits, view.group?.currency ?? '')
-    if (input !== undefined) await replica.restoreExpense(expense, input)
+    if (input !== undefined) await ownWrite(replica, () => replica.restoreExpense(expense, input))
   })
 
   return (

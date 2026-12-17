@@ -19,6 +19,7 @@ import {
   expectUniformDigits,
   inkFillPixels,
 } from './assertions.ts'
+import { motionDuring, offReduced } from './motion.ts'
 import { test } from './fixtures.ts'
 import { EMPTY, FOUR_DEBTS, LISBON, ONE_DEBT, SKI_HOUSE, SQUARE, SQUARE_FOR_ME, seed } from './seed.ts'
 
@@ -341,39 +342,6 @@ test.describe('with the webfonts blocked (DESIGN §7.4, §8)', () => {
     })
   }
 })
-
-type Motion = { readonly on: string; readonly moves: string; readonly ms: number }
-
-// Every animation that runs while `act` plays out: what it is on, what it moves, how long.
-async function motionDuring(page: Page, act: () => Promise<void>): Promise<Motion[]> {
-  await page.evaluate(() => {
-    const seen = new Map<string, Motion>()
-    ;(window as unknown as { motions: Map<string, Motion> }).motions = seen
-    const until = performance.now() + 700
-    const tick = () => {
-      for (const a of document.getAnimations()) {
-        const effect = a.effect as KeyframeEffect | null
-        const target = effect?.target ?? null
-        const moves =
-          a instanceof CSSTransition
-            ? a.transitionProperty
-            : [...new Set((effect?.getKeyframes() ?? []).flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)).join(',')
-        const on = target === null ? '?' : `${target.tagName.toLowerCase()}${target.id ? `#${target.id}` : ''}`
-        seen.set(`${on} ${moves}`, { on, moves, ms: Number(effect?.getTiming().duration ?? 0) })
-      }
-      if (performance.now() < until) requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-  await act()
-  await page.waitForTimeout(800)
-  return page.evaluate(() => [...(window as unknown as { motions: Map<string, Motion> }).motions.values()])
-}
-
-// What reduced motion allows (DESIGN §3 Motion): a crossfade of at most 120ms. Colour fades on
-// release (120ms) are a press, not movement, and stay.
-const CROSSFADE = /^(?:opacity|color|background-color|border(?:-(?:top|right|bottom|left))?-color|outline-color|fill)$/
-const offReduced = (motions: Motion[]) => motions.filter((m) => !m.moves.split(',').every((p) => CROSSFADE.test(p.trim())) || m.ms > 120)
 
 test.describe('under reduced motion (DESIGN §3 Motion)', () => {
   const moments: { name: string; reach: (page: Page) => Promise<void>; act: (page: Page) => Promise<void> }[] = [

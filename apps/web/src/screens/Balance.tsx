@@ -2,10 +2,11 @@
 // pieces. The obligation is derived once, here; everything signal-coloured receives it as
 // data (ADR-0015, DESIGN §10.1).
 import type { GroupId } from 'chit-ledger'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { forgetJoined, justJoined, type Ledger, takeMerges, takePutBack, takeReopened } from '../ledger/device.ts'
 import { useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
 import { screenObligation } from '../obligation.ts'
+import { forgetOwnChange, ownChange, showingScreen } from '../own-change.ts'
 import { addPath, choosePath, duplicatePath, expensePath, historyPath, mergedPath, navigate, peoplePath, planPath } from '../route.ts'
 import { Actions } from '../ui/Actions.tsx'
 import { AttendCard } from '../ui/AttendCard.tsx'
@@ -20,7 +21,7 @@ import { Page } from '../ui/Page.tsx'
 import { SettledLine } from '../ui/SettledLine.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
-import { balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
+import { balanceFigure, balanceScreen, type OweSection, type OwedSection } from './balance-model.ts'
 import { ClaimCards } from './Claim.tsx'
 import { claimCards } from './claim-model.ts'
 import { ReopenCards } from './Reopen.tsx'
@@ -178,6 +179,19 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
   const me = ledger.replica.member
   const obligation = screenObligation(view, me)
   const screen = balanceScreen(view, me, obligation.pay)
+  // What the total rolls from (DESIGN §3 Motion 1): on opening, the total before a change made
+  // on the way here, or this one, which plays nothing; then whatever was last on screen.
+  const { group } = ledger.replica
+  const figure = balanceFigure(view, me)
+  const [opened] = useState(() => ownChange(group, 'balance')?.figure ?? figure)
+  const from = useRef(opened)
+  useLayoutEffect(() => {
+    from.current = figure
+  }, [figure])
+  useEffect(() => {
+    forgetOwnChange(group, 'balance')
+    return showingScreen(group, 'balance')
+  }, [group])
   // Put back here or elsewhere, told once on the balance (owner, 2026-12-08), as merges are.
   const [putBack, setPutBack] = useState<readonly string[]>([])
   useEffect(() => {
@@ -232,7 +246,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       ))}
       <Merged ledger={ledger} />
       {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}
-      {screen.hero && <Hero hero={screen.hero} />}
+      {screen.hero && <Hero hero={screen.hero} from={from.current} />}
       <ClaimCards
         cards={claims}
         replica={ledger.replica}

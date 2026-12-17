@@ -75,6 +75,10 @@ const asides = ['', 'Your move', 'Your two moves', 'Your three moves']
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 export const people = (n: number): string => `${n} ${n === 1 ? 'person' : 'people'}`
 
+// The total as the balance writes it, 0.00 for a group with nothing in it yet.
+export const balanceFigure = (view: View, me: MemberId): string =>
+  amount(view.balances.net.find((b) => b.member === me)?.amountMinor ?? 0, currencyOf(view.group?.currency ?? '').digits)
+
 export function balanceScreen(view: View, me: MemberId, obligation: BalanceObligation | null): BalanceScreen {
   const { glyph, digits } = currencyOf(view.group?.currency ?? '')
   const money = (minor: number) => amount(minor, digits)

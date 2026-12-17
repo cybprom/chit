@@ -6,6 +6,7 @@ import type { Replica, RequestId } from 'chit-ledger'
 import { type FormEvent, useId, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useView } from '../ledger/hooks.ts'
+import { ownWrite } from '../own-change.ts'
 import { CardButton } from '../ui/Actions.tsx'
 import { Input, SheetFieldBox } from '../ui/Field.tsx'
 import { ChevronRight, RotateCcw } from '../ui/icons.tsx'
@@ -27,7 +28,7 @@ const plain = (parts: readonly (string | { readonly figure: string })[]): string
 
 // "Reopen it" / "Leave it closed": each names what it does (09-reopen-5).
 function Answer({ replica, request }: { replica: Replica; request: RequestId }) {
-  const reopening = useShortUndo((id: RequestId) => replica.answerReopen(id, true))
+  const reopening = useShortUndo((id: RequestId) => ownWrite(replica, () => replica.answerReopen(id, true)))
   if (reopening.pending === request) return <Pending words="Reopening it" onUndo={reopening.undo} />
   return (
     <div className="flex gap-10">

@@ -8,6 +8,7 @@ import { addCommand } from '../commands.ts'
 import { amount, currencies, currencyOf, spokenAmount } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useRateTable, useView } from '../ledger/hooks.ts'
+import { ownWrite } from '../own-change.ts'
 import { faceOf, stack } from '../people.ts'
 import { expensePath, groupPath, navigate } from '../route.ts'
 import { Command } from '../ui/Command.tsx'
@@ -217,10 +218,10 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
       // Never without a rate in another currency (ADR-0006): the command is not ready without one.
       const input = { amountMinor, payers: paying, split: splitting, description: description.trim(), date, ...(foreign && ratio !== undefined ? { currency: code, rate: ratio } : {}) }
       if (editing === undefined) {
-        await ledger.replica.addExpense(input)
+        await ownWrite(ledger.replica, () => ledger.replica.addExpense(input))
         expenseSaved()
       }
-      else await ledger.replica.editExpense(editing.id, { ...input, ...(editing.values.words.note === undefined ? {} : { note: editing.values.words.note }) })
+      else await ownWrite(ledger.replica, () => ledger.replica.editExpense(editing.id, { ...input, ...(editing.values.words.note === undefined ? {} : { note: editing.values.words.note }) }))
       back()
     } catch (error) {
       // Saving an edit that changes nothing writes nothing (ADR-0016), and is done.

@@ -497,6 +497,8 @@ export async function expectUniformDigits(page: Page) {
 // (it sits inside every box that clips it); text that overflows its box gives way with an
 // ellipsis, never by being cut or spilling out.
 export async function expectLongContentHolds(page: Page) {
+  // Measured at rest: a digit on its way in is outside its window on purpose (DESIGN §3 Motion 1).
+  await expect(page.locator('.roll')).toHaveCount(0)
   const found = await page.evaluate(() => {
     const doc = document.documentElement
     const figure = /^(?:Fr|[\d€$£¥₹.,:/'%+−\s])+$/

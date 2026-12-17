@@ -172,6 +172,12 @@
   --duration-arrive: 180ms;
   --duration-reduced: 120ms;
   --duration-undo: 8000ms;
+  /* Read by ui/motion.ts. */
+  --duration-roll: 250ms;
+  --duration-draw: 320ms;
+  --stagger-column: 30ms;
+  /* A critically damped spring: quick to leave, no overshoot. */
+  --ease-spring: linear(0, 0.079 5%, 0.236 10%, 0.403 15%, 0.551 20%, 0.672 25%, 0.765 30%, 0.884 40%, 0.945 50%, 0.975 60%, 0.993 75%, 1);
 }
 
 @utility text-ink { color: var(--ink); }
@@ -280,6 +286,18 @@
 @utility catch-up-motion {
   transition: translate var(--duration-arrive) var(--ease-release);
   @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+/* The rolling total (DESIGN §3 Motion 1), only while it rolls. The window clips; the strip
+   slides when the number of digits changes; each column carries its old digits above its
+   new one, and a digit that has gone keeps its width until the strip has closed over it. */
+@utility roll { overflow: hidden; white-space: nowrap; }
+@utility roll-strip { display: block; width: max-content; }
+@utility roll-column {
+  display: inline-block;
+  position: relative;
+  &::before { content: attr(data-was); position: absolute; left: 0; bottom: 100%; white-space: pre; }
+  &[data-gone]::after { content: attr(data-gone); visibility: hidden; }
 }
 
 /* The short undo's countdown (DESIGN §10.36, owner 2026-12-04): Undo's darker fill drains

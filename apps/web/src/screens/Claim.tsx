@@ -5,6 +5,7 @@
 import type { PaymentId, Replica } from 'chit-ledger'
 import { useState } from 'react'
 import { keepWaiting, rememberPutBack, waited } from '../ledger/device.ts'
+import { ownWrite } from '../own-change.ts'
 import { CardButton, MoveButton } from '../ui/Actions.tsx'
 import { Undo2 } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
@@ -18,7 +19,7 @@ import { Pending } from './People.tsx'
 const quietly = (write: Promise<unknown>) => void write.catch(() => undefined)
 
 export function ClaimCards({ cards, replica, onPutBack }: { cards: readonly ClaimCard[]; replica: Replica; onPutBack: (payment: PaymentId) => void }) {
-  const confirming = useShortUndo((payment: PaymentId) => replica.confirmPayment(payment))
+  const confirming = useShortUndo((payment: PaymentId) => ownWrite(replica, () => replica.confirmPayment(payment)))
   // "Keep waiting" writes no record: its card drops the question, remembered on this phone
   // (owner, 2026-12-08).
   const [waitedOn, setWaited] = useState<readonly PaymentId[]>(() => waited(replica.group))

@@ -7,6 +7,7 @@ import type { ExpenseId, GroupId, ResolveChoice } from 'chit-ledger'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useView } from '../ledger/hooks.ts'
+import { ownWrite } from '../own-change.ts'
 import { expensePath, groupPath, navigate } from '../route.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { Command } from '../ui/Command.tsx'
@@ -76,7 +77,7 @@ function ConflictOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId })
     if (writing.current) return
     writing.current = true
     try {
-      await replica.resolveExpense(choice)
+      await ownWrite(replica, () => replica.resolveExpense(choice))
     } catch {
       // Stale: the versions changed under the tap. Nothing was written; the screen shows them.
     } finally {

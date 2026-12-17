@@ -2,15 +2,17 @@
 // people gave; within a day, rows say who paid and anything not sent yet. Never a dark card
 // (assertion 07), never a clock (assertion 15).
 import type { GroupId } from 'chit-ledger'
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useThisDevice, useView } from '../ledger/hooks.ts'
+import { forgetOwnChange, ownChange, showingScreen } from '../own-change.ts'
 import { expensePath, groupPath } from '../route.ts'
 import { ListSection, ListSheet } from '../ui/ListSection.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { PersonRow } from '../ui/MoneyRow.tsx'
 import { Check, Clock } from '../ui/icons.tsx'
 import { Sentence, textOf } from '../ui/Words.tsx'
+import { drawAcross } from '../ui/motion.ts'
 import { Page } from '../ui/Page.tsx'
 import { SheetFrame } from '../ui/Sheet.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
@@ -87,21 +89,29 @@ export function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; l
 // side of a pill that names it, the causal sentence under it. The pill's 13/600 is the section
 // label role, the nearest on the board (DESIGN §2). Tapping the pill opens the settlement
 // (09-reopen-1); while my request to reopen it waits, the pill carries the clock (09-reopen-4).
-function Barrier({ line, onOpen }: { line: SettlementLine; onOpen: (event: { currentTarget: HTMLElement }) => void }) {
+// `draw`: the settlement is news here, so the line is drawn in its place (DESIGN §3 Motion 4).
+function Barrier({ line, draw, onOpen }: { line: SettlementLine; draw: boolean; onOpen: (event: { currentTarget: HTMLElement }) => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  const drawn = useRef(false)
+  useLayoutEffect(() => {
+    if (!draw || drawn.current || row.current === null) return
+    drawn.current = true
+    drawAcross(row.current, row.current.querySelectorAll('[data-drawn]'))
+  }, [draw])
   return (
     <section aria-label={textOf(line.title)} className="flex flex-col items-center gap-8">
-      <div className="flex w-full items-center gap-8">
-        <span aria-hidden="true" className="rule-barrier flex-1" />
+      <div ref={row} className="flex w-full items-center gap-8">
+        <span aria-hidden="true" data-drawn className="rule-barrier flex-1" />
         {/* The pill as drawn, in a button the height of a tap. */}
         <button type="button" onClick={onOpen} className="group focus-ring flex min-h-tap shrink-0 items-center rounded-pill">
-          <span className={`flex items-center gap-6 rounded-pill border-barrier bg-page px-12 py-6 type-section-label text-ink ${RELEASE} group-hover:bg-field group-active:bg-selected`}>
+          <span data-drawn className={`flex items-center gap-6 rounded-pill border-barrier bg-page px-12 py-6 type-section-label text-ink ${RELEASE} group-hover:bg-field group-active:bg-selected`}>
             {line.asked ? <Clock size={14} /> : <Check size={14} />}
             <span>
               <Sentence parts={line.title} />
             </span>
           </span>
         </button>
-        <span aria-hidden="true" className="rule-barrier flex-1" />
+        <span aria-hidden="true" data-drawn className="rule-barrier flex-1" />
       </div>
       <p className="text-center type-secondary text-ink-secondary">
         <Sentence parts={line.line} />
@@ -139,6 +149,21 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
     after: (id) => replica.after(id),
     remainder: (id) => replica.remainder(id),
   })
+  // Lines already seen: those here on opening, but for a settlement this person made on the way
+  // here. Any other is drawn, once.
+  const seen = useRef<ReadonlySet<string> | null>(null)
+  if (seen.current === null) {
+    const settled = ownChange(replica.group, 'history')?.settled
+    seen.current = new Set(screen.lines.map((l) => l.payment).filter((id) => settled?.has(id) !== true))
+  }
+  const known = seen.current
+  const barrier = (line: SettlementLine) => <Barrier key={line.payment} line={line} draw={!known.has(line.payment)} onOpen={open(line.payment)} />
+  useEffect(() => {
+    if (device === undefined) return
+    seen.current = new Set(screen.lines.map((l) => l.payment))
+    forgetOwnChange(replica.group, 'history')
+  })
+  useEffect(() => showingScreen(replica.group, 'history'), [replica.group])
   const settlementLine = screen.lines.find((l) => l.payment === settlement)
   // Until this phone knows its own id, its own join would read "A new phone joined as you".
   if (device === undefined) return null
@@ -151,7 +176,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
         const line = section.band > 0 && screen.sections[i - 1]?.band !== section.band ? screen.lines[section.band - 1] : undefined
         return (
           <Fragment key={`${section.band}:${section.date}`}>
-            {line !== undefined && <Barrier line={line} onOpen={open(line.payment)} />}
+            {line !== undefined && barrier(line)}
             <ListSection label={section.label}>
               {runsOf(section.entries).map((run) =>
                 Array.isArray(run) ? (
@@ -188,7 +213,7 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
         )
       })}
       {/* A line with nothing under it still marks the settlement. */}
-      {screen.lines.map((line, k) => (screen.sections.some((s) => s.band === k + 1) ? null : <Barrier key={line.payment} line={line} onOpen={open(line.payment)} />))}
+      {screen.lines.map((line, k) => (screen.sections.some((s) => s.band === k + 1) ? null : barrier(line)))}
       {not !== null && <NotThem ledger={ledger} line={not} onClose={() => setNot(null)} returnTo={opener} />}
       {settlementLine !== undefined && <SettlementSheet ledger={ledger} line={settlementLine} onClose={() => setSettlement(null)} returnTo={opener} />}
     </Page>

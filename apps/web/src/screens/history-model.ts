@@ -95,7 +95,7 @@ export function notThemSheet(view: View, me: MemberId, event: string): NotThemSh
   }
 }
 
-const counts = (p: PaymentView): boolean => p.status === 'confirmed' && !p.held && p.uncounted === undefined
+export const countsPayment = (p: PaymentView): boolean => p.status === 'confirmed' && !p.held && p.uncounted === undefined
 
 // Settlements I am part of, newest first: a payment confirmed, or recorded (09-settle-4).
 // "Settled" only when it cleared what was between us; otherwise what it paid and what is
@@ -105,7 +105,7 @@ function settlementsOf(view: View, me: MemberId, remainder: (payment: string) =>
   const name = (id: MemberId) => (id === me ? 'You' : firstName(view.members.find((m) => m.id === id)?.name ?? ''))
   const obj = (id: MemberId) => (id === me ? 'you' : name(id))
   return view.payments
-    .filter((p) => counts(p) && (p.from === me || p.to === me))
+    .filter((p) => countsPayment(p) && (p.from === me || p.to === me))
     .map((p) => {
       const other = p.from === me ? p.to : p.from
       const fig = { figure: amount(p.amountMinor, digits) }
@@ -183,7 +183,7 @@ export function historyScreen(view: View, me: MemberId, today: string, unsent: (
   // 2026-12-08: no line of their own).
   const order = view.payments.map((p) => p.id)
   const mine = settlements.map((s) => order.indexOf(s.payment.id))
-  for (const p of view.payments.filter((x) => counts(x) && x.from !== me && x.to !== me)) {
+  for (const p of view.payments.filter((x) => countsPayment(x) && x.from !== me && x.to !== me)) {
     const at = order.indexOf(p.id)
     let band = 0
     while (band < mine.length && (mine[band] ?? -1) > at) band += 1

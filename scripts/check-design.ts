@@ -49,6 +49,9 @@ const ONLINE = /(?<![\w$])navigator\s*\.\s*onLine\b|addEventListener\(\s*['"`](?
 // nudges the sync drivers (DESIGN §3 Sync footer). It never says anything on screen.
 const ONLINE_HINT = /^addEventListener\(\s*['"`]online['"`]/
 const RECONNECT = 'ledger/reconnect.ts'
+// ADR-0025: script animates in one module, so reduced motion is asked about in one place.
+const ANIMATE = /\.\s*animate\s*(?:\?\.)?\s*\(|\bstartViewTransition\b|\bnew\s+(?:Animation|KeyframeEffect)\b/g
+const MOTION = 'ui/motion.ts'
 const CLOCK =
   /(?<![\w$])(?:toLocaleTimeString|get(?:UTC)?(?:Hours|Minutes)|timeStyle|hour12|hourCycle)\b|(?<![\w$-])(?:hour|minute)\s*:\s*['"`]|HH:mm/g
 
@@ -140,6 +143,7 @@ export function checkSource(file: string, source: string): Violation[] {
     for (const m of code.matchAll(CLOCK)) add('clock', m.index, m[0])
     const reconnect = file.split(sep).join('/').endsWith(RECONNECT)
     for (const m of code.matchAll(ONLINE)) if (!(reconnect && ONLINE_HINT.test(m[0]))) add('online', m.index, m[0])
+    if (!file.split(sep).join('/').endsWith(MOTION)) for (const m of code.matchAll(ANIMATE)) add('animate', m.index, m[0])
     for (const m of code.matchAll(/<[A-Za-z][\w.]*(?:\s[^<>]*?)?\s(primary|muted|error|success|warning)(?=[\s=/>])/g)) {
       add('variant', m.index, m[1] ?? m[0])
     }

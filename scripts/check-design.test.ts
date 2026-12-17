@@ -22,7 +22,7 @@ describe('check-design', () => {
   it('covers every rule ADR-0012, ADR-0020 and ARCHITECTURE §9 ban', () => {
     const covered = new Set(names.flatMap(expected))
     expect([...covered].sort()).toEqual([
-      'arbitrary', 'clock', 'confirm', 'dark', 'family', 'hex', 'motion', 'online', 'opacity', 'restricted', 'ring', 'rounded',
+      'animate', 'arbitrary', 'clock', 'confirm', 'dark', 'family', 'hex', 'motion', 'online', 'opacity', 'restricted', 'ring', 'rounded',
       'shadow', 'size', 'surface-text', 'type', 'variant',
     ])
   })
@@ -51,6 +51,15 @@ describe('check-design', () => {
   it('exits non-zero on the bad fixtures and zero on the clean ones', () => {
     expect(() => execFileSync('node', [script, fixtures('bad')], { stdio: 'pipe' })).toThrow()
     expect(() => execFileSync('node', [script, fixtures('clean')], { stdio: 'pipe' })).not.toThrow()
+  })
+
+  // Script animates in one module, which asks about reduced motion (ADR-0025).
+  it('lets ui/motion.ts animate, and nothing else', () => {
+    for (const call of ['el.animate(frames, 200)', 'el?.animate?.(frames)', 'document.startViewTransition(update)', 'new Animation(effect)', 'new KeyframeEffect(el, frames)']) {
+      expect(checkSource('ui/motion.ts', call), call).toEqual([])
+      expect(checkSource('ui/Hero.tsx', call).map((v) => v.rule), call).toEqual(['animate'])
+    }
+    expect(checkSource('ui/Hero.tsx', 'const a = animated(x) + reanimate(y)')).toEqual([])
   })
 
   // The browser's online event may only nudge a reconnect, in the one module that does that;

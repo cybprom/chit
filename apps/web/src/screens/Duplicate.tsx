@@ -6,6 +6,7 @@ import type { DuplicateChoice, GroupId, PaymentId } from 'chit-ledger'
 import { useEffect } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useView } from '../ledger/hooks.ts'
+import { ownWrite } from '../own-change.ts'
 import { groupPath, navigate } from '../route.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { Command } from '../ui/Command.tsx'
@@ -22,7 +23,7 @@ function DuplicateOf({ ledger, claim, record }: { ledger: Ledger; claim: Payment
   const { replica } = ledger
   const screen = duplicateScreen(view, replica.member, claim, record)
   // Stale when the question changed under the tap: nothing was written, the screen shows it.
-  const deciding = useShortUndo((choice: DuplicateChoice) => replica.decideDuplicate(choice))
+  const deciding = useShortUndo((choice: DuplicateChoice) => ownWrite(replica, () => replica.decideDuplicate(choice)))
   const decided = screen === null
   useEffect(() => {
     if (decided) navigate(groupPath(replica.group), { replace: true })

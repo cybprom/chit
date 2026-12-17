@@ -7,6 +7,7 @@ import type { GroupId, MemberId } from 'chit-ledger'
 import { type FormEvent, lazy, type ReactNode, Suspense, useId, useRef, useState } from 'react'
 import type { Ledger } from '../ledger/device.ts'
 import { useDevice, useLedger, useThisDevice, useView } from '../ledger/hooks.ts'
+import { ownWrite } from '../own-change.ts'
 import { groupPath } from '../route.ts'
 import { shareText } from '../share.ts'
 import { Command } from '../ui/Command.tsx'
@@ -300,7 +301,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
   const adding = useShortUndo((name: string) => replica.addMember(name))
   const removing = useShortUndo((device: string) => replica.removePhone(device))
   const cancelling = useShortUndo((member: MemberId) => replica.revokeInvites(member))
-  const recording = useShortUndo(({ member, amountMinor }: Received) => replica.recordPayment({ from: member, amountMinor }))
+  const recording = useShortUndo(({ member, amountMinor }: Received) => ownWrite(replica, () => replica.recordPayment({ from: member, amountMinor })))
 
   // Safari does not focus a tapped button, so the sheet is told where to return focus.
   const from = (event: { currentTarget: HTMLElement }) => {
