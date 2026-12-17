@@ -530,10 +530,10 @@ test.describe('the plan simplifies', () => {
     await settle(page).click()
     await opened(page)
     const { strike, now, rows } = await timings(page, 100)
-    expect(strike).toEqual([[[0, 200]]])
-    expect(now).toEqual([[[200, 180], [200, 180]]])
+    expect(strike).toEqual([[[0, 300]]])
+    expect(now).toEqual([[[300, 180], [300, 180]]])
     expect(rows.length).toBeGreaterThan(1)
-    expect(rows).toEqual(rows.map((_, i) => [[380 + i * 60, 180]]))
+    expect(rows).toEqual(rows.map((_, i) => [[480 + i * 60, 180]]))
     // The words are whole from the first frame, and my move is not part of it.
     await expect(page.locator('h1 + p')).toHaveText(/^\d+ payments settle the whole group, instead of \d+$/)
     expect(await page.locator('section[aria-labelledby="your-move"]').evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
@@ -563,7 +563,7 @@ test.describe('the plan simplifies', () => {
     await opened(page)
     const { rows } = await timings(page, 100)
     expect(rows.length).toBeGreaterThan(6)
-    expect(rows.map(([a]) => a?.[0])).toEqual(rows.map((_, i) => 380 + Math.min(i, 5) * 60))
+    expect(rows.map(([a]) => a?.[0])).toEqual(rows.map((_, i) => 480 + Math.min(i, 5) * 60))
   })
 
   test('“I’ve sent” is there in the first frame, and works at once', async ({ page }) => {
@@ -690,6 +690,14 @@ test.describe('choosing a version', () => {
       const s = getComputedStyle(document.documentElement, `::view-transition-group(${name})`)
       return { width: Number.parseFloat(s.width), height: Number.parseFloat(s.height), translate: s.translate, clip: s.clipPath }
     }, [name, at] as const)
+  // A window still changing size when a transition starts ends it; a person's has settled.
+  const short = async (page: Page) => {
+    await page.setViewportSize({ width: 412, height: 560 })
+    await page.evaluate(() => new Promise<void>((done) => {
+      const settled = () => (innerHeight === 560 ? requestAnimationFrame(() => requestAnimationFrame(() => done())) : requestAnimationFrame(settled))
+      settled()
+    }))
+  }
   const over = (page: Page) => expect.poll(() => captured(page)).toEqual([])
 
   test('its card grows into the expense, the other leaves by its own side, Before folds, and no frame is blank', async ({ browser }) => {
@@ -700,7 +708,7 @@ test.describe('choosing a version', () => {
     await watch(a)
     await button(a, 'Keep my 150.00').click()
     await expect(a.locator('h1')).toHaveText('Boat ticket')
-    expect(await captured(a), 'only what moves; never the page').toEqual(['before', 'chosen', 'other-0'])
+    await expect.poll(() => captured(a), { message: 'only what moves; never the page' }).toEqual(['before', 'chosen', 'other-0'])
     await expect.poll(() => seen(a)).toEqual([DECIDING, 'Boat ticket'])
 
     // The overlay lets every point through, without a touch to end it first.
@@ -747,8 +755,8 @@ test.describe('choosing a version', () => {
     await expect(a.locator('h1')).toHaveText('Boat ticket')
     // The same on Theo's phone, who only watched.
     await expect(t.locator('h1')).toHaveText('Boat ticket', { timeout: 45_000 })
-    expect(await captured(t)).toEqual(['before', 'chosen', 'other-0'])
-    expect(await captured(a)).toContain('chosen')
+    await expect.poll(() => captured(t)).toEqual(['before', 'chosen', 'other-0'])
+    await expect.poll(() => captured(a)).toContain('chosen')
     await tapNow(a, button(a, 'Edit'))
     await expect(a.locator('[data-keypad]')).toBeVisible()
     await over(a)
@@ -765,7 +773,7 @@ test.describe('choosing a version', () => {
     await watch(t)
     await button(a, 'Keep my 150.00').click()
     await expect(t.locator('h1')).toHaveText('Boat ticket', { timeout: 45_000 })
-    expect(await captured(t)).toEqual(['before', 'chosen', 'other-0'])
+    await expect.poll(() => captured(t)).toEqual(['before', 'chosen', 'other-0'])
     await expect.poll(() => seen(t)).toEqual([DECIDING, 'Boat ticket'])
     expect((await look(t, 'chosen', 0)).width).toBeCloseTo(box?.width ?? 0, 0)
     await close()
@@ -774,7 +782,7 @@ test.describe('choosing a version', () => {
   test('what the scroller hides stays hidden: nothing is drawn over the actions', async ({ browser }) => {
     test.setTimeout(180_000)
     const { a, close } = await deciding(browser, 60)
-    await a.setViewportSize({ width: 412, height: 560 })
+    await short(a)
     const under = (selector: string) =>
       a.locator(selector).evaluate((el) => Math.max(0, el.getBoundingClientRect().bottom - (el.closest('[data-scroller]')?.getBoundingClientRect().bottom ?? 0)))
     const bottom = (clip: string) => Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(clip)?.[1])
@@ -783,7 +791,7 @@ test.describe('choosing a version', () => {
     expect(card0).toBeGreaterThan(10)
     await button(a, 'Keep my 150.00').click()
     await expect(a.locator('h1')).toHaveText('Boat ticket')
-    expect(await captured(a)).toContain('chosen')
+    await expect.poll(() => captured(a)).toContain('chosen')
     expect(bottom((await look(a, 'chosen', 0)).clip)).toBeCloseTo(card0, 0)
     const screen = await under('[data-grows]')
     expect(screen).toBeGreaterThan(10)
@@ -819,7 +827,7 @@ test.describe('choosing a version', () => {
       const { a, close } = await deciding(browser, 60)
       await button(a, 'Keep my 150.00').click()
       await expect(a.locator('h1')).toHaveText('Boat ticket')
-      expect(await captured(a)).toContain('chosen')
+      await expect.poll(() => captured(a)).toContain('chosen')
       await played(a)
       if (flagged) await a.evaluate(() => void dispatchEvent(new PopStateEvent('popstate', { hasUAVisualTransition: true })))
       else {
@@ -846,8 +854,7 @@ test.describe('choosing a version', () => {
     await close()
   })
 
-  test('with three versions every other card leaves, each by its own side', async ({ browser }) => {
-    test.setTimeout(240_000)
+  async function three(browser: Browser) {
     const p = await twoPhones(browser)
     await p.a.evaluate(() => window.chit?.member('Maya O.'))
     const invite = await p.a.evaluate(() => window.chit?.invite('Maya O.'))
@@ -869,12 +876,35 @@ test.describe('choosing a version', () => {
     await p.a.reload()
     await button(p.a, 'Choose a version').click({ timeout: 45_000 })
     await expect(p.a.locator('[data-version]')).toHaveCount(3, { timeout: 45_000 })
+    return { a: p.a, close: async () => Promise.all([context.close(), p.close()]) }
+  }
+
+  test('with three versions every other card leaves, each by its own side', async ({ browser }) => {
+    test.setTimeout(240_000)
+    const p = await three(browser)
     const columns = await p.a.locator('[data-version]').evaluateAll((els) => els.flatMap((el, i) => (el.textContent?.startsWith('YYou') ? [] : [i % 2 === 0 ? -1 : 1])))
     await button(p.a, 'Keep my 150.00').click()
     await expect(p.a.locator('h1')).toHaveText('Boat ticket')
-    expect(await captured(p.a)).toEqual(['before', 'chosen', 'other-0', 'other-1'])
+    await expect.poll(() => captured(p.a)).toEqual(['before', 'chosen', 'other-0', 'other-1'])
     for (const [i, side] of columns.entries()) expect(Math.sign(Number.parseFloat((await look(p.a, `other-${i}`, 1)).translate))).toBe(side)
-    await context.close()
     await p.close()
+  })
+
+  test('a card chosen while it is scrolled out of sight comes up from under the actions, never over them', async ({ browser }) => {
+    test.setTimeout(240_000)
+    const { a, close } = await three(browser)
+    await short(a)
+    const last = a.locator('[data-version]').last()
+    const scroller = () => a.locator('[data-scroller]').evaluate((el) => el.getBoundingClientRect().bottom)
+    expect((await last.boundingBox())?.y).toBeGreaterThan(await scroller())
+    await a.getByRole('button', { name: /^Keep/ }).last().click()
+    await expect(a.locator('h1')).toHaveText('Boat ticket')
+    const floor = await scroller()
+    for (const at of [0, 0.05, 0.1, 0.2, 0.4, 0.7, 1]) {
+      const { height, clip } = await look(a, 'chosen', at)
+      const top = await a.evaluate(() => new DOMMatrixReadOnly(getComputedStyle(document.documentElement, '::view-transition-group(chosen)').transform).m42)
+      expect(top + height - Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(clip)?.[1]), `its edge at ${at}`).toBeLessThanOrEqual(floor + 1)
+    }
+    await close()
   })
 })

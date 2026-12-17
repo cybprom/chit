@@ -68,7 +68,7 @@ const FADE_IN: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }]
 export function simplify(count: Element, rows: readonly Element[]): void {
   const [now, strike] = [count.querySelector('[data-count="now"]'), count.querySelector('[data-strike]')]
   if (now === null || strike === null) return
-  once(play(strike, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: '--duration-strike' }))
+  once(play(strike, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: '--duration-strike', ease: '--ease-release' }))
   const struck = milliseconds('--duration-strike')
   once(play(now, [{ transform: 'translateY(-100%)' }, { transform: 'translateY(0)' }], { duration: '--duration-arrive', delay: struck }))
   once(play(now, FADE_IN, { duration: '--duration-arrive', delay: struck, ease: '--ease-release' }))
@@ -79,11 +79,12 @@ export function simplify(count: Element, rows: readonly Element[]): void {
 export type Cards = { readonly chosen: Element; readonly others: readonly Element[]; readonly before: Element | null }
 
 // How much of an element its scroller hides, above and below: a captured element is drawn
-// outside its scroller, so what was hidden has to be clipped again.
+// outside its scroller, so what was hidden has to be clipped again. More than its height when it
+// is out of sight altogether, so that its edge stays at the scroller's while it moves.
 function hidden(element: Element): { top: number; bottom: number; height: number } {
   const box = element.getBoundingClientRect()
   const view = element.closest('[data-scroller]')?.getBoundingClientRect() ?? box
-  return { top: Math.min(box.height, Math.max(0, view.top - box.top)), bottom: Math.min(box.height, Math.max(0, box.bottom - view.bottom)), height: box.height }
+  return { top: Math.max(0, view.top - box.top), bottom: Math.max(0, box.bottom - view.bottom), height: box.height }
 }
 
 // Choosing a version (DESIGN §3 Motion 3): `change` opens the expense's screen; its

@@ -746,7 +746,7 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        once and the new fade in out of a 4px      once
                        blur, 400ms ease-out
 2  Plan simplifying    on tapping Settle up: a line draws         the struck 11, the 4
-                       through "11", 200ms; "4" drops into its    and every row, at
+                       through "11", 300ms ease-out; "4" drops into its    and every row, at
                        place, 180ms; then the other payments,     once
                        one every 60ms. Your move and its button
                        are there from the first frame. Not when
@@ -797,12 +797,15 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        changed digits only, as 1. The words and
                        the line under the list change at once
 13 Remove, put back    on Remove, a line draws through the        the line, there or
-                       amount, left to right, 200ms; on Put it    gone, at once
+                       amount, left to right, 300ms; on Put it    gone, at once
                        back, it is drawn back out the way it
-                       came, 200ms. The colour changes at once
+                       came, 300ms. The colour changes at once
 ```
 
 - **1, 2, 4:** the struck "11" keeps its line: 1px `--ink-secondary`, as the settlement line.
+- **2:** the struck count is `--ink-secondary` itself, not `--ink` like the count that replaces it,
+  with 4 either side for the line to cross: over a bold `--ink` digit the line cannot be seen
+  (owner, 2026-12-17).
 - **1:** a change during a roll starts from what is showing and ends at the latest total.
 - **13:** a removed amount rests struck through: 1px `--ink-secondary`, on the expense's own
   screen and in History alike (owner, 2026-12-17). Only the amount; the name is not struck. A row
@@ -854,7 +857,7 @@ same way as each motion is built.
 ```css
 --duration-roll: 250ms;      /* 1, 4, 12 */
 --duration-label: 400ms;     /* 1, the words over the total */
---duration-strike: 200ms;    /* 2, 13 */
+--duration-strike: 300ms;    /* 2, 13 */
 --duration-draw: 320ms;      /* 4 */
 --duration-screen: 280ms;    /* 3, 5, 11 */
 --duration-key: 180ms;       /* 7, a key's release */

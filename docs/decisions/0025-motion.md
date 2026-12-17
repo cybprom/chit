@@ -214,3 +214,14 @@ outlives it and would take hold of the next transition's, so each is cancelled a
 "No blank frame" needed more than holding the decision on screen until the route changes. Every
 screen drew nothing in its first frame, waiting for a ledger that was already open. An open one
 is now there at once, for every screen.
+
+## Amendment, 2026-12-17: tried on a phone
+
+The owner tried motions 2 and 3 in Safari. The strike was over before the eye found it, behind
+the dropping number, so it is now 300ms and ease-out: the spring is mostly done in its first
+third. Motion 13 shares its token. The struck count's colour goes into DESIGN §3.
+
+A finger's own swipe right after a choice went back as Safari always does, twice, so the third
+condition holds there too. The swipe shows the balance as it was before the choice, for a moment, with its
+dark card. That is Safari's own picture of the page, taken on leaving it; the app draws no such
+frame, and a page cannot change it. Then the total rolls, by rule 2.
