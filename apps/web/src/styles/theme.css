@@ -174,7 +174,7 @@
   --duration-undo: 8000ms;
   /* Read by ui/motion.ts. */
   --duration-roll: 250ms;
-  --duration-label: 200ms;
+  --duration-label: 400ms;
   --duration-draw: 320ms;
   --stagger-column: 30ms;
   /* A critically damped spring: quick to leave, no overshoot. */

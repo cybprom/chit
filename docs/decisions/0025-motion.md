@@ -185,3 +185,8 @@ reads as too plain.
 
 The note of a person's own change now holds the words as well as the figure, and
 `check-design` lets `ui/motion.ts`, like `theme.css`, name opacity.
+
+Tried on a phone the same day, it could not be seen, least of all on arriving from the add form,
+where the whole screen changes in the same frame. It ran on the spring, which is half done in its
+first fifth: right for something that travels, wrong for a fade. It is now 400ms, ease-out, out
+of a 4px blur (owner). The old words still go at once, and nothing scales.

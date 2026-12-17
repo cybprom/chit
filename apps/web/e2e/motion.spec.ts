@@ -323,10 +323,11 @@ test.describe('the words over the total', () => {
         a.pause()
         a.currentTime = ms
         const { opacity, transform, scale, filter } = getComputedStyle(el)
-        return { opacity: Number(opacity), still: [transform, scale, filter], lasts: a.effect?.getTiming().duration }
+        return { opacity: Number(opacity), still: [transform, scale], filter, lasts: a.effect?.getTiming().duration }
       }, ms)
-    expect(await look(0)).toEqual({ opacity: 0, still: ['none', 'none', 'none'], lasts: 200 * 40 })
-    const half = (await look(100 * 40))?.opacity ?? 0
+    expect(await look(0)).toEqual({ opacity: 0, still: ['none', 'none'], filter: 'blur(4px)', lasts: 400 * 40 })
+    expect((await look(100 * 40))?.opacity, 'slow enough to be seen').toBeLessThan(0.5)
+    const half = (await look(200 * 40))?.opacity ?? 0
     expect(half).toBeGreaterThan(0.5)
     expect(half).toBeLessThan(1)
     await tapNow(page, button(page, 'Add'))

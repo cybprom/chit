@@ -9,12 +9,12 @@ const milliseconds = (name: string): number => {
   return Number.parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
 }
 
-type Timing = { readonly duration: `--duration-${string}`; readonly delay?: number }
+type Timing = { readonly duration: `--duration-${string}`; readonly delay?: number; readonly ease?: `--ease-${string}` }
 
-function play(element: Element, keyframes: Keyframe[], { duration, delay = 0 }: Timing): Animation | null {
+function play(element: Element, keyframes: Keyframe[], { duration, delay = 0, ease = '--ease-spring' }: Timing): Animation | null {
   if (reducedMotion()) return null
   try {
-    return element.animate(keyframes, { duration: milliseconds(duration), delay, easing: token('--ease-spring'), fill: 'both' })
+    return element.animate(keyframes, { duration: milliseconds(duration), delay, easing: token(ease), fill: 'both' })
   } catch {
     return null
   }
@@ -27,9 +27,10 @@ export const rollUp = (column: Element, left: number, turn: number): Animation |
 export const slide = (element: Element, from: number, to: number, turn: number): Animation | null =>
   play(element, [{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: '--duration-roll', delay: turn * milliseconds('--stagger-column') })
 
-// Content that takes another's place: the old is already gone.
+// Content that takes another's place: the old is already gone. Not on the spring, which is
+// three-quarters done in its first third: a fade on it is over before it is seen.
 export const fadeIn = (element: Element): void =>
-  void play(element, [{ opacity: 0 }, { opacity: 1 }], { duration: '--duration-label' })?.finished.then(
+  void play(element, [{ opacity: 0, filter: 'blur(4px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: '--duration-label', ease: '--ease-release' })?.finished.then(
     (shown) => shown.cancel(),
     () => undefined,
   )

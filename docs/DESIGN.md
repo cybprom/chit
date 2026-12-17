@@ -450,7 +450,7 @@ exposure does. Hex literals appear in this one file (`apps/web/src/styles/theme.
 What changes in `scripts/check-design.ts` from ADR-0012's list, recorded in ADR-0020:
 `rounded-` is allowed only with a radius token (`rounded-pill`, `rounded-t-sheet` …);
 `rounded-full` and `rounded-none` stay banned; `opacity-*` stays banned and
-`behind-sheet` is the one resting exception (opacity animated in `theme.css` for content
+`behind-sheet` is the one resting exception (opacity animated in `theme.css` or `ui/motion.ts` for content
 entering or leaving is allowed, §3 Motion); `text-page`, `text-surface` and every other
 `text-{surface}` (including `text-inactive`) are banned; `dark:` stays banned. `shadow-`, `ring-`, arbitrary values,
 hex literals outside `theme.css`, raw size and family utilities, and the words `primary`,
@@ -743,7 +743,8 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        the right. Columns match by place value.
                        The symbol and size change at once. When
                        the label's words change, the old go at    the new words, at
-                       once and the new fade in, 200ms            once
+                       once and the new fade in out of a 4px      once
+                       blur, 400ms ease-out
 2  Plan simplifying    on tapping Settle up: a line draws         the struck 11, the 4
                        through "11", 200ms; "4" drops into its    and every row, at
                        place, 180ms; then the other payments,     once
@@ -852,7 +853,7 @@ same way as each motion is built.
 
 ```css
 --duration-roll: 250ms;      /* 1, 4, 12 */
---duration-label: 200ms;     /* 1, the words over the total */
+--duration-label: 400ms;     /* 1, the words over the total */
 --duration-strike: 200ms;    /* 2, 13 */
 --duration-draw: 320ms;      /* 4 */
 --duration-screen: 280ms;    /* 3, 5, 11 */
