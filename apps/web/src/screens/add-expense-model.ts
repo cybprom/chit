@@ -146,6 +146,21 @@ export function fillBlanks(draft: SplitDraft, ids: readonly MemberId[], amountMi
   return { ...draft, amounts: { ...draft.amounts, ...filled } }
 }
 
+// What each empty field suggests (DESIGN §10.47): by amount, what "Split the X between the N left
+// blank" would fill; by percentage, the core's split of what is left of 100%. A hint, never a value.
+export function suggestedOf(draft: SplitDraft, ids: readonly MemberId[], amountMinor: number, digits: number): Readonly<Record<MemberId, string>> {
+  if (amountMinor < 1) return {}
+  if (draft.mode === 'exact') {
+    const filled = fillBlanks(draft, ids, amountMinor, digits)
+    return filled === draft ? {} : Object.fromEntries(blanksOf(draft, ids, digits).map((id) => [id, typedOf(filled.amounts, id)]))
+  }
+  if (draft.mode !== 'percent') return {}
+  const blank = ids.filter((id) => percentOf(typedOf(draft.percents, id)) === 0)
+  const left = WHOLE - ids.reduce((sum, id) => sum + percentOf(typedOf(draft.percents, id)), 0)
+  if (blank.length === 0 || left < 1) return {}
+  return Object.fromEntries(splitEqually(left, blank).shares.map((s) => [s.member, percentText(s.amountMinor)]))
+}
+
 export function blanksOf(draft: SplitDraft, ids: readonly MemberId[], digits: number): readonly MemberId[] {
   return ids.filter((id) => minorOf(typedOf(draft.amounts, id), digits) === 0)
 }

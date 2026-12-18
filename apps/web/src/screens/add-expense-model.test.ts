@@ -1,4 +1,5 @@
 import { type Money, sameContent, splitByBasisPoints, splitEqually, splitExactly } from 'chit-ledger'
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Segment } from '../ui/Words.tsx'
 import {
@@ -23,6 +24,7 @@ import {
   splitGap,
   splitInput,
   splitWords,
+  suggestedOf,
   typed,
   typedPercent,
 } from './add-expense-model.ts'
@@ -197,6 +199,50 @@ describe('split drafts', () => {
     expect(splitGap(splitInput(filled, ids, 2), 4250)).toBe(0)
     expect([JONAS, SAM, NKEM, HANNA].map((p) => filled.amounts[p.id])).toEqual(['1.13', '1.13', '1.12', '1.12'])
     expect(fillBlanks(draft, ids, 3000, 2)).toBe(draft)
+  })
+
+  // DESIGN §10.47: an empty field's placeholder is what "Split the X between the N left blank" would put there.
+  it('by amount: each blank suggests what the button would fill, cents included', () => {
+    const draft = { ...EVERYONE, mode: 'exact' as const, amounts: { [YOU.id]: '12', [THEO.id]: '8', [PRIYA.id]: '8', [INES.id]: '5', [MAYA.id]: '5' } }
+    expect(suggestedOf(draft, ids, 4250, 2)).toEqual({ [JONAS.id]: '1.13', [SAM.id]: '1.13', [NKEM.id]: '1.12', [HANNA.id]: '1.12' })
+    // Nothing typed: the equal split, its leftover cents one each.
+    const none = { ...EVERYONE, mode: 'exact' as const }
+    const equal = suggestedOf(none, ids, 1000, 2)
+    expect(Object.keys(equal)).toEqual(ids)
+    expect(Object.values(equal).filter((v) => v === '1.12')).toHaveLength(1)
+    expect(Object.values(equal).filter((v) => v === '1.11')).toHaveLength(8)
+    // No amount, all assigned, or over: no suggestion, so the field keeps its 0.00.
+    expect(suggestedOf(none, ids, 0, 2)).toEqual({})
+    expect(suggestedOf(draft, ids, 3800, 2)).toEqual({})
+    expect(suggestedOf(draft, ids, 3000, 2)).toEqual({})
+    // A currency with no minor unit.
+    expect(suggestedOf({ ...none, amounts: { [YOU.id]: '1' } }, ids.slice(0, 3), 1000, 0)).toEqual({ [THEO.id]: '500', [PRIYA.id]: '499' })
+  })
+
+  it('by amount: the suggestions are always the button’s fill, blank by blank', () => {
+    const three = ids.slice(0, 4)
+    const typedAmount = fc.oneof(fc.constant(''), fc.constant('0'), fc.integer({ min: 0, max: 99_999 }).map((n) => (n / 100).toFixed(2)))
+    fc.assert(
+      fc.property(fc.array(typedAmount, { minLength: 4, maxLength: 4 }), fc.integer({ min: 0, max: 1_000_000 }), (typedAmounts, amountMinor) => {
+        const draft = { ...EVERYONE, mode: 'exact' as const, amounts: Object.fromEntries(three.map((id, i) => [id, typedAmounts[i] ?? ''])) }
+        const filled = fillBlanks(draft, three, amountMinor, 2)
+        const expected = Object.fromEntries(blanksOf(draft, three, 2).flatMap((id) => (filled === draft ? [] : [[id, filled.amounts[id]]])))
+        expect(suggestedOf(draft, three, amountMinor, 2)).toEqual(expected)
+      }),
+    )
+  })
+
+  it('by percentage: each blank suggests its share of what is left of 100%, leftover hundredths one each', () => {
+    const three = ids.slice(0, 3)
+    const none = { ...EVERYONE, mode: 'percent' as const }
+    const even = suggestedOf(none, three, 4250, 2)
+    expect(Object.values(even).sort()).toEqual(['33.33', '33.33', '33.34'])
+    expect(Object.values(even).reduce((sum, v) => sum + percentOf(v), 0)).toBe(10000)
+    expect(suggestedOf({ ...none, percents: { [YOU.id]: '50' } }, three, 4250, 2)).toEqual({ [THEO.id]: '25', [PRIYA.id]: '25' })
+    expect(suggestedOf({ ...none, percents: { [YOU.id]: '100' } }, three, 4250, 2)).toEqual({})
+    expect(suggestedOf(none, three, 0, 2)).toEqual({})
+    // Equally takes no hints.
+    expect(suggestedOf(EVERYONE, three, 4250, 2)).toEqual({})
   })
 
   it('by percentage: basis points that must come to 100%, shares from the core', () => {

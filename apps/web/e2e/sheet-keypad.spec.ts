@@ -5,7 +5,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { motionDuring, offReduced } from './motion.ts'
 import { ready, seed } from './seed.ts'
-import { boxOf, tap, tapNow } from './touch.ts'
+import { boxOf, hold, tap, tapNow } from './touch.ts'
 
 const sheet = (page: Page) => page.getByRole('dialog')
 const pad = (page: Page) => sheet(page).locator('[data-keypad]')
@@ -14,12 +14,12 @@ const field = (page: Page, name: string) => sheet(page).getByRole('textbox', { n
 
 const PEOPLE = ['Maya O.', 'Inés R.', 'Theo B.', 'Kofi A.', 'Lena M.', 'Sam P.', 'Noor H.', 'Ravi K.', 'Ada E.', 'Tomás V.']
 
-async function openSplit(page: Page, mode: 'By amount' | 'By percentage', others = PEOPLE.slice(0, 3)): Promise<void> {
+async function openSplit(page: Page, mode: 'By amount' | 'By percentage', others = PEOPLE.slice(0, 3), typedAmount = '42'): Promise<void> {
   await seed(page, { name: 'Lisbon, March', you: 'Aleks R.', others, spends: [] })
   await page.getByRole('button', { name: /^Add/ }).first().click()
   const form = page.locator('[data-keypad]')
   await expect(form).toHaveCSS('translate', 'none')
-  for (const name of ['4', '2']) await tap(page, form.getByRole('button', { name, exact: true }))
+  for (const name of typedAmount) await tap(page, form.getByRole('button', { name: name === '.' ? 'Decimal point' : name, exact: true }))
   await tap(page, page.locator('main li button', { hasText: /^Split/ }))
   await expect(sheet(page)).toHaveCSS('translate', 'none')
   await tap(page, sheet(page).getByRole('button', { name: mode }))
@@ -87,7 +87,7 @@ test.describe('the keypad in a sheet (DESIGN §3, SHEET FIELD)', () => {
     const caret = row.locator('[data-caret]')
     await expect(caret).toHaveCount(1)
     const order = () => caret.evaluate((el) => [...(el.parentElement?.children ?? [])].map((c) => (c === el ? '|' : c.textContent)).join(''))
-    expect(await order()).toBe('|0.00')
+    expect(await order()).toBe('|10.50')
     await tap(page, key(page, '1'))
     await tap(page, key(page, '2'))
     expect(await order()).toBe('12|')
@@ -108,6 +108,21 @@ test.describe('the keypad in a sheet (DESIGN §3, SHEET FIELD)', () => {
     await tap(page, sheet(page).locator('h2'))
     await expect(caret).toHaveCount(0)
     await expect(you).toHaveCSS('color', await sheet(page).locator('h2').evaluate((el) => getComputedStyle(el).color))
+  })
+
+  test('a key held for a while before the lift still types, and the keypad stays', async ({ page }) => {
+    await openSplit(page, 'By amount')
+    await tap(page, field(page, 'You'))
+    await expect(pad(page)).toHaveCSS('translate', 'none')
+    await page.evaluate(() => {
+      document.addEventListener('pointerup', () => (document.activeElement as HTMLElement | null)?.blur(), true)
+    })
+    const finger = await hold(page, key(page, '7'))
+    await page.waitForTimeout(1500)
+    await finger.lift()
+    await expect(field(page, 'You')).toHaveValue('7')
+    await expect(pad(page)).not.toHaveAttribute('data-closing')
+    await expect(pad(page)).toHaveCSS('translate', 'none')
   })
 
   test('moving between fields keeps the keypad up, with no closing frame', async ({ page }) => {
@@ -243,5 +258,59 @@ test.describe('the keypad in a sheet under reduced motion', () => {
     await openSplit(page, 'By amount')
     await tap(page, field(page, 'You'))
     await expect(sheet(page).locator('[data-caret]')).toHaveCSS('animation-name', 'none')
+  })
+})
+
+// DESIGN §10.47: an empty field suggests what "Split the X between the N left blank" would put there.
+test.describe('what an empty split field suggests', () => {
+  const hints = (page: Page) => sheet(page).getByRole('textbox').evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).placeholder))
+  const values = (page: Page) => sheet(page).getByRole('textbox').evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value))
+
+  test('by amount: the blanks suggest the core’s split of what is left, cents included, as the button fills it', async ({ page }) => {
+    await openSplit(page, 'By amount', PEOPLE.slice(0, 2), '10')
+    const shown = await hints(page)
+    expect([...shown].sort()).toEqual(['3.33', '3.33', '3.34'])
+    expect(await values(page)).toEqual(['', '', ''])
+    await tap(page, sheet(page).getByRole('button', { name: 'Split the 10.00 between the three left blank' }))
+    expect(await values(page)).toEqual(shown)
+  })
+
+  test('typing one moves the others’ suggestions; a typed field suggests nothing', async ({ page }) => {
+    await openSplit(page, 'By amount')
+    expect(await hints(page)).toEqual(['10.50', '10.50', '10.50', '10.50'])
+    await tap(page, field(page, 'You'))
+    // Taking input, the suggestion shows after the caret.
+    await expect(field(page, 'You').locator('xpath=following-sibling::span[@aria-hidden="true"]')).toHaveText('10.50')
+    await tap(page, key(page, '1'))
+    await tap(page, key(page, '2'))
+    expect((await hints(page)).slice(1)).toEqual(['10.00', '10.00', '10.00'])
+    await tap(page, field(page, 'Maya O.'))
+    for (const name of ['3', '0']) await tap(page, key(page, name))
+    // Nothing left: the rest go back to 0.00.
+    expect((await hints(page)).slice(2)).toEqual(['0.00', '0.00'])
+  })
+
+  test('a suggestion is never a value: Done waits until the typed amounts add up', async ({ page }) => {
+    await openSplit(page, 'By amount')
+    const done = sheet(page).getByRole('button', { name: 'Assign 42.00 more to finish' })
+    await expect(done).toHaveAttribute('aria-disabled', 'true')
+    await tap(page, done)
+    await expect(sheet(page)).toBeVisible()
+    expect(await values(page)).toEqual(['', '', '', ''])
+    await expect(sheet(page).getByText('0.00 of 42.00 assigned')).toBeVisible()
+  })
+
+  test('by percentage: the blanks suggest their share of what is left of 100%', async ({ page }) => {
+    await openSplit(page, 'By percentage', PEOPLE.slice(0, 2))
+    expect([...(await hints(page))].sort()).toEqual(['33.33', '33.33', '33.34'])
+    await tap(page, field(page, 'You'))
+    for (const name of ['5', '0']) await tap(page, key(page, name))
+    expect((await hints(page)).slice(1)).toEqual(['25', '25'])
+    await expect(sheet(page).getByRole('button', { name: 'Assign 50% more to finish' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('with no amount on the form, the fields keep 0.00', async ({ page }) => {
+    await openSplit(page, 'By amount', PEOPLE.slice(0, 2), '')
+    expect(await hints(page)).toEqual(['0.00', '0.00', '0.00'])
   })
 })

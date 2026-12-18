@@ -67,8 +67,8 @@ function useBehind() {
   }, [])
 }
 
-// ms: at most this long for a press that never clicks (slid off the key) to hold the keypad
-// up (local choice).
+// ms: at most this long after the lift for a press that never clicks (slid off the key) to hold
+// the keypad up (local choice).
 const PRESS = 1000
 
 const SLOP = 4 // px: less is a tap, so Cancel stays a button (local choice, DESIGN §10)
@@ -193,18 +193,31 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
   const [typing, setTyping] = useState<KeyField | null>(null)
   // Touching a key can take focus from the field on a phone, whatever the key's pointerdown does:
   // that blur leaves the keypad up, and the key gives the field its focus back.
-  const pressing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Held from the touch until the key's click, or PRESS after the finger lifts: the phone's blur
+  // comes at the lift, however long the key was held.
+  const pressing = useRef(false)
+  // Undoes whatever ends the hold: the lift's listeners, then the timer after it.
+  const unhold = useRef<() => void>(() => undefined)
   const press = () => {
-    if (pressing.current !== null) clearTimeout(pressing.current)
-    pressing.current = setTimeout(() => {
-      pressing.current = null
-    }, PRESS)
+    unhold.current()
+    pressing.current = true
+    const up = new AbortController()
+    const lift = () => {
+      up.abort()
+      const timer = setTimeout(() => {
+        pressing.current = false
+      }, PRESS)
+      unhold.current = () => clearTimeout(timer)
+    }
+    addEventListener('pointerup', lift, { capture: true, signal: up.signal })
+    addEventListener('pointercancel', lift, { capture: true, signal: up.signal })
+    unhold.current = () => up.abort()
   }
-  const keys: Keys = { focus: setTyping, blur: () => pressing.current === null && setTyping(null) }
+  const keys: Keys = { focus: setTyping, blur: () => pressing.current || setTyping(null) }
   const onKey = (key: Key) => {
     // The click comes after the press's blur: from here a blur is the field's own again.
-    if (pressing.current !== null) clearTimeout(pressing.current)
-    pressing.current = null
+    unhold.current()
+    pressing.current = false
     if (typing === null) return
     if (document.activeElement !== typing.input) typing.input.focus({ preventScroll: true })
     typing.onChange(keyed(typing.input.value, key))

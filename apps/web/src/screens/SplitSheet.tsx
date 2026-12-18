@@ -27,6 +27,7 @@ import {
   sharingOf,
   splitGap,
   splitInput,
+  suggestedOf,
   typed,
   typedPercent,
   WHOLE,
@@ -110,11 +111,13 @@ function Equally({ people, me, draft, shares, digits, onChange }: { people: read
   )
 }
 
-function ByAmount({ people, draft, digits, onChange }: { people: readonly SheetPerson[]; draft: SplitDraft; digits: number; onChange: (draft: SplitDraft) => void }) {
+function ByAmount({ people, draft, amountMinor, digits, onChange }: { people: readonly SheetPerson[]; draft: SplitDraft; amountMinor: number; digits: number; onChange: (draft: SplitDraft) => void }) {
+  // An empty field suggests what the blanks would take (DESIGN §10.47).
+  const hints = suggestedOf(draft, people.map((p) => p.id), amountMinor, digits)
   return (
     <ul>
       {people.map((p, i) => (
-        <AmountRow key={p.id} person={p} last={i === people.length - 1} value={draft.amounts[p.id] ?? ''} placeholder={amount(0, digits)} decimal={digits > 0} onType={(text) => onChange({ ...draft, amounts: { ...draft.amounts, [p.id]: typed(text, digits) } })} />
+        <AmountRow key={p.id} person={p} last={i === people.length - 1} value={draft.amounts[p.id] ?? ''} placeholder={hints[p.id] ?? amount(0, digits)} decimal={digits > 0} onType={(text) => onChange({ ...draft, amounts: { ...draft.amounts, [p.id]: typed(text, digits) } })} />
       ))}
     </ul>
   )
@@ -167,6 +170,7 @@ function ByPercent({ people, draft, amountMinor, digits, shares, onChange }: { p
   // Until it comes to 100% the core has no split to give; each row then shows its share
   // rounded down, worked in integers.
   const rough = (bp: number): number => Math.floor((amountMinor * bp) / WHOLE)
+  const hints = suggestedOf(draft, people.map((p) => p.id), amountMinor, digits)
   return (
     <ul>
       {people.map((p, i) => {
@@ -177,7 +181,7 @@ function ByPercent({ people, draft, amountMinor, digits, shares, onChange }: { p
             person={p}
             last={i === people.length - 1}
             value={draft.percents[p.id] ?? ''}
-            placeholder="0"
+            placeholder={hints[p.id] ?? '0'}
             suffix="%"
             aside={bp > 0 ? amount(shareOf(shares, p.id) ?? rough(bp), digits) : undefined}
             onType={(text) => onChange({ ...draft, percents: { ...draft.percents, [p.id]: typedPercent(text) } })}
@@ -237,7 +241,7 @@ export function SplitSheet({ people, me, draft: initial, amountMinor, digits, pr
     >
       <Modes value={draft.mode} onChange={(mode) => setDraft({ ...draft, mode })} />
       {draft.mode === 'equal' && <Equally people={people} me={me} draft={draft} shares={shares} digits={digits} onChange={setDraft} />}
-      {draft.mode === 'exact' && <ByAmount people={people} draft={draft} digits={digits} onChange={setDraft} />}
+      {draft.mode === 'exact' && <ByAmount people={people} draft={draft} amountMinor={amountMinor} digits={digits} onChange={setDraft} />}
       {draft.mode === 'percent' && <ByPercent people={people} draft={draft} amountMinor={amountMinor} digits={digits} shares={shares} onChange={setDraft} />}
     </SheetFrame>
   )
