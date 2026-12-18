@@ -9,6 +9,32 @@ const card = (page: Page, name: string | RegExp) => page.getByRole('region', { n
 const hero = (page: Page) => page.locator('main section').first()
 const SQUARE = 'Everyone is square€0.00Nothing owed either way.'
 
+// A person reloads long after the card shows; a test reloads at once. Wait until this phone has
+// stored the reopen as told and nothing left to tell, i.e. the write has reached IndexedDB.
+const toldStored = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<boolean>((resolve) => {
+            const open = indexedDB.open('chit')
+            open.onsuccess = () => {
+              const all = open.result.transaction('meta').objectStore('meta').getAllKeys()
+              all.onsuccess = () => {
+                const key = all.result.map(String).find((k) => k.startsWith('reopened:'))
+                if (key === undefined) return resolve(false)
+                const get = open.result.transaction('meta').objectStore('meta').get(key)
+                get.onsuccess = () => {
+                  const note = typeof get.result === 'string' ? (JSON.parse(get.result) as { told: unknown[]; pending: unknown[] }) : null
+                  resolve(note !== null && note.told.length > 0 && note.pending.length === 0)
+                }
+              }
+            }
+          }),
+      ),
+    )
+    .toBe(true)
+
 // Theo owed Aleks 18.00, sent it, and Aleks said it arrived: settled on both phones.
 async function settled(browser: Browser) {
   const phones = await twoPhones(browser)
@@ -109,6 +135,7 @@ test('accepting waits out the short undo, then voids the payment; the asker is t
   const told = card(t, 'Aleks reopened it')
   await expect(told).toContainText('The 18.00 counts as unpaid again, so your balances are back as they were.')
   await expect(button(t, 'Pay Aleks 18.00')).toBeVisible()
+  await toldStored(t)
   await t.reload()
   await expect(t.locator('h1')).toHaveText('Lisbon, March')
   await expect(button(t, 'Pay Aleks 18.00')).toBeVisible()
