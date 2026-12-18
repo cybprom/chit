@@ -2,7 +2,7 @@
 // causal order with no clock (assertion 15). Remove happens at once and Put it back undoes
 // it: no confirmation (assertion 21). Nothing here is a money move, so no terracotta.
 import type { ExpenseId, GroupId } from 'chit-ledger'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { currencyOf } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useSync, useView } from '../ledger/hooks.ts'
@@ -12,12 +12,13 @@ import { shownValues } from '../expense.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { Archive, CircleSlash } from '../ui/icons.tsx'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
+import { strike } from '../ui/motion.ts'
 import { ListSection, listItem } from '../ui/ListSection.tsx'
 import { OneItem, rowLabel } from '../ui/OneItem.tsx'
 import { Page } from '../ui/Page.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
-import { Sentence, textOf, Words } from '../ui/Words.tsx'
+import { Sentence, StrikeLine, textOf, Words } from '../ui/Words.tsx'
 import { isoDate } from '../when.ts'
 import { inputOf } from './add-expense-model.ts'
 import { type DetailActions, type ExpenseScreen, expenseScreen } from './expense-model.ts'
@@ -67,14 +68,37 @@ function Actions({ actions, onEdit, onRemove, onRestore }: { actions: DetailActi
 }
 
 function Head({ screen }: { screen: ExpenseScreen }) {
-  // Removed, the head drops to --ink-secondary as 07-expense-5 draws it; a colour, not an opacity.
+  // Removed, the head drops to --ink-secondary as 07-expense-5 draws it, a colour, not an
+  // opacity; the amount alone is struck through (DESIGN §3 Motion 13).
   const ink = screen.removed ? 'text-ink-secondary' : 'text-ink'
+  // Removed or put back while this shows, the line is drawn across or back out; it stays
+  // until it has gone. The colour changes at once.
+  const [was, setWas] = useState(screen.removed)
+  const [leaving, setLeaving] = useState(false)
+  if (was !== screen.removed) {
+    setWas(screen.removed)
+    setLeaving(!screen.removed)
+  }
+  const figure = useRef<HTMLSpanElement>(null)
+  const drawn = useRef(was)
+  useLayoutEffect(() => {
+    if (drawn.current === was) return
+    drawn.current = was
+    const line = figure.current?.querySelector('[data-strike]')
+    const motion = line ? strike(line, was) : null
+    if (was) return
+    if (motion === null) setLeaving(false)
+    else motion.finished.then(() => setLeaving(false), () => undefined)
+  }, [was])
   return (
     <section className="flex flex-col gap-6">
       <h1 data-title className={`type-title break-words ${ink}`}>{screen.title}</h1>
       <OneItem label={screen.spoken} className="flex items-center gap-4">
         <span className="type-symbol-move text-ink-secondary">{screen.glyph}</span>
-        <span data-figure className={`type-move ${ink}`}>{screen.amount}</span>
+        <span ref={figure} data-figure className={`relative type-move ${ink}`}>
+          {screen.amount}
+          {(screen.removed || leaving) && <StrikeLine />}
+        </span>
       </OneItem>
       {screen.original !== null && (
         <p className="type-secondary text-ink-secondary">

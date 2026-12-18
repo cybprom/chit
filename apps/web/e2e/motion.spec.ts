@@ -913,3 +913,184 @@ test.describe('choosing a version', () => {
     await close()
   })
 })
+
+// The line through a removed amount, as it rests (DESIGN §3 Motion 13): null where there is none.
+const strikeOn = (amount: Locator) =>
+  amount.evaluate((el) => {
+    const line = el.querySelector('[data-strike]')
+    if (line === null) return null
+    const [box, figure] = [line.getBoundingClientRect(), el.getBoundingClientRect()]
+    if (box.width === 0) return { across: 0, hidden: line.getAttribute('aria-hidden'), text: el.textContent }
+    return { across: Math.round((box.width / figure.width) * 100), height: box.height, colour: getComputedStyle(line).backgroundColor, ink: getComputedStyle(el).color, middle: Math.abs(box.top - (figure.top + figure.height / 2)) <= 1, hidden: line.getAttribute('aria-hidden'), text: el.textContent }
+  })
+const INK_SECONDARY = 'rgb(79, 92, 84)'
+
+test.describe('a removed amount rests struck through', () => {
+  test('on the expense’s own screen and in History, the amount only, saying nothing more', async ({ page }) => {
+    await slowed(page, 1)
+    await two(page, 3600)
+    await spend(page, 1000, 'Coffee')
+    await still(page)
+    await page.getByRole('link', { name: /Dinner/ }).click()
+    const figure = page.locator('main [data-figure]')
+    await expect(figure).toHaveText('36.00')
+    const live = await strikeOn(figure)
+    expect(live === null || live.across === 0, 'live: no line').toBe(true)
+    await button(page, 'Remove').click()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    await finish(page)
+    expect(await strikeOn(figure)).toEqual({ across: 100, height: 1, colour: INK_SECONDARY, ink: INK_SECONDARY, middle: true, hidden: 'true', text: '36.00' })
+    expect(await page.locator('main h1 [data-strike]').count(), 'the name is not struck').toBe(0)
+
+    await page.getByRole('link', { name: 'Porto' }).first().click()
+    await page.getByRole('link', { name: 'See all' }).click()
+    await expect(page.locator('h1')).toHaveText('History')
+    const row = (name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) })
+    const amountOf = (name: string) => row(name).locator('[data-amount]')
+    expect(await strikeOn(amountOf('Dinner'))).toEqual({ across: 100, height: 1, colour: INK_SECONDARY, ink: INK_SECONDARY, middle: true, hidden: 'true', text: '36.00' })
+    expect(await row('Dinner').locator('[data-name] [data-strike]').count()).toBe(0)
+    expect(await strikeOn(amountOf('Coffee'))).toBeNull()
+
+    await row('Dinner').click()
+    await button(page, 'Put it back').click()
+    await expect(button(page, 'Remove')).toBeVisible()
+    await finish(page)
+    const back = await strikeOn(figure)
+    expect(back === null || back.across === 0, 'put back: no line').toBe(true)
+  })
+
+  test('a row from before a settlement keeps the colour and has no line; one removed after has both', async ({ browser }) => {
+    test.setTimeout(150_000)
+    const { a, close } = await claimed(browser)
+    await button(a, 'Yes, it arrived').click()
+    await expect(total(a)).toHaveText('€0.00', { timeout: 15_000 })
+    await spend(a, 900, 'Tram')
+    await expect(a.getByRole('link', { name: /^Tram/ })).toBeVisible()
+    await a.evaluate(() => window.chit?.remove('Tram'))
+    await a.getByRole('link', { name: 'See all' }).click()
+    await expect(line(a)).toBeVisible()
+    const amountOf = (name: string) => a.getByRole('link', { name: new RegExp(`^${name}`) }).locator('[data-amount]')
+    await expect(amountOf('Taxi')).toHaveCSS('color', INK_SECONDARY)
+    expect(await strikeOn(amountOf('Taxi')), 'it still happened').toBeNull()
+    expect(await strikeOn(amountOf('Tram'))).toEqual({ across: 100, height: 1, colour: INK_SECONDARY, ink: INK_SECONDARY, middle: true, hidden: 'true', text: '9.00' })
+    await close()
+  })
+})
+
+test.describe('Remove draws a line, Put it back draws it out', () => {
+  const figure = (page: Page) => page.locator('main [data-figure]')
+  // The line now, held where it is: its left edge and how far across, against the figure's.
+  const lineAt = (page: Page, at: number) =>
+    figure(page).evaluate((el, at) => {
+      const line = el.querySelector('[data-strike]')
+      for (const a of line?.getAnimations() ?? []) {
+        a.pause()
+        a.currentTime = Number(a.effect?.getTiming().duration) * at
+      }
+      if (line === null) return null
+      const [box, whole] = [line.getBoundingClientRect(), el.getBoundingClientRect()]
+      return { left: Math.round(box.left - whole.left), across: Math.round((box.width / whole.width) * 100), ink: getComputedStyle(el).color }
+    }, at)
+  const timing = (page: Page, times: number) =>
+    figure(page).evaluate((el, times) => el.querySelector('[data-strike]')?.getAnimations().map((a) => [Math.round(Number(a.effect?.getTiming().duration) / times), a.effect?.getTiming().easing]) ?? [], times)
+  async function opened(page: Page, times: number) {
+    await slowed(page, times)
+    await two(page, 3600)
+    await spend(page, 1000, 'Coffee')
+    await finish(page)
+    await page.getByRole('link', { name: /Dinner/ }).click()
+    await expect(button(page, 'Remove')).toBeVisible()
+    await finish(page)
+    await played(page)
+  }
+
+  test('the line draws left to right, 300ms, and back out the way it came; the colour changes at once', async ({ page }) => {
+    await opened(page, 40)
+    await button(page, 'Remove').click()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    expect(await timing(page, 40)).toEqual([[300, 'ease-out']])
+    expect(await lineAt(page, 0)).toEqual({ left: 0, across: 0, ink: INK_SECONDARY })
+    expect(await lineAt(page, 0.5)).toEqual(expect.objectContaining({ left: 0 }))
+    expect((await lineAt(page, 0.5))?.across).toBeGreaterThan(50)
+    await finish(page)
+    expect(await lineAt(page, 1)).toEqual({ left: 0, across: 100, ink: INK_SECONDARY })
+    expect((await played(page)).map((p) => p.kind)).toEqual(['strike'])
+
+    await button(page, 'Put it back').click()
+    await expect(button(page, 'Remove')).toBeVisible()
+    await expect(figure(page)).toHaveCSS('color', 'rgb(29, 41, 32)')
+    expect(await timing(page, 40)).toEqual([[300, 'ease-out']])
+    expect(await lineAt(page, 0)).toEqual({ left: 0, across: 100, ink: 'rgb(29, 41, 32)' })
+    const half = await lineAt(page, 0.5)
+    expect(half?.left).toBe(0)
+    expect(half?.across).toBeLessThan(50)
+    await finish(page)
+    await expect(figure(page).locator('[data-strike]')).toHaveCount(0)
+    expect((await played(page)).map((p) => p.kind)).toEqual(['strike'])
+    await expect.poll(() => page.evaluate(() => document.querySelector('main')?.getAnimations({ subtree: true }).length)).toBe(0)
+  })
+
+  test('a tap in the middle does its job: Put it back while the line draws takes it back from where it was', async ({ page }) => {
+    await opened(page, 100)
+    await button(page, 'Remove').click()
+    const back = button(page, 'Put it back')
+    await expect(back).toBeVisible()
+    await page.waitForTimeout(3_000)
+    const drawn = await figure(page).evaluate((el) => {
+      const line = el.querySelector('[data-strike]')
+      return line ? line.getBoundingClientRect().width / el.getBoundingClientRect().width : -1
+    })
+    expect(drawn).toBeGreaterThan(0)
+    expect(drawn).toBeLessThan(1)
+    await tapNow(page, back)
+    await expect(button(page, 'Remove')).toBeVisible()
+    const from = await figure(page).evaluate((el) => {
+      const line = el.querySelector('[data-strike]')
+      const out = line?.getAnimations()[0]
+      out?.pause()
+      if (out) out.currentTime = 0
+      return line ? line.getBoundingClientRect().width / el.getBoundingClientRect().width : -1
+    })
+    expect(Math.abs(from - drawn), 'no jump').toBeLessThan(0.2)
+    await finish(page)
+    await expect(figure(page).locator('[data-strike]')).toHaveCount(0)
+    // And back again, at once, while it draws out.
+    await tapNow(page, button(page, 'Remove'))
+    await expect(back).toBeVisible()
+    await finish(page)
+    expect((await lineAt(page, 1))?.across).toBe(100)
+  })
+
+  test('nothing runs on opening a removed expense, on reload or on going back to it', async ({ page }) => {
+    await opened(page, 1)
+    await button(page, 'Remove').click()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    await finish(page)
+    await played(page)
+    await page.getByRole('link', { name: 'Porto' }).first().click()
+    await page.getByRole('link', { name: 'See all' }).click()
+    await page.getByRole('link', { name: /^Dinner/ }).click()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    await finish(page)
+    expect((await played(page)).filter((p) => p.kind === 'strike'), 'opened').toEqual([])
+    await page.reload()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    await page.goBack()
+    await expect(page.locator('h1')).toHaveText('History')
+    await page.goForward()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    await finish(page)
+    expect((await played(page)).filter((p) => p.kind === 'strike'), 'reload, back').toEqual([])
+    expect((await lineAt(page, 1))?.across).toBe(100)
+  })
+
+  test('reduced motion: the line, there or gone, at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await opened(page, 1)
+    expect(offReduced(await motionDuring(page, () => button(page, 'Remove').click()))).toEqual([])
+    expect(await lineAt(page, 0)).toEqual({ left: 0, across: 100, ink: INK_SECONDARY })
+    expect(offReduced(await motionDuring(page, () => button(page, 'Put it back').click()))).toEqual([])
+    await expect(figure(page).locator('[data-strike]')).toHaveCount(0)
+    expect((await played(page)).filter((p) => p.kind === 'strike')).toEqual([])
+  })
+})

@@ -9,7 +9,7 @@ import { Link } from './Link.tsx'
 import { LIST_ITEM, listItem } from './ListSection.tsx'
 import { OneItem, rowLabel } from './OneItem.tsx'
 import { signalWash } from './signal.ts'
-import { type Segment, Sentence, textOf, Words } from './Words.tsx'
+import { type Segment, Sentence, StrikeLine, textOf, Words } from './Words.tsx'
 
 // Neutral rows are divided by 1px --line in the gap between them, the last with none
 // (DESIGN §3 Lists); washed rows are cards 6 apart (DESIGN §3 Surface).
@@ -23,13 +23,14 @@ const NEUTRAL_LINK = `focus-ring flex items-center gap-12 rounded-tile px-12 py-
 // `last`, when given, places the hairline itself: rows folded behind "N more" are a second
 // list, and the line runs across the join (DESIGN §3 Lists).
 // `label`: the row said whole, when it opens nothing; a link already reads whole.
-type RowProps = { label: string; lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; removed?: boolean; last?: boolean | undefined; wrap?: boolean; note?: string | null | undefined }
+type RowProps = { label: string; lead: ReactNode; title: ReactNode; line: ReactNode; amount: string | null; signal: ActionSignal | undefined; href?: string | undefined; trail?: ReactNode; quiet?: boolean; struck?: boolean; last?: boolean | undefined; wrap?: boolean; note?: string | null | undefined }
 
 // `wrap`: a line that is a sentence wraps rather than lose its end (DESIGN §3 Long content).
-function Row({ label, lead, title, line, amount, signal, href, trail, removed = false, last, wrap = false, note }: RowProps) {
+// `quiet`: its words and figure in --ink-secondary, as a row from before a settlement.
+// `struck`: a removed expense, quiet with a line through its amount (07-expense-5, DESIGN §3 Motion 13).
+function Row({ label, lead, title, line, amount, signal, href, trail, quiet = false, struck = false, last, wrap = false, note }: RowProps) {
   const item = last === undefined ? LIST_ITEM : listItem(last)
-  // A removed expense keeps its words and figure, in --ink-secondary (07-expense-5).
-  const ink = removed ? 'text-ink-secondary' : 'text-ink'
+  const ink = quiet || struck ? 'text-ink-secondary' : 'text-ink'
   const content = (
     <>
       {lead}
@@ -37,7 +38,12 @@ function Row({ label, lead, title, line, amount, signal, href, trail, removed = 
         <span data-name className={`truncate ${signal ? 'type-row-name-move' : 'type-row-name'} ${ink}`}>{title}</span>
         {line !== null && <span className={`${wrap ? '' : 'truncate'} type-secondary ${signal ? 'text-ink' : 'text-ink-secondary'}`}>{line}</span>}
       </div>
-      {amount !== null && <span data-amount className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} ${ink}`}>{amount}</span>}
+      {amount !== null && (
+        <span data-amount className={`shrink-0 ${signal ? 'type-row-figure-move' : 'type-row-figure'} ${ink} ${struck ? 'relative' : ''}`}>
+          {amount}
+          {struck && <StrikeLine />}
+        </span>
+      )}
       {trail}
     </>
   )
@@ -100,7 +106,8 @@ export function PersonRow({
   signal,
   size = 'row',
   href,
-  removed = false,
+  quiet = false,
+  struck = false,
   last,
   note,
 }: {
@@ -111,11 +118,12 @@ export function PersonRow({
   signal?: ActionSignal | undefined
   size?: InitialsSize
   href?: string | undefined
-  removed?: boolean
+  quiet?: boolean
+  struck?: boolean
   last?: boolean | undefined
   note?: string | null | undefined
 }) {
-  return <Row label={rowLabel(name, line, amount)} lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} removed={removed} last={last} note={note} />
+  return <Row label={rowLabel(name, line, amount)} lead={<Initials face={face} size={size} />} title={name} line={line} amount={amount} signal={signal} href={href} quiet={quiet} struck={struck} last={last} note={note} />
 }
 
 // Four or more of your moves, or the plan's payment standing for every balance it replaces,

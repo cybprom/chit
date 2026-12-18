@@ -25,6 +25,13 @@ export function Words({ text }: { text: string }) {
   )
 }
 
+// A line through a figure, 1px --ink-secondary (DESIGN §3 Motion 2, 13), inside a `relative`
+// box. Drawn rather than a text decoration, so it can be drawn across and back. Hidden from
+// screen readers: it says nothing the words do not.
+export function StrikeLine() {
+  return <span aria-hidden data-strike className="rule-barrier absolute inset-x-0 top-1/2 origin-left" />
+}
+
 // A sentence with money in it: the amounts are figures (DESIGN §6 ruling 1). `strong` sets
 // them in --ink inside an --ink-secondary line, as the per-head line draws them.
 export function Sentence({ parts, strong = false }: { parts: readonly Segment[]; strong?: boolean }) {
@@ -37,7 +44,7 @@ export function Sentence({ parts, strong = false }: { parts: readonly Segment[];
           // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed sentence
           <span key={i} data-count={part.count} className={`type-figure-inline ${strong && part.count !== 'before' ? 'text-ink' : ''} ${part.count ? 'relative inline-block' : ''} ${part.count === 'before' ? 'px-4' : ''}`}>
             {part.figure}
-            {part.count === 'before' && <span aria-hidden data-strike className="rule-barrier absolute inset-x-0 top-1/2 origin-left" />}
+            {part.count === 'before' && <StrikeLine />}
           </span>
         ),
       )}

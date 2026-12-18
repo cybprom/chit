@@ -191,7 +191,8 @@ function HistoryOf({ ledger }: { ledger: Ledger }) {
                           amount={row.amount}
                           size="dense"
                           href={row.payment ? undefined : expensePath(replica.group, row.id)}
-                          removed={row.removed || row.before}
+                          quiet={row.before}
+                          struck={row.removed}
                           note={row.late}
                         />
                       ))}

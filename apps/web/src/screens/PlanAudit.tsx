@@ -13,13 +13,13 @@ import { TopBar, trails } from '../ui/TopBar.tsx'
 import { Sentence } from '../ui/Words.tsx'
 import { auditScreen, type Position } from './plan-model.ts'
 
-// `quiet`: a square person, in --ink-secondary as the frame draws them (the removed row's look).
+// `quiet`: a square person, in --ink-secondary as the frame draws them.
 function Positions({ rows, quiet = false }: { rows: readonly Position[]; quiet?: boolean }) {
   return (
     <ListSheet>
       <ul>
         {rows.map((r) => (
-          <PersonRow key={r.member} face={r.face} name={r.name} line={r.line} amount={r.amount} size="dense" removed={quiet} />
+          <PersonRow key={r.member} face={r.face} name={r.name} line={r.line} amount={r.amount} size="dense" quiet={quiet} />
         ))}
       </ul>
     </ListSheet>

@@ -155,6 +155,17 @@ function changeScreen({ was, change, is, move }: { was: (name: Name) => void; ch
   transition.finished.then(clear, clear)
 }
 
+// A line through a removed amount (DESIGN §3 Motion 13), drawn left to right, or back out the
+// way it came. From wherever it is, if it was already on its way. Null under reduced motion.
+export function strike(line: Element, on: boolean): Animation | null {
+  const now = Number.parseFloat(getComputedStyle(line).scale)
+  const from = Number.isNaN(now) ? (on ? 0 : 1) : now
+  for (const motion of line.getAnimations()) motion.cancel()
+  const motion = play(line, [{ scale: `${from} 1` }, { scale: `${on ? 1 : 0} 1` }], { duration: '--duration-strike', ease: '--ease-release' })
+  once(motion)
+  return motion
+}
+
 // Choosing a version (DESIGN §3 Motion 3): `change` opens the expense's screen; its
 // `[data-grows]` grows out of the chosen card while the others leave. `change` always runs,
 // says whether it did open it, and the new screen is real before anything moves.
@@ -215,6 +226,11 @@ export function growInto({ chosen, others, before }: Cards, change: () => boolea
 function setting(element: Element) {
   const range = document.createRange()
   range.selectNodeContents(element)
+  // The words only: a line struck through them is not a line of them.
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  let last: Node | null = null
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) last = text
+  if (last !== null) range.setEndAfter(last)
   const lines = range.getClientRects()
   const line = lines[0] ?? element.getBoundingClientRect()
   const whole = lines.length === 1 && element.scrollWidth <= Math.ceil(element.getBoundingClientRect().width)
