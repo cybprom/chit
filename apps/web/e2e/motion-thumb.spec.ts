@@ -442,3 +442,173 @@ test.describe('presence (DESIGN §3 Motion 9)', () => {
     expect(await loops(page)).toEqual(['caret'])
   })
 })
+
+test.describe('a sheet changes (DESIGN §3 Motion 14)', () => {
+  const height = (page: Page) => sheet(page).evaluate((el) => el.getBoundingClientRect().height)
+  const step = (page: Page) => sheet(page).locator('[data-sheet-step]')
+  const pictures = (page: Page) => sheet(page).locator('[aria-hidden="true"][inert]')
+  // Every frame while `act` runs, for 600ms: the sheet's height and where its content is across.
+  async function watch(page: Page, act: () => Promise<void>) {
+    await page.evaluate(() => {
+      const w = window as unknown as { __seen: { h: number; x: number; pictures: number }[]; __watching: boolean }
+      w.__seen = []
+      w.__watching = true
+      const tick = () => {
+        const dialog = document.querySelector('dialog[open]')
+        const content = dialog?.querySelector('[data-sheet-step]')
+        if (dialog && content) w.__seen.push({ h: dialog.getBoundingClientRect().height, x: content.getBoundingClientRect().x, pictures: dialog.querySelectorAll('[inert]').length })
+        if (w.__watching) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await act()
+    await page.waitForTimeout(700)
+    return page.evaluate(() => {
+      const w = window as unknown as { __seen: { h: number; x: number; pictures: number }[]; __watching: boolean }
+      w.__watching = false
+      return w.__seen
+    })
+  }
+  const monotonic = (values: number[], up: boolean) => values.every((v, i) => i === 0 || (up ? v >= (values[i - 1] ?? 0) - 0.5 : v <= (values[i - 1] ?? 0) + 0.5))
+
+  async function openSplitAt(page: Page): Promise<void> {
+    await openForm(page)
+    for (const name of ['1', '0']) await key(page, name).click()
+    await page.locator('main li button', { hasText: /^Split/ }).click()
+    await settled(sheet(page))
+  }
+  async function openPaidBy(page: Page): Promise<void> {
+    await openForm(page)
+    for (const name of ['1', '0']) await key(page, name).click()
+    await page.locator('main li button', { hasText: /^Paid by/ }).click()
+    await settled(sheet(page))
+  }
+
+  test('a mode moves the sheet to its new height on the sheet’s curve, and back', async ({ page }) => {
+    await openSplitAt(page)
+    const equally = await height(page)
+    const motions = await motionDuring(page, () => sheet(page).getByRole('button', { name: 'By amount' }).click())
+    expect(motions.filter((m) => m.on === 'dialog' && m.moves.includes('height')).map((m) => m.ms)).toEqual([260])
+    const byAmount = await height(page)
+    expect(byAmount).not.toBeCloseTo(equally, 0)
+    const back = await watch(page, () => sheet(page).getByRole('button', { name: 'Equally' }).click())
+    const hs = back.map((f) => f.h)
+    expect(hs.length).toBeGreaterThan(3)
+    expect(monotonic(hs, byAmount < equally)).toBe(true)
+    expect(new Set(hs.map(Math.round)).size).toBeGreaterThan(2)
+    expect(await height(page)).toBeCloseTo(equally, 0)
+    await expect(pictures(page)).toHaveCount(0)
+  })
+
+  test('a step slides in from the right with the height, and back reverses it; the old is only a picture', async ({ page }) => {
+    await openPaidBy(page)
+    const one = await height(page)
+    const left = (await boxOf(step(page))).x
+    const forward = await watch(page, () => sheet(page).getByRole('button', { name: 'Several people paid' }).click())
+    // From the frame it starts, furthest out, it only comes in.
+    const xs = forward.map((f) => f.x)
+    const out = xs.indexOf(Math.max(...xs))
+    expect(xs[out] ?? 0).toBeGreaterThan(left + 50)
+    expect(monotonic(xs.slice(out), false)).toBe(true)
+    expect(forward.some((f) => f.pictures === 1)).toBe(true)
+    expect(monotonic(forward.map((f) => f.h), true)).toBe(true)
+    expect(await height(page)).toBeGreaterThan(one)
+    await expect(pictures(page)).toHaveCount(0)
+    expect((await boxOf(step(page))).x).toBeCloseTo(left, 0)
+
+    const several = await height(page)
+    const backward = await watch(page, () => sheet(page).getByRole('button', { name: 'Back' }).click())
+    // It starts from the height it had: the shorter step's max height does not cut in.
+    const during = backward.filter((f) => f.pictures === 1).map((f) => f.h)
+    expect(during[0] ?? 0).toBeGreaterThan(several - (several - one) / 4)
+    expect(backward.filter((f) => f.h < several - 0.5 && f.h > one + 0.5).length).toBeGreaterThan(2)
+    const bs = backward.map((f) => f.x)
+    const from = bs.indexOf(Math.min(...bs))
+    expect(bs[from] ?? 0).toBeLessThan(left - 50)
+    expect(monotonic(bs.slice(from), true)).toBe(true)
+    expect(await height(page)).toBeCloseTo(one, 0)
+    await expect(sheet(page).getByRole('button', { name: 'Several people paid' })).toBeVisible()
+  })
+
+  test('a step’s old content leaves the sheet entirely, and the new starts outside it, both ways', async ({ page }) => {
+    await openPaidBy(page)
+    // How much of the leaving picture, and of the entering content, the sheet shows: on the
+    // picture's last frame and the content's first.
+    const edges = async (act: () => Promise<void>) => {
+      await page.evaluate(() => {
+        const w = window as unknown as { __edges: { picture: number | null; content: number }[]; __on: boolean }
+        w.__edges = []
+        w.__on = true
+        const shown = (el: Element, frame: DOMRect) => {
+          const box = el.getBoundingClientRect()
+          return Math.max(0, Math.min(box.right, frame.right) - Math.max(box.left, frame.left))
+        }
+        const tick = () => {
+          const dialog = document.querySelector('dialog[open]')
+          const content = dialog?.querySelector('[data-sheet-step]')
+          const picture = dialog?.querySelector('[inert]')
+          if (dialog && content) {
+            const frame = dialog.getBoundingClientRect()
+            w.__edges.push({ picture: picture ? shown(picture, frame) : null, content: shown(content, frame) })
+          }
+          if (w.__on) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+      await act()
+      await expect(pictures(page)).toHaveCount(0)
+      return page.evaluate(() => {
+        const w = window as unknown as { __edges: { picture: number | null; content: number }[]; __on: boolean }
+        w.__on = false
+        return w.__edges
+      })
+    }
+    for (const name of ['Several people paid', 'Back']) {
+      const seen = await edges(() => sheet(page).getByRole('button', { name }).click())
+      const during = seen.filter((f) => f.picture !== null)
+      expect(during.length, name).toBeGreaterThan(3)
+      expect(during.at(-1)?.picture ?? 99, `${name}: the old is out by its last frame`).toBeLessThan(2)
+      const width = Math.max(...seen.map((f) => f.content))
+      expect(during[0]?.content ?? 99, `${name}: the new starts outside`).toBeLessThan(width / 4)
+    }
+  })
+
+  test('mid-step, the new content works and a screen reader hears it once', async ({ page }) => {
+    // Slow, and late in the slide where it barely moves, so a loaded run taps where it measured.
+    await slowed(page, 30)
+    await openPaidBy(page)
+    await sheet(page).getByRole('button', { name: 'Several people paid' }).click()
+    await page.waitForTimeout(2500)
+    await expect(pictures(page)).toHaveCount(1)
+    const people = sheet(page).getByRole('button', { name: /^Maya O\./ })
+    await expect(people).toHaveCount(1)
+    await tapNow(page, people)
+    await expect(people).toHaveAttribute('aria-pressed', 'true')
+    // Back in the middle of going back: the steps never pile up.
+    await tapNow(page, sheet(page).getByRole('button', { name: 'Back' }))
+    await page.waitForTimeout(200)
+    await tapNow(page, sheet(page).getByRole('button', { name: 'Several people paid' }))
+    await expect(pictures(page)).toHaveCount(1)
+    await expect(pictures(page)).toHaveCount(0, { timeout: 15_000 })
+    await expect(step(page)).toHaveCSS('transform', 'none')
+  })
+
+  test('opening the sheet moves no height; under reduced motion a mode cuts and a step crossfades', async ({ page }) => {
+    await openForm(page)
+    for (const name of ['1', '0']) await key(page, name).click()
+    await page.waitForTimeout(400)
+    const opening = await motionDuring(page, () => page.locator('main li button', { hasText: /^Split/ }).click())
+    expect(opening.filter((m) => m.moves.includes('height'))).toEqual([])
+    await settled(sheet(page))
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(offReduced(await motionDuring(page, () => sheet(page).getByRole('button', { name: 'By amount' }).click()))).toEqual([])
+    await sheet(page).getByRole('button', { name: 'Cancel' }).click()
+    await expect(sheet(page)).toHaveCount(0)
+    await page.locator('main li button', { hasText: /^Paid by/ }).click()
+    await settled(sheet(page))
+    const stepping = await motionDuring(page, () => sheet(page).getByRole('button', { name: 'Several people paid' }).click())
+    expect(offReduced(stepping)).toEqual([])
+    expect(stepping.filter((m) => m.moves === 'opacity').length).toBeGreaterThan(0)
+    await expect(pictures(page)).toHaveCount(0)
+  })
+})

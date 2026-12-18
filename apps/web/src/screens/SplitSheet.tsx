@@ -10,7 +10,7 @@ import { Command } from '../ui/Command.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { pop } from '../ui/motion.ts'
 import { listItem } from '../ui/ListSection.tsx'
-import { SheetFrame, useSheetClose } from '../ui/Sheet.tsx'
+import { SheetFrame, useSheetChange, useSheetClose } from '../ui/Sheet.tsx'
 import { PersonCell, Progress, Segments, SmallInput, RunningTotal } from '../ui/SheetParts.tsx'
 import { Tick } from '../ui/Toggle.tsx'
 import { Sentence, Words } from '../ui/Words.tsx'
@@ -197,6 +197,12 @@ function DoneButton({ command, onDone }: { command: FormCommand; onDone: () => v
   return <Command command={command} onClick={() => command.ready && close(onDone)} />
 }
 
+// A mode changes the sheet's height, which moves (DESIGN §3 Motion 14).
+function Modes({ value, onChange }: { value: SplitMode; onChange: (mode: SplitMode) => void }) {
+  const change = useSheetChange()
+  return <Segments<SplitMode> options={MODES} value={value} onChange={(mode) => change(() => onChange(mode))} />
+}
+
 export function SplitSheet({ people, me, draft: initial, amountMinor, digits, preview, onDone, onClose, returnTo }: Props) {
   const [draft, setDraft] = useState(initial)
   const ids = people.map((p) => p.id)
@@ -216,7 +222,7 @@ export function SplitSheet({ people, me, draft: initial, amountMinor, digits, pr
   const title = amountMinor > 0 ? <Sentence parts={['Split ', { figure: amount(amountMinor, digits) }]} /> : 'Split'
   return (
     <SheetFrame title={title} onClose={onClose} returnTo={returnTo} tall footer={<DoneButton command={command} onDone={() => onDone(draft)} />}>
-      <Segments<SplitMode> options={MODES} value={draft.mode} onChange={(mode) => setDraft({ ...draft, mode })} />
+      <Modes value={draft.mode} onChange={(mode) => setDraft({ ...draft, mode })} />
       {draft.mode === 'equal' && <Equally people={people} me={me} draft={draft} shares={shares} digits={digits} onChange={setDraft} />}
       {draft.mode === 'exact' && <ByAmount people={people} me={me} draft={draft} amountMinor={amountMinor} digits={digits} onChange={setDraft} />}
       {draft.mode === 'percent' && <ByPercent people={people} draft={draft} amountMinor={amountMinor} digits={digits} shares={shares} onChange={setDraft} />}

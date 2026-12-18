@@ -2,10 +2,10 @@
 // Cancel, then its content; the screen behind sits at behind-sheet on the scrim. A modal
 // <dialog>, so focus stays inside, Escape closes it and focus returns to its opener.
 import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { Check, ChevronLeft, Search } from './icons.tsx'
 import { listItem } from './ListSection.tsx'
-import { catchSheet, fadeScrim, holdSheet, letGo, reducedMotion, restSheet } from './motion.ts'
+import { catchSheet, endStep, fadeScrim, holdSheet, letGo, reducedMotion, resizeSheet, restSheet, sheetHeight, stepSheet } from './motion.ts'
 import { give } from './spring.ts'
 import { TEXT_FIELD, trackVisibleArea } from './visible-area.ts'
 
@@ -16,6 +16,30 @@ export type SheetRow = { readonly key: string; readonly name: string; readonly a
 // Slides the sheet away, then runs `then` (a pick, a commit), as every close does.
 const Close = createContext<(then?: () => void) => void>(() => undefined)
 export const useSheetClose = () => useContext(Close)
+
+// Changes what the sheet shows, so that it moves to its new height (a mode) and, for a step,
+// slides the new content in from `step`'s side (DESIGN §3 Motion 14). `apply` sets the state.
+type Change = (apply: () => void, step?: 'forward' | 'back') => void
+const SheetChange = createContext<Change>((apply) => apply())
+export const useSheetChange = () => useContext(SheetChange)
+
+// A picture of the content that is leaving, where it is: inert, unnamed, its ids gone, scrolled
+// as it was.
+function pictureOf(content: HTMLElement, sheet: HTMLElement): HTMLElement {
+  const box = content.getBoundingClientRect()
+  const frame = sheet.getBoundingClientRect()
+  const picture = content.cloneNode(true) as HTMLElement
+  for (const named of picture.querySelectorAll('[id]')) named.removeAttribute('id')
+  picture.removeAttribute('data-sheet-step')
+  picture.setAttribute('aria-hidden', 'true')
+  picture.inert = true
+  Object.assign(picture.style, { position: 'absolute', left: `${box.left - frame.left}px`, top: `${box.top - frame.top}px`, width: `${box.width}px`, height: `${box.height}px`, pointerEvents: 'none' })
+  const scrolled = content.querySelector('[data-sheet-body]')?.scrollTop ?? 0
+  sheet.append(picture)
+  const body = picture.querySelector('[data-sheet-body]')
+  if (body !== null) body.scrollTop = scrolled
+  return picture
+}
 
 // The page is dimmed, and the root painted with the scrim, while a sheet is open.
 function useBehind() {
@@ -136,12 +160,26 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const { dismiss, drag } = useDismiss(dialog)
+  const content = useRef<HTMLDivElement>(null)
+  const change: Change = (apply, step) => {
+    const sheet = dialog.current
+    const shown = content.current
+    if (sheet === null || shown === null) return apply()
+    endStep()
+    const from = sheetHeight(sheet)
+    const leaving = step === undefined ? null : pictureOf(shown, sheet)
+    flushSync(apply)
+    resizeSheet(sheet, from, sheet.getBoundingClientRect().height)
+    if (leaving !== null) stepSheet(sheet, shown, leaving, step === 'forward')
+  }
+  useLayoutEffect(() => endStep, [])
   useBehind()
   useLayoutEffect(trackVisibleArea, [])
   // Any sheet a keyboard can open over takes the fixed height (DESIGN §3, SHEET FIELD).
   const [typed, setTyped] = useState(false)
   useLayoutEffect(() => {
-    const has = dialog.current?.querySelector(TEXT_FIELD) != null
+    // Not in the picture of a step that is leaving.
+    const has = [...(dialog.current?.querySelectorAll(TEXT_FIELD) ?? [])].some((field) => field.closest('[inert]') === null)
     if (has !== typed) setTyped(has)
   })
   useLayoutEffect(() => {
@@ -171,9 +209,10 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
       }}
       // A tap outside the sheet lands on the dialog itself, behind the panel.
       onClick={(event) => event.target === event.currentTarget && dismiss()}
-      className={`sheet-motion sheet-above-keyboard inset-x-0 top-auto m-0 mx-auto ${typed ? 'sheet-typed' : tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col rounded-t-sheet bg-surface text-ink`}
+      className={`sheet-motion sheet-above-keyboard inset-x-0 top-auto m-0 mx-auto ${typed ? 'sheet-typed' : tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col overflow-hidden rounded-t-sheet bg-surface text-ink`}
     >
       <Close.Provider value={dismiss}>
+        <SheetChange.Provider value={change}>
         <div className="flex min-h-0 flex-1 flex-col gap-14 px-20 pt-10 pb-28">
           {/* The grabber and the title row are the handle: dragged down, the sheet follows. */}
           <div data-sheet-handle onPointerDown={drag} className="-mx-20 -mt-10 flex touch-none select-none flex-col gap-14 px-20 pt-10">
@@ -184,7 +223,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
             <div className="flex items-center justify-between gap-12">
               <div className="flex min-w-0 items-center gap-4">
                 {back !== undefined && (
-                  <button type="button" aria-label="Back" onClick={back} className="focus-ring -ml-12 flex size-tap shrink-0 items-center justify-center text-ink-secondary">
+                  <button type="button" aria-label="Back" onClick={() => change(back, 'back')} className="focus-ring -ml-12 flex size-tap shrink-0 items-center justify-center text-ink-secondary">
                     <ChevronLeft size={20} />
                   </button>
                 )}
@@ -197,11 +236,17 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
               </button>
             </div>
           </div>
-          {head}
-          {/* Inset 4, so a control's ring is not clipped by the scroll. */}
-          <div className="-m-4 flex min-h-0 flex-1 flex-col gap-14 overflow-y-auto p-4">{children}</div>
-          {footer}
+          {/* What a step slides; the handle and title stay. */}
+          <div ref={content} data-sheet-step className="flex min-h-0 flex-1 flex-col gap-14">
+            {head}
+            {/* Inset 4, so a control's ring is not clipped by the scroll. */}
+            <div data-sheet-body className="-m-4 flex min-h-0 flex-1 flex-col gap-14 overflow-y-auto p-4">
+              {children}
+            </div>
+            {footer}
+          </div>
         </div>
+        </SheetChange.Provider>
       </Close.Provider>
     </dialog>,
     document.body,

@@ -10,7 +10,7 @@ import { Command } from '../ui/Command.tsx'
 import { ChevronRight, Users } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { listItem } from '../ui/ListSection.tsx'
-import { SheetFrame, SheetList, useSheetClose } from '../ui/Sheet.tsx'
+import { SheetFrame, SheetList, useSheetChange, useSheetClose } from '../ui/Sheet.tsx'
 import { PersonCell, SmallInput, RunningTotal } from '../ui/SheetParts.tsx'
 import { Tick } from '../ui/Toggle.tsx'
 import { Sentence } from '../ui/Words.tsx'
@@ -120,9 +120,20 @@ export function PaidBySheet({ people, payers, amountMinor, digits, onPick, onClo
             current={current}
             onPick={(id) => onPick({ member: id })}
           />
+          <SeveralButton onStep={() => setSeveral(true)} />
+        </>
+      )}
+    </SheetFrame>
+  )
+}
+
+// A step into the same sheet: the new content slides in from the right (DESIGN §3 Motion 14).
+function SeveralButton({ onStep }: { onStep: () => void }) {
+  const change = useSheetChange()
+  return (
           <button
             type="button"
-            onClick={() => setSeveral(true)}
+            onClick={() => change(onStep, 'forward')}
             className={`focus-ring flex min-h-tap shrink-0 items-center gap-12 rounded-tile bg-field px-14 py-12 text-left text-ink ${RELEASE} hover:bg-chip-hover active:bg-selected`}
           >
             <Users size={18} />
@@ -131,8 +142,5 @@ export function PaidBySheet({ people, payers, amountMinor, digits, onPick, onClo
               <ChevronRight size={16} />
             </span>
           </button>
-        </>
-      )}
-    </SheetFrame>
   )
 }

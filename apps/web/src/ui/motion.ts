@@ -296,6 +296,57 @@ export function appearInTurn(rows: readonly Element[]): void {
   }
 }
 
+// A sheet changes (DESIGN §3 Motion 14): it moves from the height it had to the one its new content
+// gives it, on the sheet's curve. Max height too, as a step can change it. Under reduced motion, at once.
+let resizing: Animation | null = null
+export function resizeSheet(sheet: Element, from: number, to: number): void {
+  resizing?.cancel()
+  resizing = Math.abs(from - to) < 1 ? null : play(sheet, [{ height: `${from}px`, maxHeight: 'none' }, { height: `${to}px`, maxHeight: 'none' }], { duration: '--duration-sheet-open', ease: '--ease-sheet' })
+  once(resizing)
+}
+// Its height now, without a resize still running.
+export function sheetHeight(sheet: Element): number {
+  const height = sheet.getBoundingClientRect().height
+  resizing?.cancel()
+  resizing = null
+  return height
+}
+
+// A step: the new content comes in from one side as a picture of the old leaves by the other, with
+// the height. `leaving` is that picture, inert; it goes at the end. Reduced motion: a 120ms crossfade.
+let stepping: { motions: (Animation | null)[]; leaving: Element } | undefined
+export function stepSheet(sheet: Element, entering: Element, leaving: Element, forward: boolean): void {
+  endStep()
+  const reduced = reducedMotion()
+  const timing = reduced ? ({ duration: '--duration-reduced', ease: '--ease-release', reduced: true } as const) : ({ duration: '--duration-sheet-open', ease: '--ease-sheet' } as const)
+  // To and from the sheet's own edges, past its padding: by their own width they would stop
+  // short, a strip still showing through the curve's long tail.
+  const frame = sheet.getBoundingClientRect()
+  const [now, was] = [entering.getBoundingClientRect(), leaving.getBoundingClientRect()]
+  const from = forward ? frame.right - now.left : frame.left - now.right
+  const to = forward ? frame.left - was.right : frame.right - was.left
+  const motions = reduced
+    ? [play(entering, FADE_IN, timing), play(leaving, [{ opacity: 1 }, { opacity: 0 }], timing)]
+    : [play(entering, [{ transform: `translateX(${from}px)` }, { transform: 'translateX(0)' }], timing), play(leaving, [{ transform: 'translateX(0)' }, { transform: `translateX(${to}px)` }], timing)]
+  const self = { motions, leaving }
+  stepping = self
+  const [first] = motions
+  if (first === null || first === undefined) {
+    endStep()
+    return
+  }
+  first.finished.then(
+    () => stepping === self && endStep(),
+    () => undefined,
+  )
+}
+export function endStep(): void {
+  if (stepping === undefined) return
+  for (const motion of stepping.motions) motion?.cancel()
+  stepping.leaving.remove()
+  stepping = undefined
+}
+
 // A sheet under a finger, let go, and caught (DESIGN §3 Motion 8). While held it is placed by
 // hand, the scrim and the screen behind as far open as it is; let go, all three spring together.
 const behind = (): HTMLElement | null => document.getElementById('root')
