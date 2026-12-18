@@ -151,7 +151,7 @@ test.describe('add expense, the form (06-add-expense-*)', () => {
     expect((await caret.boundingBox())?.x ?? 0).toBeLessThan((await digits.boundingBox())?.x ?? 0)
     await keys(page, '4')
     await expect(amount(page)).toHaveText('€4')
-    const typed = amount(page).locator('span', { hasText: '4' })
+    const typed = amount(page).locator('span', { hasText: '4' }).first()
     expect((await caret.boundingBox())?.x ?? 0).toBeGreaterThan((await typed.boundingBox())?.x ?? 0)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(caret).toHaveCSS('animation-name', 'none')
@@ -545,7 +545,7 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
   }
   const handle = (page: Page) => sheet(page, 'Group currency').locator('[data-sheet-handle]')
   const closesAnimated = async (page: Page, act: () => Promise<void>) => {
-    // Watches the dialog for the closing state while the act runs.
+    // Watches the dialog while the act runs: it slides away by a tap, or springs away when let go.
     await page.evaluate(() => {
       const w = window as unknown as { __closing: boolean }
       w.__closing = false
@@ -554,6 +554,11 @@ test.describe('create group picks its currency on the sheet (03-create-group-cur
       new MutationObserver(() => {
         if (dialog.hasAttribute('data-closing')) w.__closing = true
       }).observe(dialog, { attributes: true })
+      const watch = () => {
+        if (dialog.getAnimations().some((a) => !(a instanceof CSSTransition))) w.__closing = true
+        if (dialog.isConnected) requestAnimationFrame(watch)
+      }
+      requestAnimationFrame(watch)
     })
     await act()
     await expect(sheet(page, 'Group currency')).toHaveCount(0)

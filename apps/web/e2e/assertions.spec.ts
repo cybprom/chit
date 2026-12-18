@@ -532,17 +532,19 @@ async function fill(target: Locator) {
 
 test.describe('interaction states (11-interaction-states, DESIGN §3 States)', () => {
   test.use(desktop(1440))
-  const kinds: { kind: string; reach: (page: Page) => Promise<void>; target: (page: Page) => Locator; rest: string; hover: string; pressed: string }[] = [
+  // `face`: what carries the fill, when it is not the control itself.
+  const kinds: { kind: string; reach: (page: Page) => Promise<void>; target: (page: Page) => Locator; face?: (target: Locator) => Locator; rest: string; hover: string; pressed: string }[] = [
     { kind: 'money move', reach: (p) => seed(p, ONE_DEBT).then(() => undefined), target: (p) => p.getByRole('button', { name: 'Pay Theo 18.00' }), rest: MOVE ?? '', hover: MOVE_HOVER ?? '', pressed: MOVE_PRESSED ?? '' },
     { kind: 'confirm', reach: (p) => seed(p, LISBON).then(() => undefined), target: (p) => p.getByRole('button', { name: 'Add', exact: true }), rest: SURFACE, hover: FIELD, pressed: SELECTED },
     { kind: 'secondary', reach: (p) => seed(p, ONE_DEBT).then(() => undefined), target: (p) => p.getByRole('button', { name: 'Add', exact: true }), rest: SURFACE, hover: FIELD, pressed: SELECTED },
     { kind: 'row', reach: (p) => seed(p, LISBON).then(() => undefined), target: (p) => p.getByRole('link', { name: /Taxi to Alfama/ }), rest: 'rgba(0, 0, 0, 0)', hover: FIELD, pressed: SELECTED },
-    { kind: 'keypad key', reach: addForm, target: (p) => p.locator('[data-keypad]').getByRole('button', { name: '5', exact: true }), rest: PAGE, hover: SELECTED, pressed: KEY_PRESSED },
+    { kind: 'keypad key', reach: addForm, target: (p) => p.locator('[data-keypad]').getByRole('button', { name: '5', exact: true }), face: (key) => key.locator('.key-face'), rest: PAGE, hover: SELECTED, pressed: KEY_PRESSED },
   ]
   for (const k of kinds) {
-    test(`${k.kind}: rest, hover and pressed are token fills; pressed at once; nothing scales or dims`, async ({ page }) => {
+    test(`${k.kind}: rest, hover and pressed are token fills; pressed at once; the control neither scales nor dims`, async ({ page }) => {
       await k.reach(page)
-      const target = k.target(page)
+      const control = k.target(page)
+      const target = k.face?.(control) ?? control
       await page.mouse.move(0, 0)
       await expect.poll(async () => (await fill(target)).bg).toBe(k.rest)
       await target.hover()
@@ -550,7 +552,7 @@ test.describe('interaction states (11-interaction-states, DESIGN §3 States)', (
       await page.mouse.down()
       // The next frame after touch-down, not after a transition.
       const pressed = await target.evaluate((el) => new Promise<string>((done) => requestAnimationFrame(() => done(getComputedStyle(el).backgroundColor))))
-      const still = await fill(target)
+      const still = await fill(control)
       await page.mouse.move(0, 0)
       await page.mouse.up()
       // Released, it fades back over 120ms: the next frame is still on its way.

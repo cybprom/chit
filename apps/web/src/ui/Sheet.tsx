@@ -5,6 +5,8 @@ import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, 
 import { createPortal } from 'react-dom'
 import { Check, ChevronLeft, Search } from './icons.tsx'
 import { listItem } from './ListSection.tsx'
+import { catchSheet, fadeScrim, holdSheet, letGo, reducedMotion, restSheet } from './motion.ts'
+import { give } from './spring.ts'
 import { TEXT_FIELD, trackVisibleArea } from './visible-area.ts'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
@@ -21,32 +23,37 @@ function useBehind() {
     const root = document.getElementById('root')
     root?.classList.add('behind-sheet')
     document.documentElement.dataset.sheet = ''
-    return () => {
-      root?.classList.remove('behind-sheet')
-      delete document.documentElement.dataset.sheet
-    }
+    return () =>
+      restSheet(null, () => {
+        root?.classList.remove('behind-sheet')
+        delete document.documentElement.dataset.sheet
+      })
   }, [])
 }
 
-// Dragged down past a third of its height, or flicked down, the sheet closes; short of that
-// it springs back. Values are local choices (DESIGN §10): no token covers a gesture.
-const CLOSE_AT = 1 / 3
-const FLICK = 0.5 // px per ms
-const FLICK_WINDOW = 100 // ms: an older movement is not a flick
-const SLOP = 4 // px: less is a tap, so Cancel stays a button
+const SLOP = 4 // px: less is a tap, so Cancel stays a button (local choice, DESIGN §10)
 
-// Closing slides the sheet down at --duration-sheet-close, then closes the dialog; under
-// reduced motion it closes at once (DESIGN §3 Motion).
+// Dragged, the sheet is under the finger; let go, it springs open or closed and can be caught on
+// the way (DESIGN §3 Motion 8, ui/spring.ts). Closed by a tap it slides down at
+// --duration-sheet-close as the scrim fades. Under reduced motion it still follows a finger, and
+// arrives at once.
 function useDismiss(dialog: RefObject<HTMLDialogElement | null>) {
-  const [offset, setOffset] = useState<number | null>(null)
-  const [closing, setClosing] = useState(false)
+  // Closing for good: by a tap, or let go towards closed. Only the second can be caught.
   const done = useRef(false)
+  const springing = useRef(false)
 
   const dismiss = (then: () => void = () => dialog.current?.close()) => {
     const element = dialog.current
-    if (element === null || done.current) return
+    if (element === null || (done.current && !springing.current)) return
     done.current = true
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return then()
+    springing.current = false
+    if (reducedMotion()) return then()
+    // Springing when tapped: the slide starts from where it is.
+    if (catchSheet(element) !== null) {
+      delete element.dataset.dragging
+      void getComputedStyle(element).translate
+      element.style.removeProperty('translate')
+    }
     let finished = false
     const finish = () => {
       if (finished) return
@@ -58,41 +65,53 @@ function useDismiss(dialog: RefObject<HTMLDialogElement | null>) {
     element.addEventListener('transitionend', ended)
     // A transition that never runs (the sheet already off screen) still closes.
     setTimeout(finish, 400)
-    setOffset(null)
-    setClosing(true)
+    element.dataset.closing = ''
+    fadeScrim()
   }
 
   const drag = (event: ReactPointerEvent) => {
     const element = dialog.current
-    if (element === null || done.current || !event.isPrimary) return
+    if (element === null || (done.current && !springing.current) || !event.isPrimary) return
+    // Caught on the way: held where it is, with no slop to cross.
+    const caught = catchSheet(element)
+    if (caught !== null) {
+      done.current = false
+      springing.current = false
+    }
+    // The finger's distance for where the sheet is: above its top it gave only a third.
+    const base = caught === null ? 0 : caught < 0 ? caught * 3 : caught
     const from = event.clientY
     let last = { y: from, t: event.timeStamp }
     let speed = 0
-    let moved = false
+    let moved = caught !== null
     const move = (e: PointerEvent) => {
-      const dy = Math.max(0, e.clientY - from)
-      if (!moved && dy < SLOP) return
+      const dy = e.clientY - from
+      if (!moved && Math.abs(dy) < SLOP) return
       moved = true
       if (e.timeStamp > last.t) speed = (e.clientY - last.y) / (e.timeStamp - last.t)
       last = { y: e.clientY, t: e.timeStamp }
-      setOffset(dy)
+      holdSheet(element, give(base + dy))
     }
     const up = (e: PointerEvent) => {
       removeEventListener('pointermove', move)
       removeEventListener('pointerup', up)
       removeEventListener('pointercancel', up)
       if (!moved) return
-      const dy = Math.max(0, e.clientY - from)
-      const flick = speed > FLICK && e.timeStamp - last.t < FLICK_WINDOW
-      if (e.type === 'pointerup' && (dy > element.offsetHeight * CLOSE_AT || flick)) dismiss()
-      else setOffset(null)
+      const { to, arrived } = letGo(element, { speed, since: e.timeStamp - last.t, cancelled: e.type === 'pointercancel' })
+      if (to === 'closed') {
+        done.current = true
+        springing.current = arrived !== null
+        if (arrived === null) element.close()
+        else void arrived.then((there) => there && element.close())
+      } else if (arrived === null) restSheet(element)
+      else void arrived.then((there) => there && restSheet(element))
     }
     addEventListener('pointermove', move)
     addEventListener('pointerup', up)
     addEventListener('pointercancel', up)
   }
 
-  return { dismiss, drag, offset, closing }
+  return { dismiss, drag }
 }
 
 
@@ -116,7 +135,7 @@ type FrameProps = {
 export function SheetFrame({ title, onClose, returnTo, back, tall = false, head, footer, closeLabel = 'Cancel', children }: FrameProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const { dismiss, drag, offset, closing } = useDismiss(dialog)
+  const { dismiss, drag } = useDismiss(dialog)
   useBehind()
   useLayoutEffect(trackVisibleArea, [])
   // Any sheet a keyboard can open over takes the fixed height (DESIGN §3, SHEET FIELD).
@@ -152,15 +171,12 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
       }}
       // A tap outside the sheet lands on the dialog itself, behind the panel.
       onClick={(event) => event.target === event.currentTarget && dismiss()}
-      data-dragging={offset !== null || undefined}
-      data-closing={closing || undefined}
-      style={offset === null ? undefined : { translate: `0 ${offset}px` }}
       className={`sheet-motion sheet-above-keyboard inset-x-0 top-auto m-0 mx-auto ${typed ? 'sheet-typed' : tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col rounded-t-sheet bg-surface text-ink`}
     >
       <Close.Provider value={dismiss}>
         <div className="flex min-h-0 flex-1 flex-col gap-14 px-20 pt-10 pb-28">
           {/* The grabber and the title row are the handle: dragged down, the sheet follows. */}
-          <div data-sheet-handle onPointerDown={drag} className="-mx-20 -mt-10 flex touch-none flex-col gap-14 px-20 pt-10">
+          <div data-sheet-handle onPointerDown={drag} className="-mx-20 -mt-10 flex touch-none select-none flex-col gap-14 px-20 pt-10">
             {/* The grabber, 36 × 5 --line radius 3; no spacing token for either (DESIGN §10.28). */}
             <svg aria-hidden="true" viewBox="0 0 36 5" width="36" height="5" className="shrink-0 self-center fill-line">
               <rect width="36" height="5" rx="2.5" />

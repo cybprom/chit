@@ -181,8 +181,10 @@ async function expectPalette(page: Page) {
           if (Number.parseFloat(s.getPropertyValue(`border-${side}-width`)) > 0) seen.push(s.getPropertyValue(`border-${side}-color`))
         }
         const offPalette = seen.filter((c) => !palette.includes(c) && !person.includes(c))
-        // The one place a person colour may be: the fill of an initials circle.
-        const fill = el.hasAttribute('data-initials') ? s.backgroundColor : null
+        // The one place a person colour may be: the fill of an initials circle, or the layer that
+        // is its fill on the split sheet (DESIGN §3 Motion 7).
+        const circle = el.hasAttribute('data-initials') || (el.classList.contains('circle-fill') && el.parentElement?.hasAttribute('data-initials') === true)
+        const fill = circle ? s.backgroundColor : null
         const personOff = seen.some((c) => person.includes(c) && c !== fill)
         return offPalette.length > 0 || personOff ? [`${el.outerHTML.slice(0, 80)} ${seen.join(' ')}`] : []
       }),

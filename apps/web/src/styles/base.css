@@ -31,6 +31,11 @@
   #root {
     transition: opacity var(--duration-scrim) var(--ease-release);
   }
+  /* While a finger holds the sheet the scrim follows it, set from ui/motion.ts (§3 Motion 8). */
+  :root[data-sheet-held],
+  :root[data-sheet-held] #root {
+    transition: none;
+  }
   /* DESIGN §3 Motion: under reduced motion the scrim's fade is the 120ms crossfade. */
   @media (prefers-reduced-motion: reduce) {
     :root[data-sheet],

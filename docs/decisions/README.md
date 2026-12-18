@@ -33,7 +33,7 @@ supersedes it and link both ways.
 | [0022](0022-removing-a-phone-and-revoking-an-invite.md) | A member removes their own phones; anyone revokes an invite; the server reads both | Accepted, amended 2026-12-05 and 2026-12-13 |
 | [0023](0023-one-tab-writes-at-a-time.md) | One tab writes at a time: a Web Lock, handed over on request | Accepted |
 | [0024](0024-web-app-on-pages.md) | The web app is hosted on Cloudflare Pages, not as a Worker | Accepted, amended 2026-12-16 |
-| [0025](0025-motion.md) | Motion shows cause and effect, built on the platform with no library | Accepted, supersedes the motion half of 0015; amended 2026-12-17 |
+| [0025](0025-motion.md) | Motion shows cause and effect, built on the platform with no library | Accepted, supersedes the motion half of 0015; amended 2026-12-17, 2026-12-18 |
 
 ## Template
 

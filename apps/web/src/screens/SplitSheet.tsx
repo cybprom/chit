@@ -8,6 +8,7 @@ import { assignCommand, type FormCommand } from '../commands.ts'
 import { amount } from '../format.ts'
 import { Command } from '../ui/Command.tsx'
 import { Initials } from '../ui/Initials.tsx'
+import { pop } from '../ui/motion.ts'
 import { listItem } from '../ui/ListSection.tsx'
 import { SheetFrame, useSheetClose } from '../ui/Sheet.tsx'
 import { PersonCell, Progress, Segments, SmallInput, RunningTotal } from '../ui/SheetParts.tsx'
@@ -75,11 +76,14 @@ function Equally({ people, me, draft, shares, digits, onChange }: { people: read
               <button
                 type="button"
                 aria-pressed={on}
-                onClick={() => toggle(p.id)}
+                onClick={(event) => {
+                  pop(event.currentTarget.querySelector('[data-initials]'))
+                  toggle(p.id)
+                }}
                 className={`focus-ring flex min-h-tap w-full items-center gap-10 rounded-tile px-4 py-6 text-left ${RELEASE} hover:bg-field active:bg-selected`}
               >
                 <Tick on={on} shape="circle" />
-                <PersonCell lead={<Initials face={p.face} size="dense" />} name={p.name} quiet={!on} />
+                <PersonCell lead={<Initials face={p.face} size="dense" empty={!on} />} name={p.name} quiet={!on} />
                 {on ? (
                   <span className="shrink-0 type-secondary text-ink">
                     <span className="type-figure-plain">{amount(share ?? 0, digits)}</span>

@@ -1,0 +1,444 @@
+// Things under the thumb (DESIGN §3 Motion 7–10, ADR-0025): sheets that follow a finger and
+// spring, keys that dip, digits that enter, circles that pop, dots that wave, groups that arrive.
+import { expect, type Locator, type Page } from '@playwright/test'
+import { springEasing } from '../src/ui/spring.ts'
+import { test } from './fixtures.ts'
+import { motionDuring, offReduced, slowed } from './motion.ts'
+import { LISBON, ready, seed } from './seed.ts'
+import { boxOf, hold, tap, tapNow, typeInto } from './touch.ts'
+
+const sheet = (page: Page) => page.getByRole('dialog')
+const handle = (page: Page) => sheet(page).locator('[data-sheet-handle]')
+const top = async (target: Locator) => (await boxOf(target)).y
+const opacity = (page: Page) => page.locator('#root').evaluate((el) => Number(getComputedStyle(el).opacity))
+
+async function settled(target: Locator): Promise<void> {
+  await expect(target).toBeVisible()
+  await expect(target).toHaveCSS('translate', 'none')
+}
+
+// The add form's When sheet, open and still.
+async function openWhen(page: Page): Promise<void> {
+  await seed(page, LISBON)
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.locator('[data-keypad]')).toHaveCSS('translate', 'none')
+  await page.locator('main li button', { hasText: /^When/ }).click()
+  await settled(sheet(page))
+  await expect.poll(() => opacity(page)).toBe(0.45)
+}
+
+// Each frame while `act` runs, until the sheet is gone or has been still for a while: its top, the
+// screen behind's opacity, and the easing of what moves it.
+type Frame = { y: number | null; dim: number; easing: string | null }
+async function framesDuring(page: Page, act: () => Promise<void>): Promise<Frame[]> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __frames: Frame[]; __done: boolean }
+    w.__frames = []
+    w.__done = false
+    const root = document.getElementById('root')
+    const tick = () => {
+      const dialog = document.querySelector('dialog[open]')
+      const motion = dialog?.getAnimations().find((a) => !(a instanceof CSSTransition))
+      w.__frames.push({
+        y: dialog === null || dialog === undefined ? null : dialog.getBoundingClientRect().y,
+        dim: root === null ? 1 : Number(getComputedStyle(root).opacity),
+        easing: motion === undefined ? null : String((motion.effect as KeyframeEffect).getTiming().easing),
+      })
+      const last = w.__frames.slice(-20)
+      const still = last.length === 20 && last.every((f) => f.y === last[0]?.y && f.easing === null)
+      if (dialog !== null && !still) requestAnimationFrame(tick)
+      else w.__done = true
+    }
+    requestAnimationFrame(tick)
+  })
+  await act()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __done: boolean }).__done), { timeout: 10_000 }).toBe(true)
+  return page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames)
+}
+const tops = (frames: Frame[]) => frames.flatMap((f) => (f.y === null ? [] : [f.y]))
+// Its first value after 0, however the browser writes it back.
+const firstStop = (easing: string) => Number(/^linear\(\s*0(?:\.0+)?(?:\s+0%)?\s*,\s*([\d.]+)/.exec(easing)?.[1] ?? Number.NaN)
+
+test.describe('a sheet under the thumb (DESIGN §3 Motion 8)', () => {
+  test('stays exactly under the finger, gives a third above its top, 24 at most, and the scrim follows', async ({ page }) => {
+    await openWhen(page)
+    const open = await top(sheet(page))
+    const finger = await hold(page, handle(page))
+    await finger.to(100)
+    expect(await top(sheet(page))).toBeCloseTo(open + 100, 0)
+    const dim = await opacity(page)
+    expect(dim).toBeGreaterThan(0.45)
+    expect(dim).toBeLessThan(1)
+    await finger.to(150)
+    expect(await top(sheet(page))).toBeCloseTo(open + 150, 0)
+    expect(await opacity(page)).toBeGreaterThan(dim)
+    await finger.to(-60, { steps: 20, ms: 1000 })
+    expect(await top(sheet(page))).toBeCloseTo(open - 20, 0)
+    expect(await opacity(page)).toBe(0.45)
+    await finger.to(-300, { steps: 20, ms: 1000 })
+    expect(await top(sheet(page))).toBeCloseTo(open - 24, 0)
+    await finger.to(-30, { steps: 20, ms: 1000 })
+    await finger.lift()
+    await settled(sheet(page))
+    expect(await top(sheet(page))).toBeCloseTo(open, 0)
+    await expect.poll(() => opacity(page)).toBe(0.45)
+  })
+
+  test('let go short of closing, it springs back without passing open, and still works', async ({ page }) => {
+    await openWhen(page)
+    const open = await top(sheet(page))
+    const finger = await hold(page, handle(page))
+    await finger.to(80, { steps: 20, ms: 800 })
+    const frames = await framesDuring(page, () => finger.lift())
+    const ys = tops(frames)
+    expect(ys.length).toBeGreaterThan(3)
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeLessThanOrEqual((ys[i - 1] ?? 0) + 0.5)
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(open - 0.5)
+    await settled(sheet(page))
+    await expect.poll(() => opacity(page)).toBe(0.45)
+    await sheet(page).getByRole('button', { name: /^Yesterday/ }).click()
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(page.locator('main li button', { hasText: /^When/ })).toContainText('Yesterday')
+  })
+
+  test('flicked, it takes the flick’s speed and goes, never back up, never past closed, the scrim with it', async ({ page }) => {
+    await openWhen(page)
+    const finger = await hold(page, handle(page))
+    await finger.to(60, { steps: 3, ms: 45 })
+    const frames = await framesDuring(page, () => finger.lift())
+    await expect(sheet(page)).toHaveCount(0)
+    const ys = tops(frames)
+    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThanOrEqual((ys[i - 1] ?? 0) - 0.5)
+    const viewport = page.viewportSize()?.height ?? 0
+    expect(Math.max(...ys)).toBeLessThanOrEqual(viewport + 0.5)
+    const easing = frames.find((f) => f.easing !== null)?.easing ?? ''
+    expect(firstStop(easing), easing).toBeGreaterThan(firstStop(springEasing(0)))
+    const dims = frames.map((f) => f.dim)
+    expect(dims.some((d) => d > 0.5 && d < 0.95), dims.join(' ')).toBe(true)
+  })
+
+  test('springing away, it can be caught and pulled back open', async ({ page }) => {
+    // Slow enough that it barely moves between finding the handle and pressing it, on a loaded run.
+    await slowed(page, 30)
+    await openWhen(page)
+    const open = await top(sheet(page))
+    const height = (await boxOf(sheet(page))).height
+    const finger = await hold(page, handle(page))
+    await finger.to(height / 2, { steps: 20, ms: 1000 })
+    await finger.lift()
+    await page.waitForTimeout(500)
+    const again = await hold(page, handle(page), { now: true })
+    // Caught: nothing is moving it any more.
+    expect(await sheet(page).evaluate((el) => el.getAnimations().length)).toBe(0)
+    const caught = await top(sheet(page))
+    expect(caught).toBeGreaterThan(open + height / 2)
+    await page.waitForTimeout(300)
+    expect(await top(sheet(page))).toBeCloseTo(caught, 0)
+    await again.to(open - caught, { steps: 20, ms: 1500 })
+    await again.lift()
+    await expect(sheet(page)).toHaveCSS('translate', 'none', { timeout: 15_000 })
+    await sheet(page).getByRole('button', { name: /^Yesterday/ }).click()
+    await expect(sheet(page)).toHaveCount(0)
+  })
+
+  test('a tap while it springs back does its job', async ({ page }) => {
+    await slowed(page, 10)
+    await openWhen(page)
+    const finger = await hold(page, handle(page))
+    await finger.to(120, { steps: 20, ms: 1000 })
+    await finger.lift()
+    await page.waitForTimeout(300)
+    expect(await sheet(page).evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0)
+    await tapNow(page, sheet(page).getByRole('button', { name: /^Yesterday/ }))
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(page.locator('main li button', { hasText: /^When/ })).toContainText('Yesterday')
+  })
+
+  test('closed by a tap, the scrim fades as it slides away', async ({ page }) => {
+    await openWhen(page)
+    const frames = await framesDuring(page, () => sheet(page).getByRole('button', { name: 'Cancel' }).click())
+    await expect(sheet(page)).toHaveCount(0)
+    const dims = frames.filter((f) => f.y !== null).map((f) => f.dim)
+    expect(dims.some((d) => d > 0.5 && d < 0.95), dims.join(' ')).toBe(true)
+    expect(await opacity(page)).toBe(1)
+  })
+
+  test('under reduced motion it still follows a finger, and arrives at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openWhen(page)
+    const open = await top(sheet(page))
+    const height = (await boxOf(sheet(page))).height
+    let finger = await hold(page, handle(page))
+    await finger.to(80, { steps: 20, ms: 800 })
+    expect(await top(sheet(page))).toBeCloseTo(open + 80, 0)
+    expect(offReduced(await motionDuring(page, () => finger.lift()))).toEqual([])
+    expect(await top(sheet(page))).toBeCloseTo(open, 0)
+    finger = await hold(page, handle(page))
+    await finger.to(height / 2, { steps: 20, ms: 1000 })
+    expect(offReduced(await motionDuring(page, () => finger.lift()))).toEqual([])
+    await expect(sheet(page)).toHaveCount(0)
+    expect(await opacity(page)).toBe(1)
+  })
+})
+
+const key = (page: Page, name: string) => page.locator('[data-keypad]').getByRole('button', { name, exact: true })
+const shownAmount = (page: Page) => page.locator('[data-amount] > span').nth(1)
+const scaleOf = (target: Locator) => target.evaluate((el) => getComputedStyle(el).scale)
+
+async function openForm(page: Page): Promise<void> {
+  await seed(page, LISBON)
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.locator('[data-keypad]')).toHaveCSS('translate', 'none')
+}
+
+test.describe('keys and digits (DESIGN §3 Motion 7)', () => {
+  // A CDP touch never sets :active in Chromium, so the press is a pointer's, as the states test's.
+  test('a key’s face dips to 96% on press, at once, while the key keeps its size, and springs back', async ({ page }) => {
+    await openForm(page)
+    const seven = key(page, '7')
+    const face = seven.locator('.key-face')
+    const before = await boxOf(seven)
+    await seven.hover()
+    await page.mouse.down()
+    // The next frame after the press, not after a transition.
+    expect(await face.evaluate((el) => new Promise<string>((done) => requestAnimationFrame(() => done(getComputedStyle(el).scale))))).toBe('0.96')
+    expect(await boxOf(seven)).toEqual(before)
+    expect(before.height).toBe(50)
+    const lifted = await motionDuring(page, () => page.mouse.up())
+    expect(lifted.filter((m) => m.moves.includes('scale')).map((m) => m.ms)).toEqual([180])
+    await expect.poll(() => scaleOf(face)).toMatch(/^(none|1)$/)
+    await expect(shownAmount(page)).toHaveText('7')
+  })
+
+  test('a typed digit enters from below; a deleted one goes at once', async ({ page }) => {
+    await openForm(page)
+    await key(page, '4').click()
+    const typing = await motionDuring(page, () => key(page, '2').click())
+    expect(typing.filter((m) => m.moves.includes('transform')).map((m) => `${m.on} ${m.moves} ${m.ms}`)).toEqual(['span transform,clipPath 120'])
+    await expect(shownAmount(page)).toHaveText('42')
+    const deleting = await motionDuring(page, () => key(page, 'Delete').click())
+    expect(deleting.filter((m) => m.moves.includes('transform'))).toEqual([])
+    await expect(shownAmount(page)).toHaveText('4')
+  })
+
+  test('ten fast keys all register, with every motion slowed tenfold', async ({ page }) => {
+    await slowed(page, 10)
+    await openForm(page)
+    await page.evaluate(() => document.documentElement.style.setProperty('--duration-key', '1800ms'))
+    for (const name of ['1', '2', '3', '4', '5', '6', '7', 'Decimal point', '8', '9']) await tapNow(page, key(page, name))
+    await expect(shownAmount(page)).toHaveText('1,234,567.89')
+    await expect(page.locator('[data-amount]')).toHaveAccessibleName(/1,234,567\.89|1234567\.89/)
+  })
+
+  test('under reduced motion, no dip and no rise: the digit at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openForm(page)
+    await key(page, '5').hover()
+    await page.mouse.down()
+    expect(await scaleOf(key(page, '5').locator('.key-face'))).toMatch(/^(none|1)$/)
+    expect(offReduced(await motionDuring(page, () => page.mouse.up()))).toEqual([])
+    expect(offReduced(await motionDuring(page, () => key(page, '3').click()))).toEqual([])
+    await expect(shownAmount(page)).toHaveText('53')
+  })
+})
+
+test.describe('a person toggled in a split (DESIGN §3 Motion 7)', () => {
+  const person = (page: Page, name: RegExp) => sheet(page).getByRole('button', { name })
+  const circle = (page: Page, name: RegExp) => person(page, name).locator('[data-initials]')
+  const level = (page: Page, name: RegExp) => circle(page, name).locator('[class*="circle-fill"]')
+
+  async function openSplit(page: Page): Promise<void> {
+    await openForm(page)
+    for (const name of ['1', '0']) await key(page, name).click()
+    await page.locator('main li button', { hasText: /^Split/ }).click()
+    await settled(sheet(page))
+  }
+
+  test('opening the sheet pops nothing; a toggle pops the circle once as the colour drains or fills', async ({ page }) => {
+    await seed(page, LISBON)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.locator('[data-keypad]')).toHaveCSS('translate', 'none')
+    for (const name of ['1', '0']) await key(page, name).click()
+    await page.waitForTimeout(400)
+    const opening = await motionDuring(page, () => page.locator('main li button', { hasText: /^Split/ }).click())
+    expect(opening.filter((m) => /scale|clip/.test(m.moves))).toEqual([])
+    await settled(sheet(page))
+
+    const theo = /^Theo B\./
+    const out = await motionDuring(page, () => person(page, theo).click())
+    expect(out.filter((m) => /scale|clip/.test(m.moves)).map((m) => `${m.on} ${m.moves} ${m.ms}`).sort()).toEqual(['span clip-path 200', 'span scale 200'])
+    await expect(person(page, theo)).toHaveAttribute('aria-pressed', 'false')
+    await expect(person(page, theo)).toContainText('Left out')
+    // At rest: an empty --field circle, the initial in --initials-ink, no colour left.
+    await expect(level(page, theo)).toHaveCSS('clip-path', 'inset(100% 0px 0px)')
+    const field = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-field').trim())
+    const [bg, probe] = await circle(page, theo).evaluate((el, f) => {
+      const p = document.createElement('span')
+      p.style.backgroundColor = f
+      document.body.append(p)
+      const out = [getComputedStyle(el).backgroundColor, getComputedStyle(p).backgroundColor]
+      p.remove()
+      return out
+    }, field)
+    expect(bg).toBe(probe)
+
+    const back = await motionDuring(page, () => person(page, theo).click())
+    expect(back.filter((m) => /scale|clip/.test(m.moves)).map((m) => m.moves).sort()).toEqual(['clip-path', 'scale'])
+    await expect(level(page, theo)).toHaveCSS('clip-path', 'inset(0px)')
+  })
+
+  test('quick toggles of two people, in the middle of each pop, both land', async ({ page }) => {
+    await slowed(page, 10)
+    await openSplit(page)
+    await page.evaluate(() => document.documentElement.style.setProperty('--duration-pop', '2000ms'))
+    await tapNow(page, person(page, /^Theo B\./))
+    await tapNow(page, person(page, /^Maya O\./))
+    await tapNow(page, person(page, /^Theo B\./))
+    await expect(person(page, /^Theo B\./)).toHaveAttribute('aria-pressed', 'true')
+    await expect(person(page, /^Maya O\./)).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('under reduced motion the colour goes and comes at once, with no pop', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openSplit(page)
+    expect(offReduced(await motionDuring(page, () => person(page, /^Theo B\./).click()))).toEqual([])
+    await expect(level(page, /^Theo B\./)).toHaveCSS('clip-path', 'inset(100% 0px 0px)')
+  })
+})
+
+// On the list with one group, Lisbon, as a named phone: as one that has just tapped "Join all".
+async function onList(page: Page): Promise<void> {
+  await ready(page)
+  await typeInto(page, page.getByLabel('What should people call you?'), 'Aleks R.')
+  await tap(page, page.getByRole('button', { name: 'Continue as Aleks R.', exact: true }))
+  await page.evaluate(() => window.chit?.create('Lisbon', 'EUR', 'Aleks R.'))
+  await expect(page.locator('h1')).toHaveText('Lisbon')
+  await page.getByRole('link', { name: 'Groups' }).click()
+  await expect(page.locator('h1')).toHaveText('Groups')
+}
+
+test.describe('groups a move brings (DESIGN §3 Motion 10)', () => {
+  const ARRIVING = ['Berlin', 'Porto', 'Rome']
+  // Several joins landing at once.
+  const land = (page: Page) =>
+    page.evaluate((names) => Promise.all(names.map((name) => window.chit?.create(name, 'EUR', 'Aleks R.', { stay: true }))), ARRIVING)
+  const row = (page: Page, name: string) => page.locator('main a', { hasText: name })
+
+  test('landing together, they appear one after another, at least 60ms apart', async ({ page }) => {
+    await onList(page)
+    await page.evaluate(() => {
+      const w = window as unknown as { __appear: Record<string, number> }
+      w.__appear = {}
+      const tick = () => {
+        for (const a of document.querySelectorAll('main a')) {
+          const name = a.textContent ?? ''
+          const fade = a.getAnimations().find((m) => !(m instanceof CSSTransition))
+          if (fade !== undefined && fade.startTime !== null && !(name in w.__appear)) w.__appear[name] = Number(fade.startTime) + Number(fade.effect?.getTiming().delay ?? 0)
+        }
+        if (Object.keys(w.__appear).length < 3) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await land(page)
+    for (const name of ARRIVING) await expect(row(page, name)).toHaveCount(1)
+    await expect.poll(() => page.evaluate(() => Object.keys((window as unknown as { __appear: object }).__appear).length)).toBe(3)
+    const times = Object.values(await page.evaluate(() => (window as unknown as { __appear: Record<string, number> }).__appear)).sort((a, b) => a - b)
+    for (let i = 1; i < times.length; i++) expect((times[i] ?? 0) - (times[i - 1] ?? 0)).toBeGreaterThanOrEqual(59.5)
+    expect(await row(page, 'Lisbon').evaluate((el) => el.getAnimations().length)).toBe(0)
+  })
+
+  test('each can be tapped as soon as it is there, while the rest still come', async ({ page }) => {
+    await slowed(page, 10)
+    await onList(page)
+    await land(page)
+    const first = page.locator('main a').filter({ hasText: new RegExp(ARRIVING.join('|')) })
+    await expect(first).toHaveCount(3)
+    // The first to appear, the moment it starts to.
+    await expect.poll(async () => {
+      for (const name of ARRIVING) if ((await row(page, name).evaluate((el) => Number(getComputedStyle(el).opacity))) > 0) return name
+      return null
+    }, { intervals: [16] }).not.toBeNull()
+    const shown = await (async () => {
+      for (const name of ARRIVING) if ((await row(page, name).evaluate((el) => Number(getComputedStyle(el).opacity))) > 0) return name
+      return ''
+    })()
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition)).length)).toBeGreaterThan(0)
+    await tapNow(page, row(page, shown))
+    await expect(page.locator('h1')).toHaveText(shown)
+  })
+
+  test('under reduced motion every group is there at once; opening or reloading the list plays nothing', async ({ page }) => {
+    await onList(page)
+    const rowMotions = () => page.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.matches('main a') === true).length)
+    await page.reload()
+    await expect(page.locator('h1')).toHaveText('Groups')
+    expect(await rowMotions()).toBe(0)
+    await page.locator('main a', { hasText: 'Lisbon' }).click()
+    const back = await motionDuring(page, () => page.getByRole('link', { name: 'Groups' }).click())
+    expect(back.filter((m) => m.on === 'a' && m.moves !== 'background-color')).toEqual([])
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const landed = await motionDuring(page, () => land(page).then(() => undefined))
+    expect(offReduced(landed)).toEqual([])
+    expect(landed.filter((m) => m.on === 'a')).toEqual([])
+    for (const name of ARRIVING) await expect(row(page, name)).toHaveCount(1)
+  })
+})
+
+test.describe('presence (DESIGN §3 Motion 9)', () => {
+  const dots = (page: Page) => page.locator('[data-specimen-sync="05 Someone adding"] .presence-dot')
+  const loops = (page: Page) =>
+    page.evaluate(() =>
+      document.getAnimations().flatMap((a) => {
+        if ((a.effect?.getTiming().iterations ?? 1) !== Number.POSITIVE_INFINITY) return []
+        const target = (a.effect as KeyframeEffect | null)?.target
+        return [target instanceof Element ? (target.classList.contains('presence-dot') ? 'dot' : target.classList.contains('caret-blink') ? 'caret' : target.outerHTML.slice(0, 80)) : '?']
+      }),
+    )
+
+  test('the three dots rise and fall in a slow wave, each after the one before', async ({ page }) => {
+    await page.goto('/specimen')
+    await expect(dots(page)).toHaveCount(3)
+    const waves = await dots(page).evaluateAll((all) =>
+      all.map((el) => {
+        const [wave] = el.getAnimations()
+        const timing = wave?.effect?.getTiming()
+        return { name: (wave as CSSAnimation | undefined)?.animationName, ms: Number(timing?.duration), delay: Number(timing?.delay), iterations: timing?.iterations }
+      }),
+    )
+    expect(waves.map((w) => [w.name, w.ms, w.iterations])).toEqual(Array(3).fill(['presence-wave', 2400, Number.POSITIVE_INFINITY]))
+    expect(waves.map((w) => w.delay)).toEqual([0, 300, 600])
+    // It moves: 2px at its height, never dimmed.
+    const ys = new Set<number>()
+    for (let i = 0; i < 12; i++) {
+      ys.add(Math.round((await boxOf(dots(page).first())).y * 4) / 4)
+      await page.waitForTimeout(50)
+    }
+    expect(ys.size).toBeGreaterThan(2)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(2.01)
+    await expect(dots(page).first()).toHaveCSS('opacity', '1')
+  })
+
+  test('under reduced motion the dots are still', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/specimen')
+    await expect(dots(page)).toHaveCount(3)
+    expect(await dots(page).evaluateAll((all) => all.flatMap((el) => el.getAnimations()).length)).toBe(0)
+  })
+
+  test('nothing else in the app loops: the list, a balance, the add form and its sheet, the specimen', async ({ page }) => {
+    await page.goto('/specimen')
+    await expect(dots(page)).toHaveCount(3)
+    expect([...new Set(await loops(page))].sort()).toEqual(['dot'])
+    await onList(page)
+    expect(await loops(page)).toEqual([])
+    await page.locator('main a', { hasText: 'Lisbon' }).click()
+    await expect(page.locator('h1')).toHaveText('Lisbon')
+    expect(await loops(page)).toEqual([])
+    await page.getByRole('button', { name: 'Add the first expense', exact: true }).click()
+    await expect(page.locator('[data-keypad]')).toHaveCSS('translate', 'none')
+    expect(await loops(page)).toEqual(['caret'])
+    await page.locator('main li button', { hasText: /^When/ }).click()
+    await settled(sheet(page))
+    expect(await loops(page)).toEqual(['caret'])
+  })
+})

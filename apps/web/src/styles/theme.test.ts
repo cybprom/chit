@@ -135,6 +135,20 @@ describe('theme', () => {
     expect(rule(await build(['text-inactive']), '.text-inactive')).toContain('color: var(--color-inactive)')
   })
 
+  it('nothing loops but the presence dots, and the caret, which is a cursor (DESIGN §3 Motion 9, ADR-0025)', () => {
+    const sources = ['./theme.css', './base.css', './index.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+    const loops = [...sources.matchAll(/animation:\s*([\w-]+)[^;]*\binfinite\b/g)].map((m) => m[1]).sort()
+    expect(loops).toEqual(['caret-blink', 'presence-wave'])
+    expect(sources).not.toMatch(/animation-iteration-count:\s*infinite/)
+  })
+
+  it('the presence dots wave on the spring, 2.4s a round, and are still under reduced motion', async () => {
+    const out = await build(['presence-dot'])
+    expect(rule(out, '.presence-dot')).toContain('animation: presence-wave var(--duration-wave) infinite')
+    expect(out).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*animation: none/)
+    expect(out).toContain('--duration-wave: 2400ms')
+  })
+
   it('the document font is the words stack, never a system font (DESIGN §8)', async () => {
     const out = await build([])
     expect(out).toContain('--default-font-family: var(--font-words)')

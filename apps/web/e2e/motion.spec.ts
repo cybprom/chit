@@ -22,7 +22,8 @@ const rolled = async (page: Page) => (await played(page)).filter((p) => p.kind =
 // The words over the total that faded in.
 const worded = (plays: Awaited<ReturnType<typeof played>>) => plays.filter((p) => p.kind === 'words').map((p) => p.now)
 // What played beside the opening of rows (motion-rows.spec.ts).
-const besides = async (page: Page, kind: 'screen' | 'row') => (await played(page)).filter((p) => p.kind !== kind)
+// Typed digits are the form's own (DESIGN §3 Motion 7), not something beside it.
+const besides = async (page: Page, kind: 'screen' | 'row') => (await played(page)).filter((p) => p.kind !== kind && p.kind !== 'digit')
 const kinds = async (page: Page) => [...new Set((await played(page)).map((p) => p.kind))]
 
 const spend = (page: Page, amountMinor: number, description = 'Taxi', paidBy = 'Aleks R.') =>

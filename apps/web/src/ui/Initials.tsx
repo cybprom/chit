@@ -25,8 +25,18 @@ const SIZE = {
 } as const
 export type InitialsSize = keyof typeof SIZE
 
-// Decorative: the name or the words beside it say who (assertion 20).
-export function Initials({ face, size }: { face: Face; size: InitialsSize }) {
+// Decorative: the name or the words beside it say who (assertion 20). `empty`, on the split
+// sheet only: their colour is a layer that drains out when they are left out, and fills back in
+// from below (DESIGN §3 Motion 7).
+export function Initials({ face, size, empty }: { face: Face; size: InitialsSize; empty?: boolean }) {
+  if (empty !== undefined) {
+    return (
+      <span aria-hidden="true" data-initials className={`grid ${SIZE[size]} shrink-0 place-items-center overflow-hidden rounded-pill circle-empty type-initials`}>
+        <span data-empty={empty || undefined} className={`col-start-1 row-start-1 size-full circle-fill ${FILL[face.colour]}`} />
+        <span className="col-start-1 row-start-1">{face.initial}</span>
+      </span>
+    )
+  }
   return (
     <span aria-hidden="true" data-initials className={`flex ${SIZE[size]} shrink-0 items-center justify-center rounded-pill ${FILL[face.colour]} type-initials`}>
       {face.initial}

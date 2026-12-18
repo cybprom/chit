@@ -178,6 +178,10 @@
   --duration-strike: 300ms;
   --duration-draw: 320ms;
   --duration-screen: 280ms;
+  --duration-key: 180ms;
+  --duration-digit: 120ms;
+  --duration-pop: 200ms;
+  --duration-wave: 2400ms;
   --stagger-column: 30ms;
   --stagger-item: 60ms;
   /* A critically damped spring: quick to leave, no overshoot. */
@@ -220,6 +224,25 @@
 @utility initials-* {
   background-color: --value(--person-*);
   color: var(--initials-ink);
+}
+
+/* A person left out of a split (DESIGN §3 Motion 7): the circle is --field, the initial
+   --initials-ink, and their colour a layer that fills it from below or drains out. */
+@utility circle-empty { background-color: var(--color-field); color: var(--initials-ink); }
+@utility circle-fill {
+  /* inset(0), not none, which does not interpolate. */
+  clip-path: inset(0 0 0 0);
+  transition: clip-path var(--duration-pop) var(--ease-spring);
+  &[data-empty] { clip-path: inset(100% 0 0 0); }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+/* A keypad key's face dips to 96% on touch-down, at 0ms, and springs back in --duration-key
+   (DESIGN §3 Motion 7). Only the face: the button that takes the tap keeps its size. */
+@utility key-face {
+  transition: scale var(--duration-key) var(--ease-spring), background-color var(--duration-release) var(--ease-release);
+  :active > & { scale: 0.96; transition-duration: 0s; }
+  @media (prefers-reduced-motion: reduce) { :active > & { scale: none; } }
 }
 
 /* Initials: Bricolage 600 (DESIGN §1 Person colours). 40% of a 30px circle is 12px, the
@@ -302,6 +325,20 @@
   position: relative;
   &::before { content: attr(data-was); position: absolute; left: 0; bottom: 100%; white-space: pre; }
   &[data-gone]::after { content: attr(data-gone); visibility: hidden; }
+}
+
+/* The presence dots (DESIGN §3 Motion 9): each rises 2px and falls on the spring, in turn, then
+   all rest; 2.4s a round. The only loop in the app. Each an eighth of a round after the one
+   before, rising and falling in a quarter: a local choice (DESIGN §10), the round is the spec. */
+@keyframes presence-wave {
+  0%, 50%, 100% { translate: 0 0; animation-timing-function: var(--ease-spring); }
+  25% { translate: 0 -2px; animation-timing-function: var(--ease-spring); }
+}
+@utility presence-dot {
+  animation: presence-wave var(--duration-wave) infinite;
+  &:nth-child(2) { animation-delay: calc(var(--duration-wave) / 8); }
+  &:nth-child(3) { animation-delay: calc(var(--duration-wave) / 4); }
+  @media (prefers-reduced-motion: reduce) { animation: none; }
 }
 
 /* The short undo's countdown (DESIGN §10.36, owner 2026-12-04): Undo's darker fill drains

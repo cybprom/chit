@@ -1,12 +1,14 @@
 // The group list (02-groups-*). Which groups need me is derived once, here; every
 // signal-coloured row receives it as data (ADR-0015, DESIGN §10.1).
-import { useState } from 'react'
+import type { GroupId } from 'chit-ledger'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { inviteUrl } from '../invite-link.ts'
 import type { DeviceSnapshot, PendingJoin } from '../ledger/device.ts'
 import { useGroups } from '../ledger/hooks.ts'
 import { groupsObligation } from '../obligation.ts'
 import { choosePath, duplicatePath, groupPath, navigate, PASTE_LINK_PATH } from '../route.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
+import { appearInTurn } from '../ui/motion.ts'
 import { Command } from '../ui/Command.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
 import { groupsFooterLine, SAVED } from '../ui/footer-state.ts'
@@ -128,10 +130,24 @@ function Waiting({ joins }: { joins: readonly PendingJoin[] }) {
   )
 }
 
+// A group new to the list while it shows, as each a move brings joins: in turn (DESIGN §3
+// Motion 10). Nothing on opening the list.
+function useInTurn(ids: readonly GroupId[]): void {
+  const seen = useRef<ReadonlySet<GroupId> | null>(null)
+  useLayoutEffect(() => {
+    const before = seen.current
+    seen.current = new Set(ids)
+    if (before === null) return
+    const fresh = new Set(ids.filter((id) => !before.has(id)).map(groupPath))
+    if (fresh.size > 0) appearInTurn([...document.querySelectorAll('main a')].filter((a) => fresh.has(a.getAttribute('href') ?? '')))
+  })
+}
+
 export default function Groups({ device }: { device: DeviceSnapshot }) {
   const groups = useGroups(device.groups)
   const standalone = useInstall()?.standalone
   usePersisted()
+  useInTurn(device.groups.map((l) => l.replica.group))
   if (groups.length === 0 && device.joins.length === 0) return <NoGroups />
   const screen = groupsScreen(groups, groupsObligation(groups))
   const footer = groupsFooterLine(groups.map((g) => ({ status: g.sync.status, risk: g.sync.status.state !== 'stopped' && atRiskNow(g.sync.status.held, g.sync.heldSince, standalone) })))

@@ -6,7 +6,6 @@ import type { Key } from '../screens/add-expense-model.ts'
 import { Delete } from './icons.tsx'
 
 const KEYS: readonly Key[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del']
-const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 
 // Slides up when it appears and down when it goes, on the sheet's curves; under reduced
 // motion it shows and hides at once (DESIGN §3 Motion). A sheet opening over it moves nothing.
@@ -48,9 +47,12 @@ export function Keypad({ open, onKey, decimal }: { open: boolean; onKey: (key: K
             // Keep focus where it is, so the amount stays the field taking input.
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => onKey(key)}
-            className={`focus-ring flex h-key items-center justify-center rounded-key bg-page type-keypad text-ink ${RELEASE} hover:bg-selected active:bg-key-pressed`}
+            className="group focus-ring flex h-key rounded-key type-keypad text-ink"
           >
-            {key === 'del' ? <Delete size={22} /> : key}
+            {/* The face dips on touch-down; the button stays 50 high and full width (DESIGN §3 Motion 7). */}
+            <span className="key-face flex flex-1 items-center justify-center rounded-key bg-page group-hover:bg-selected group-active:bg-key-pressed">
+              {key === 'del' ? <Delete size={22} /> : key}
+            </span>
           </button>
         )
       })}

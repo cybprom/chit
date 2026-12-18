@@ -3,7 +3,7 @@
 // taps. The save is local either way: nothing here knows about the network (assertion 19).
 // Edit is the same form opened on what is there (07-expense-3-edit): "Was 42.50", "Save 46.00".
 import { CURRENCIES, type ExpenseId, ExpenseError, exponentOf, type GroupId, type Payer, rateText, ratioOf, sameContent, type SplitInput, type Values } from 'chit-ledger'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { addCommand } from '../commands.ts'
 import { amount, currencies, currencyOf, spokenAmount } from '../format.ts'
 import type { Ledger } from '../ledger/device.ts'
@@ -15,6 +15,7 @@ import { Command } from '../ui/Command.tsx'
 import { Field, FieldBox, Input, SheetFieldBox } from '../ui/Field.tsx'
 import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
 import { byKeyboard } from '../ui/modality.ts'
+import { typeIn } from '../ui/motion.ts'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
 import { listItem } from '../ui/ListSection.tsx'
@@ -200,7 +201,19 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
   const shares = splitting.kind === 'equal' ? preview(splitting) : null
   const head: readonly Segment[] | null = shares === null ? null : perHead(shares, people, me, digits)
 
-  const key = (k: Key) => setEntry((current) => press(current, k, digits))
+  // A key that added a digit: the new one enters from below (DESIGN §3 Motion 7).
+  const typed = useRef(false)
+  const lastDigit = useRef<HTMLSpanElement>(null)
+  const key = (k: Key) =>
+    setEntry((current) => {
+      const next = press(current, k, digits)
+      if (next.length > current.length) typed.current = true
+      return next
+    })
+  useLayoutEffect(() => {
+    if (typed.current && lastDigit.current !== null) typeIn(lastDigit.current)
+    typed.current = false
+  })
   const typeAmount = () => {
     setKeypad(true)
     amountButton.current?.focus()
@@ -322,7 +335,18 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
           <span className={`${long ? 'type-symbol-move' : 'type-symbol-entry'} text-ink-secondary`}>{glyph}</span>
           {/* Before the placeholder while nothing is typed, after the digits once they are. */}
           {keypad && entry === '' && <Caret />}
-          <span className={`${long ? 'type-move' : 'type-entry'} ${entry === '' ? 'text-placeholder' : 'text-ink'}`}>{shown}</span>
+          <span className={`${long ? 'type-move' : 'type-entry'} ${entry === '' ? 'text-placeholder' : 'text-ink'}`}>
+            {entry === '' ? (
+              shown
+            ) : (
+              <>
+                {shown.slice(0, -1)}
+                <span key={entry.length} ref={lastDigit} className="inline-block">
+                  {shown.slice(-1)}
+                </span>
+              </>
+            )}
+          </span>
           {/* Keyed by the entry, so each key restarts the blink and the caret shows while typing. */}
           {keypad && entry !== '' && <Caret key={entry} />}
         </button>

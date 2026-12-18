@@ -90,6 +90,60 @@ export async function tabToNext(page: Page): Promise<void> {
   await page.keyboard.press(webkit ? 'Alt+Tab' : 'Tab')
 }
 
+// Pointer moves are delivered with the next frame: two, and the last has landed.
+const frames = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+
+export type Finger = {
+  // Down by `dy` from where it went down, in `steps` moves over `ms`.
+  readonly to: (dy: number, options?: { steps?: number; ms?: number }) => Promise<void>
+  readonly lift: () => Promise<void>
+}
+
+// A finger held on `target`, to be moved and lifted with checks between. Touch through CDP on
+// Chromium, as touchDrag; on WebKit, which Playwright gives no touch-move, the same pointer events
+// from a mouse. Every event is stamped with the time it is sent. `now`: where it is, moving or not.
+export async function hold(page: Page, target: Locator, { now = false } = {}): Promise<Finger> {
+  const box = now ? await boxOf(target) : null
+  const { x, y } = box === null ? await centre(target) : { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const webkit = page.context().browser()?.browserType().name() === 'webkit'
+  let at = 0
+  if (webkit) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    return {
+      to: async (dy, { steps = 10, ms = 100 } = {}) => {
+        const from = at
+        for (let i = 1; i <= steps; i++) {
+          await page.waitForTimeout(ms / steps)
+          await page.mouse.move(x, y + from + ((dy - from) * i) / steps)
+        }
+        at = dy
+        await frames(page)
+      },
+      lift: () => page.mouse.up(),
+    }
+  }
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', to: number | null) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: to === null ? [] : [{ x, y: y + to, id: 1 }], timestamp: Date.now() / 1000 })
+  await send('touchStart', 0)
+  return {
+    to: async (dy, { steps = 10, ms = 100 } = {}) => {
+      const from = at
+      for (let i = 1; i <= steps; i++) {
+        await page.waitForTimeout(ms / steps)
+        await send('touchMove', from + ((dy - from) * i) / steps)
+      }
+      at = dy
+      await frames(page)
+    },
+    lift: async () => {
+      await send('touchEnd', null)
+      await cdp.detach()
+    },
+  }
+}
+
 // A real finger drag on Chromium: touch events through the browser's input pipeline (CDP),
 // so touch-action and pointer events behave as on a phone. Playwright has no touch-move
 // input for WebKit, so callers skip it there.

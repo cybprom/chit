@@ -1,5 +1,6 @@
 import type { Opening } from '../route.ts'
 import { onLift, onPress } from './at-rest.ts'
+import { type Release, release, springEasing } from './spring.ts'
 
 // The only place script animates (ADR-0025). Durations are the tokens in theme.css. Under
 // reduced motion, or where the browser cannot, it returns null and the change shows at once.
@@ -267,6 +268,130 @@ export function growRow({ row, opens, amount }: Opening, change: () => void): bo
     },
   })
   return true
+}
+
+// A typed digit enters from below, uncovered as it rises into its line (DESIGN §3 Motion 7).
+export const typeIn = (digit: Element): void =>
+  once(play(digit, [{ transform: 'translateY(100%)', clipPath: 'inset(0 0 100% 0)' }, { transform: 'translateY(0)', clipPath: 'inset(0 0 0% 0)' }], { duration: '--duration-digit' }))
+
+// A person toggled in a split: their circle pops to 108% and back, once (DESIGN §3 Motion 7).
+export const pop = (circle: Element | null): void => {
+  if (circle !== null) once(play(circle, [{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: '--duration-pop' }))
+}
+
+// Groups a move brings appear one after another, at least --stagger-item apart, however close
+// together they land; the sixth brings any more with it (DESIGN §3 Motion 10).
+let lastAppeared = Number.NEGATIVE_INFINITY
+export function appearInTurn(rows: readonly Element[]): void {
+  const gap = milliseconds('--stagger-item')
+  // On the animations' own timeline, so the gap holds to the frame.
+  const now = Number(document.timeline.currentTime ?? performance.now())
+  const first = Math.max(now, lastAppeared + gap)
+  for (const [i, row] of rows.entries()) {
+    const at = first + Math.min(i, 5) * gap
+    const motion = play(row, FADE_IN, { duration: '--duration-arrive', ease: '--ease-release' })
+    if (motion !== null) motion.startTime = at
+    once(motion)
+    lastAppeared = at
+  }
+}
+
+// A sheet under a finger, let go, and caught (DESIGN §3 Motion 8). While held it is placed by
+// hand, the scrim and the screen behind as far open as it is; let go, all three spring together.
+const behind = (): HTMLElement | null => document.getElementById('root')
+let sprung: { sheet: HTMLElement; motions: (Animation | null)[] } | undefined
+// Held to their end, so they are let go with the sheet.
+const fades: (Animation | null)[] = []
+
+// How dim the screen behind an open sheet is: the utility's own value.
+function dimmed(): number {
+  const probe = document.createElement('span')
+  probe.className = 'behind-sheet'
+  document.body.append(probe)
+  const opacity = Number(getComputedStyle(probe).opacity)
+  probe.remove()
+  return opacity
+}
+// 1 open, 0 closed.
+const scrimAt = (shown: number) => ({
+  colour: `color-mix(in srgb, ${token('--color-scrim')} ${(shown * 100).toFixed(2)}%, ${token('--color-page')})`,
+  opacity: String(1 - (1 - dimmed()) * shown),
+})
+const shownAt = (sheet: HTMLElement, offset: number): number => 1 - Math.min(Math.max(offset / sheet.offsetHeight, 0), 1)
+
+// Where a sheet is right now, px down from open.
+const placeOf = (sheet: HTMLElement): number => Number.parseFloat(getComputedStyle(sheet).translate.split(' ')[1] ?? '0') || 0
+
+export function holdSheet(sheet: HTMLElement, offset: number): void {
+  document.documentElement.dataset.sheetHeld = ''
+  sheet.dataset.dragging = ''
+  sheet.style.translate = `0 ${offset}px`
+  const { colour, opacity } = scrimAt(shownAt(sheet, offset))
+  document.documentElement.style.backgroundColor = colour
+  behind()?.style.setProperty('opacity', opacity)
+}
+
+// Stops a sheet that is springing where it is, held; null when none is.
+export function catchSheet(sheet: HTMLElement): number | null {
+  if (sprung?.sheet !== sheet) return null
+  const offset = placeOf(sheet)
+  for (const motion of sprung.motions) motion?.cancel()
+  sprung = undefined
+  holdSheet(sheet, offset)
+  return offset
+}
+
+// Back to the stylesheet: nothing held, nothing springing; `also`, more for it to take over. With
+// transitions held off until it has: WebKit would run one from the hand-set value.
+export function restSheet(sheet: HTMLElement | null, also: () => void = () => undefined): void {
+  const html = document.documentElement
+  const screen = behind()
+  html.dataset.sheetHeld = ''
+  if (sheet !== null) sheet.dataset.dragging = ''
+  if (sprung !== undefined && (sheet === null || sprung.sheet === sheet)) {
+    for (const motion of sprung.motions) motion?.cancel()
+    sprung = undefined
+  }
+  for (const fade of fades.splice(0)) fade?.cancel()
+  sheet?.style.removeProperty('translate')
+  html.style.removeProperty('background-color')
+  screen?.style.removeProperty('opacity')
+  also()
+  void getComputedStyle(html).backgroundColor
+  if (screen !== null) void getComputedStyle(screen).opacity
+  if (sheet !== null) void getComputedStyle(sheet).translate
+  delete html.dataset.sheetHeld
+  if (sheet !== null) delete sheet.dataset.dragging
+}
+
+// Let go: open or closed by today's thresholds, setting off at the finger's speed. `arrived`
+// says whether it got there uncaught; null under reduced motion, where it is there at once.
+export function letGo(sheet: HTMLElement, finger: Pick<Release, 'speed' | 'since' | 'cancelled'>): { to: 'open' | 'closed'; arrived: Promise<boolean> | null } {
+  const from = placeOf(sheet)
+  const height = sheet.offsetHeight
+  const duration = milliseconds('--duration-sheet-open')
+  const { to, speed } = release({ ...finger, dy: from, height, duration })
+  if (reducedMotion()) return { to, arrived: null }
+  const end = to === 'open' ? 0 : height
+  const timing = { duration, easing: springEasing(speed), fill: 'both' } as const
+  const { colour, opacity } = scrimAt(to === 'open' ? 1 : 0)
+  const moving = sheet.animate([{ translate: `0 ${from}px` }, { translate: `0 ${end}px` }], timing)
+  sprung = { sheet, motions: [moving, document.documentElement.animate([{ backgroundColor: colour }], timing), behind()?.animate([{ opacity }], timing) ?? null] }
+  return {
+    to,
+    arrived: moving.finished.then(
+      () => sprung?.sheet === sheet,
+      () => false,
+    ),
+  }
+}
+
+// Closed by a tap, the scrim fades as the sheet slides away, from wherever it is.
+export function fadeScrim(): void {
+  const { colour, opacity } = scrimAt(0)
+  fades.push(play(document.documentElement, [{ backgroundColor: colour }], { duration: '--duration-scrim', ease: '--ease-release' }))
+  const screen = behind()
+  if (screen !== null) fades.push(play(screen, [{ opacity }], { duration: '--duration-scrim', ease: '--ease-release' }))
 }
 
 // Rows still opening. They stop while a finger is down, so that none moves from under it.

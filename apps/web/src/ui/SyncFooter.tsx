@@ -55,12 +55,12 @@ function MarkIcon({ mark }: { mark: Mark }) {
   )
 }
 
-// 05: three static dots, never pulsing or dimmed (DESIGN §10.21).
+// 05: three dots in a slow wave, never dimmed; still under reduced motion (DESIGN §3 Motion 9, §10.21).
 function Dots() {
   return (
     <span aria-hidden="true" className="flex shrink-0 gap-4">
       {[0, 1, 2].map((i) => (
-        <span key={i} className="size-4 rounded-pill fill-progress" />
+        <span key={i} className="presence-dot size-4 rounded-pill fill-progress" />
       ))}
     </span>
   )

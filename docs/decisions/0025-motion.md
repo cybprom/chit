@@ -1,6 +1,6 @@
 # 0025 — Motion shows cause and effect, built on the platform
 
-**Status:** Accepted, amended 2026-12-17
+**Status:** Accepted, amended 2026-12-17 and 2026-12-18
 **Date:** 2026-12-17
 
 Supersedes the motion half of [0015](0015-web-state.md). Its state half stands.
@@ -260,3 +260,51 @@ up into Recent. It did not arrive, so it cuts.
 **A layout property moves.** The room a row is given is a negative margin running to zero, and the
 list's own height, not a transform. What is below has to move by the same amount, and a row's own
 height stays readable throughout, so a second arrival can go on from the middle of the first.
+
+## Amendment, 2026-12-18: things under the thumb
+
+Motions 7 to 10 are built. What they settled:
+
+**The released sheet is the app's own spring.** `--ease-spring` is a critically damped spring
+whose ω times its duration is 9.25: that fits every stop of the token within 0.001. So a released
+sheet is the same curve started at the finger's speed (`ui/spring.ts`, pure and tested), taking
+`--duration-sheet-open` like a tap's open (no token names a release; a local choice). The speed is
+counted in progress per spring and capped at 9.25, above which the curve passes its end; a property
+test holds that it never does, for any speed. A speed away from where the sheet is going is
+dropped, not carried: the sheet would first go the wrong way. Today's thresholds are unchanged and
+now tested as a pure function.
+
+**Held, it is placed by hand; let go, three things spring together.** While a finger holds it, the
+sheet, the scrim (a mix of `--color-scrim` into `--color-page`) and the screen behind (from
+`behind-sheet`'s opacity to 1) follow how far open it is. Let go, all three run on the one easing.
+A touch on the handle while it springs catches it where it is, with no slop to cross. Only a
+release can be caught: a tap's close runs a pick or a commit at its end. A tap's close while it
+springs slides from where it is, and the scrim now fades with it.
+
+**Handing back to the stylesheet is done with transitions held off.** WebKit runs a transition
+from a hand-set value even when an animation over it ended in the same place, so the sheet jumped
+back under the finger and the screen behind dipped after a close.
+
+**A sheet that is leaving still holds the screen behind.** It is a modal dialog until it closes,
+so a tap behind it during its last 200 to 260ms finishes the close and does not reach the screen.
+This was true of the tap's close before; rule 3 asks otherwise. Not fixed here: closing the dialog
+as it starts to leave means drawing it some other way.
+
+**A key's face dips; the key does not.** The fill moved from the button to a face inside it, so the
+button keeps its 50 and its width, and its ring its radius. Both follow `:active`, as the pressed
+fill did.
+
+**A typed digit rises into its line.** It moves up from one line below while a clip keeps it inside
+its own line, so nothing is drawn under the amount.
+
+**The person's colour is a layer.** Left out of an equal split, their circle rests `--field` with
+the initial in `--initials-ink`, and the colour drains to the bottom; put back, it fills from
+below. Filled is `inset(0)`, not `none`, which does not interpolate.
+
+**The dots.** DESIGN gives the round, 2.4s. Each dot rises and falls on the spring in a quarter of
+it, an eighth after the one before; then all three rest. Those two fractions are local choices. A
+check in the theme's tests holds that the dots and the caret are the only infinite animations.
+
+**Groups after a move.** Each fades in over `--duration-arrive`, placed on the animations' own
+timeline at least 60ms after the last, however close together the joins land and across renders.
+A row is a link from its first frame. Nothing plays on opening or reloading the list.

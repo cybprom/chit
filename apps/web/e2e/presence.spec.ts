@@ -24,9 +24,10 @@ test('someone adding shows on the other phone within a heartbeat, with face and 
   await expect(a.locator(footer)).toHaveText('Up to date')
   await openAdd(t)
   await expect(a.locator(footer)).toHaveText(ADDING, { timeout: HEARTBEAT_MS })
-  // The face is Theo's initial; the dots are three, static, never dimmed (§10.21).
+  // The face is Theo's initial; the dots are three, in a slow wave, never dimmed (§3 Motion 9, §10.21).
   await expect(a.locator(`${footer} [aria-hidden="true"]`).first()).toHaveText('T')
   await expect(a.locator(`${footer} > span[aria-hidden="true"] > span`)).toHaveCount(3)
+  expect(await a.locator(`${footer} .presence-dot`).evaluateAll((dots) => dots.map((d) => d.getAnimations().length))).toEqual([1, 1, 1])
   // Theo's own footer never says Theo is adding.
   await expect(t.locator(footer)).not.toContainText('adding')
   await tap(t, button(t, 'Cancel'))

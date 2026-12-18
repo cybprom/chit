@@ -44,9 +44,10 @@ const go = (group: GroupId) => navigate(groupPath(group))
 
 export const devHook = {
   tab: oneTabTesting,
-  async create(name: string, currency: string, you: string): Promise<GroupId> {
+  // `stay`: on the screen showing, as a group a join brings lands on the list.
+  async create(name: string, currency: string, you: string, { stay = false } = {}): Promise<GroupId> {
     const ledger = await createGroup({ name, currency, member: you })
-    go(ledger.replica.group)
+    if (!stay) go(ledger.replica.group)
     return ledger.replica.group
   },
   async member(name: string): Promise<MemberId> {
