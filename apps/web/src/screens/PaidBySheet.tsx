@@ -44,15 +44,12 @@ function PayerRow({ person, ticked, value, onTick, onType, digits, last }: { per
         <Tick on={ticked} shape="check" />
         <PersonCell id={nameId} lead={<Initials face={person.face} size="dense" />} name={person.name} />
       </button>
-      {ticked && <SmallInput value={value} onChange={onType} labelledBy={nameId} placeholder={amount(0, digits)} />}
+      {ticked && <SmallInput value={value} onChange={onType} labelledBy={nameId} placeholder={amount(0, digits)} decimal={digits > 0} />}
     </li>
   )
 }
 
-function Several({ people, draft, amountMinor, digits, onChange }: { people: readonly SheetPerson[]; draft: Readonly<Record<MemberId, string>>; amountMinor: number; digits: number; onChange: (draft: Readonly<Record<MemberId, string>>) => void }) {
-  const ids = people.map((p) => p.id)
-  const payers = payersOf({ amounts: draft }, amountMinor, ids, digits)
-  const gap = payerGap(payers, amountMinor)
+function Several({ people, draft, digits, onChange }: { people: readonly SheetPerson[]; draft: Readonly<Record<MemberId, string>>; digits: number; onChange: (draft: Readonly<Record<MemberId, string>>) => void }) {
   const tick = (id: MemberId) => {
     if (id in draft) onChange(Object.fromEntries(Object.entries(draft).filter(([key]) => key !== id)))
     else onChange({ ...draft, [id]: '' })
@@ -74,11 +71,18 @@ function Several({ people, draft, amountMinor, digits, onChange }: { people: rea
           />
         ))}
       </ul>
-      <RunningTotal
-        left={[{ figure: amount(amountMinor - gap, digits) }, ' of ', { figure: amount(amountMinor, digits) }, ' paid']}
-        gap={gap === 0 ? null : [{ figure: amount(Math.abs(gap), digits) }, gap > 0 ? ' to go' : ' over']}
-      />
     </>
+  )
+}
+
+// Under the list with the button, so both stay in view over the keypad (DESIGN §3, SHEET FIELD).
+function PaidTotal({ draft, amountMinor, digits, ids }: { draft: Readonly<Record<MemberId, string>>; amountMinor: number; digits: number; ids: readonly MemberId[] }) {
+  const gap = payerGap(payersOf({ amounts: draft }, amountMinor, ids, digits), amountMinor)
+  return (
+    <RunningTotal
+      left={[{ figure: amount(amountMinor - gap, digits) }, ' of ', { figure: amount(amountMinor, digits) }, ' paid']}
+      gap={gap === 0 ? null : [{ figure: amount(Math.abs(gap), digits) }, gap > 0 ? ' to go' : ' over']}
+    />
   )
 }
 
@@ -109,10 +113,17 @@ export function PaidBySheet({ people, payers, amountMinor, digits, onPick, onClo
       returnTo={returnTo}
       tall={several}
       back={several ? () => setSeveral(false) : undefined}
-      footer={several ? <UsePayers draft={draft} amountMinor={amountMinor} digits={digits} ids={people.map((p) => p.id)} onPick={onPick} /> : undefined}
+      footer={
+        several ? (
+          <>
+            <PaidTotal draft={draft} amountMinor={amountMinor} digits={digits} ids={people.map((p) => p.id)} />
+            <UsePayers draft={draft} amountMinor={amountMinor} digits={digits} ids={people.map((p) => p.id)} onPick={onPick} />
+          </>
+        ) : undefined
+      }
     >
       {several ? (
-        <Several people={people} draft={draft} amountMinor={amountMinor} digits={digits} onChange={setDraft} />
+        <Several people={people} draft={draft} digits={digits} onChange={setDraft} />
       ) : (
         <>
           <SheetList

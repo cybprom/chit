@@ -3,7 +3,9 @@
 // <dialog>, so focus stays inside, Escape closes it and focus returns to its opener.
 import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
+import type { Key } from '../screens/add-expense-model.ts'
 import { Check, ChevronLeft, Search } from './icons.tsx'
+import { Keypad } from './Keypad.tsx'
 import { listItem } from './ListSection.tsx'
 import { catchSheet, endStep, fadeScrim, holdSheet, letGo, reducedMotion, resizeSheet, restSheet, sheetHeight, stepSheet } from './motion.ts'
 import { give } from './spring.ts'
@@ -22,6 +24,16 @@ export const useSheetClose = () => useContext(Close)
 type Change = (apply: () => void, step?: 'forward' | 'back') => void
 const SheetChange = createContext<Change>((apply) => apply())
 export const useSheetChange = () => useContext(SheetChange)
+
+// A field that types on the sheet's keypad, not the phone's (DESIGN §3, SHEET FIELD): while it
+// takes input the keypad is up; a key changes its text as typing would.
+export type KeyField = { readonly input: HTMLInputElement; readonly onChange: (text: string) => void; readonly decimal: boolean }
+type Keys = { readonly focus: (field: KeyField) => void; readonly blur: () => void }
+const SheetKeys = createContext<Keys>({ focus: () => undefined, blur: () => undefined })
+export const useSheetKeys = () => useContext(SheetKeys)
+
+// The caller keeps the text to what the keypad could type, so a key only appends or deletes.
+const keyed = (text: string, key: Key): string => (key === 'del' ? text.slice(0, -1) : text + key)
 
 // A picture of the content that is leaving, where it is: inert, unnamed, its ids gone, scrolled
 // as it was.
@@ -54,6 +66,10 @@ function useBehind() {
       })
   }, [])
 }
+
+// ms: at most this long for a press that never clicks (slid off the key) to hold the keypad
+// up (local choice).
+const PRESS = 1000
 
 const SLOP = 4 // px: less is a tap, so Cancel stays a button (local choice, DESIGN §10)
 
@@ -161,6 +177,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
   const titleId = useId()
   const { dismiss, drag } = useDismiss(dialog)
   const content = useRef<HTMLDivElement>(null)
+  const outside = useRef(false)
   const change: Change = (apply, step) => {
     const sheet = dialog.current
     const shown = content.current
@@ -173,6 +190,30 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
     if (leaving !== null) stepSheet(sheet, shown, leaving, step === 'forward')
   }
   useLayoutEffect(() => endStep, [])
+  const [typing, setTyping] = useState<KeyField | null>(null)
+  // Touching a key can take focus from the field on a phone, whatever the key's pointerdown does:
+  // that blur leaves the keypad up, and the key gives the field its focus back.
+  const pressing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const press = () => {
+    if (pressing.current !== null) clearTimeout(pressing.current)
+    pressing.current = setTimeout(() => {
+      pressing.current = null
+    }, PRESS)
+  }
+  const keys: Keys = { focus: setTyping, blur: () => pressing.current === null && setTyping(null) }
+  const onKey = (key: Key) => {
+    // The click comes after the press's blur: from here a blur is the field's own again.
+    if (pressing.current !== null) clearTimeout(pressing.current)
+    pressing.current = null
+    if (typing === null) return
+    if (document.activeElement !== typing.input) typing.input.focus({ preventScroll: true })
+    typing.onChange(keyed(typing.input.value, key))
+  }
+  // The keypad takes room from the list; the row being typed stays in sight.
+  // Braced: Chromium's scrollIntoView now returns a promise, which React would take for a cleanup.
+  useLayoutEffect(() => {
+    typing?.input.closest('li')?.scrollIntoView({ block: 'nearest' })
+  }, [typing])
   useBehind()
   useLayoutEffect(trackVisibleArea, [])
   // Any sheet a keyboard can open over takes the fixed height (DESIGN §3, SHEET FIELD).
@@ -207,13 +248,19 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
         event.preventDefault()
         dismiss()
       }}
-      // A tap outside the sheet lands on the dialog itself, behind the panel.
-      onClick={(event) => event.target === event.currentTarget && dismiss()}
+      // A tap outside the sheet lands on the dialog itself, behind the panel. Pressed there too:
+      // a press whose content moved away under the finger (the keypad rising) clicks the dialog.
+      onPointerDown={(event) => {
+        outside.current = event.target === event.currentTarget
+      }}
+      onClick={(event) => event.target === event.currentTarget && outside.current && dismiss()}
       className={`sheet-motion sheet-above-keyboard inset-x-0 top-auto m-0 mx-auto ${typed ? 'sheet-typed' : tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col overflow-hidden rounded-t-sheet bg-surface text-ink`}
     >
       <Close.Provider value={dismiss}>
         <SheetChange.Provider value={change}>
-        <div className="flex min-h-0 flex-1 flex-col gap-14 px-20 pt-10 pb-28">
+        <SheetKeys.Provider value={keys}>
+        {/* With the keypad up the actions end 20 above it, as on the form (06-add-expense-typing). */}
+        <div className={`flex min-h-0 flex-1 flex-col gap-14 px-20 pt-10 ${typing === null ? 'pb-28' : 'pb-20'}`}>
           {/* The grabber and the title row are the handle: dragged down, the sheet follows. */}
           <div data-sheet-handle onPointerDown={drag} className="-mx-20 -mt-10 flex touch-none select-none flex-col gap-14 px-20 pt-10">
             {/* The grabber, 36 × 5 --line radius 3; no spacing token for either (DESIGN §10.28). */}
@@ -246,6 +293,10 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
             {footer}
           </div>
         </div>
+        <div className="contents" onPointerDownCapture={press}>
+          <Keypad open={typing !== null} decimal={typing?.decimal ?? true} onKey={onKey} />
+        </div>
+        </SheetKeys.Provider>
         </SheetChange.Provider>
       </Close.Provider>
     </dialog>,

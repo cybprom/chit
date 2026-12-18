@@ -17,6 +17,7 @@ import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
 import { byKeyboard } from '../ui/modality.ts'
 import { typeIn } from '../ui/motion.ts'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
+import { Caret } from '../ui/Caret.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -59,16 +60,6 @@ const STEP_DOWN_FROM_DIGITS = 8
 
 // The keypad stays where it is under a sheet; only the description puts it away.
 type Picking = 'currency' | 'rate' | 'when' | 'payer' | 'split' | null
-
-// The caret, 3 wide, radius 2, blinking while the keypad types into the amount; no spacing
-// token for either (DESIGN §10.28).
-function Caret() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 3 52" width="3" height="52" className="caret-blink shrink-0 fill-current text-ink">
-      <rect width="3" height="52" rx="2" />
-    </svg>
-  )
-}
 
 // A row of the details list (06-add-expense-*): its label, the value, a chevron; it opens a sheet.
 // `wrap`: a value that is a sentence wraps rather than being cut (DESIGN §3 Long content).

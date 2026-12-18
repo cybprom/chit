@@ -110,7 +110,18 @@ function Equally({ people, me, draft, shares, digits, onChange }: { people: read
   )
 }
 
-function ByAmount({ people, me, draft, amountMinor, digits, onChange }: { people: readonly SheetPerson[]; me: MemberId; draft: SplitDraft; amountMinor: number; digits: number; onChange: (draft: SplitDraft) => void }) {
+function ByAmount({ people, draft, digits, onChange }: { people: readonly SheetPerson[]; draft: SplitDraft; digits: number; onChange: (draft: SplitDraft) => void }) {
+  return (
+    <ul>
+      {people.map((p, i) => (
+        <AmountRow key={p.id} person={p} last={i === people.length - 1} value={draft.amounts[p.id] ?? ''} placeholder={amount(0, digits)} decimal={digits > 0} onType={(text) => onChange({ ...draft, amounts: { ...draft.amounts, [p.id]: typed(text, digits) } })} />
+      ))}
+    </ul>
+  )
+}
+
+// Under the list with Done, so both stay in view over the keypad (DESIGN §3, SHEET FIELD).
+function AmountTotal({ people, me, draft, amountMinor, digits, onChange }: { people: readonly SheetPerson[]; me: MemberId; draft: SplitDraft; amountMinor: number; digits: number; onChange: (draft: SplitDraft) => void }) {
   const ids = people.map((p) => p.id)
   const gap = splitGap(splitInput(draft, ids, digits), amountMinor)
   const blanks = blanksOf(draft, ids, digits)
@@ -123,28 +134,21 @@ function ByAmount({ people, me, draft, amountMinor, digits, onChange }: { people
         : ['Split the ', left, ` between the ${count(blanks.length)} left blank`]
       : null
   return (
-    <>
-      <ul>
-        {people.map((p, i) => (
-          <AmountRow key={p.id} person={p} last={i === people.length - 1} value={draft.amounts[p.id] ?? ''} placeholder={amount(0, digits)} onType={(text) => onChange({ ...draft, amounts: { ...draft.amounts, [p.id]: typed(text, digits) } })} />
-        ))}
-      </ul>
-      <RunningTotal
-        left={[{ figure: amount(amountMinor - gap, digits) }, ' of ', { figure: amount(amountMinor, digits) }, ' assigned']}
-        gap={gap === 0 ? null : [left, gap > 0 ? ' to go' : ' over']}
-      >
-        <Progress done={amountMinor > 0 ? (amountMinor - gap) / amountMinor : 0} />
-        {fill !== null && (
-          <button type="button" onClick={() => onChange(fillBlanks(draft, ids, amountMinor, digits))} className="focus-ring min-h-tap self-start text-left type-section-label text-ink">
-            <Sentence parts={fill} />
-          </button>
-        )}
-      </RunningTotal>
-    </>
+    <RunningTotal
+      left={[{ figure: amount(amountMinor - gap, digits) }, ' of ', { figure: amount(amountMinor, digits) }, ' assigned']}
+      gap={gap === 0 ? null : [left, gap > 0 ? ' to go' : ' over']}
+    >
+      <Progress done={amountMinor > 0 ? (amountMinor - gap) / amountMinor : 0} />
+      {fill !== null && (
+        <button type="button" onClick={() => onChange(fillBlanks(draft, ids, amountMinor, digits))} className="focus-ring min-h-tap self-start text-left type-section-label text-ink">
+          <Sentence parts={fill} />
+        </button>
+      )}
+    </RunningTotal>
   )
 }
 
-function AmountRow({ person, last, value, placeholder, onType, aside, suffix }: { person: SheetPerson; last: boolean; value: string; placeholder: string; onType: (text: string) => void; aside?: string | undefined; suffix?: string }) {
+function AmountRow({ person, last, value, placeholder, onType, aside, suffix, decimal = true }: { person: SheetPerson; last: boolean; value: string; placeholder: string; onType: (text: string) => void; aside?: string | undefined; suffix?: string; decimal?: boolean }) {
   const nameId = useId()
   return (
     <li className={`flex min-h-tap items-center gap-10 px-4 ${listItem(last)}`}>
@@ -154,41 +158,43 @@ function AmountRow({ person, last, value, placeholder, onType, aside, suffix }: 
           <span className="type-figure-plain">{aside}</span>
         </span>
       )}
-      <SmallInput value={value} onChange={onType} labelledBy={nameId} placeholder={placeholder} suffix={suffix} />
+      <SmallInput value={value} onChange={onType} labelledBy={nameId} placeholder={placeholder} suffix={suffix} decimal={decimal} />
     </li>
   )
 }
 
 function ByPercent({ people, draft, amountMinor, digits, shares, onChange }: { people: readonly SheetPerson[]; draft: SplitDraft; amountMinor: number; digits: number; shares: readonly Share[] | null; onChange: (draft: SplitDraft) => void }) {
-  const ids = people.map((p) => p.id)
-  const gap = splitGap(splitInput(draft, ids, digits), amountMinor)
   // Until it comes to 100% the core has no split to give; each row then shows its share
   // rounded down, worked in integers.
   const rough = (bp: number): number => Math.floor((amountMinor * bp) / WHOLE)
   return (
-    <>
-      <ul>
-        {people.map((p, i) => {
-          const bp = percentOf(draft.percents[p.id] ?? '')
-          return (
-            <AmountRow
-              key={p.id}
-              person={p}
-              last={i === people.length - 1}
-              value={draft.percents[p.id] ?? ''}
-              placeholder="0"
-              suffix="%"
-              aside={bp > 0 ? amount(shareOf(shares, p.id) ?? rough(bp), digits) : undefined}
-              onType={(text) => onChange({ ...draft, percents: { ...draft.percents, [p.id]: typedPercent(text) } })}
-            />
-          )
-        })}
-      </ul>
-      <RunningTotal
-        left={[{ figure: `${percentText(WHOLE - gap)}%` }, ' of ', { figure: amount(amountMinor, digits) }]}
-        gap={gap === 0 ? null : [{ figure: `${percentText(Math.abs(gap))}%` }, gap > 0 ? ' to go' : ' over']}
-      />
-    </>
+    <ul>
+      {people.map((p, i) => {
+        const bp = percentOf(draft.percents[p.id] ?? '')
+        return (
+          <AmountRow
+            key={p.id}
+            person={p}
+            last={i === people.length - 1}
+            value={draft.percents[p.id] ?? ''}
+            placeholder="0"
+            suffix="%"
+            aside={bp > 0 ? amount(shareOf(shares, p.id) ?? rough(bp), digits) : undefined}
+            onType={(text) => onChange({ ...draft, percents: { ...draft.percents, [p.id]: typedPercent(text) } })}
+          />
+        )
+      })}
+    </ul>
+  )
+}
+
+function PercentTotal({ people, draft, amountMinor, digits }: { people: readonly SheetPerson[]; draft: SplitDraft; amountMinor: number; digits: number }) {
+  const gap = splitGap(splitInput(draft, people.map((p) => p.id), digits), amountMinor)
+  return (
+    <RunningTotal
+      left={[{ figure: `${percentText(WHOLE - gap)}%` }, ' of ', { figure: amount(amountMinor, digits) }]}
+      gap={gap === 0 ? null : [{ figure: `${percentText(Math.abs(gap))}%` }, gap > 0 ? ' to go' : ' over']}
+    />
   )
 }
 
@@ -221,10 +227,17 @@ export function SplitSheet({ people, me, draft: initial, amountMinor, digits, pr
         : assignCommand(gap, (n) => (draft.mode === 'percent' ? `${percentText(n)}%` : amount(n, digits)), done)
   const title = amountMinor > 0 ? <Sentence parts={['Split ', { figure: amount(amountMinor, digits) }]} /> : 'Split'
   return (
-    <SheetFrame title={title} onClose={onClose} returnTo={returnTo} tall footer={<DoneButton command={command} onDone={() => onDone(draft)} />}>
+    <SheetFrame title={title} onClose={onClose} returnTo={returnTo} tall footer={
+        <>
+          {draft.mode === 'exact' && <AmountTotal people={people} me={me} draft={draft} amountMinor={amountMinor} digits={digits} onChange={setDraft} />}
+          {draft.mode === 'percent' && <PercentTotal people={people} draft={draft} amountMinor={amountMinor} digits={digits} />}
+          <DoneButton command={command} onDone={() => onDone(draft)} />
+        </>
+      }
+    >
       <Modes value={draft.mode} onChange={(mode) => setDraft({ ...draft, mode })} />
       {draft.mode === 'equal' && <Equally people={people} me={me} draft={draft} shares={shares} digits={digits} onChange={setDraft} />}
-      {draft.mode === 'exact' && <ByAmount people={people} me={me} draft={draft} amountMinor={amountMinor} digits={digits} onChange={setDraft} />}
+      {draft.mode === 'exact' && <ByAmount people={people} draft={draft} digits={digits} onChange={setDraft} />}
       {draft.mode === 'percent' && <ByPercent people={people} draft={draft} amountMinor={amountMinor} digits={digits} shares={shares} onChange={setDraft} />}
     </SheetFrame>
   )

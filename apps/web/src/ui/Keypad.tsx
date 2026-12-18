@@ -27,7 +27,8 @@ export function Keypad({ open, onKey, decimal }: { open: boolean; onKey: (key: K
     }
   }, [open])
   // Reduced motion: gone at once, with no closing frame (DESIGN §3 Motion).
-  if (!mounted || (!open && matchMedia('(prefers-reduced-motion: reduce)').matches)) return null
+  // Open, it is there in the same commit, so what makes room for it can measure it.
+  if (!(open || mounted) || (!open && matchMedia('(prefers-reduced-motion: reduce)').matches)) return null
   return (
     <div
       ref={tray}
@@ -46,6 +47,7 @@ export function Keypad({ open, onKey, decimal }: { open: boolean; onKey: (key: K
             aria-label={key === 'del' ? 'Delete' : key === '.' ? 'Decimal point' : undefined}
             // Keep focus where it is, so the amount stays the field taking input.
             onPointerDown={(event) => event.preventDefault()}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => onKey(key)}
             className="group focus-ring flex h-key rounded-key type-keypad text-ink"
           >

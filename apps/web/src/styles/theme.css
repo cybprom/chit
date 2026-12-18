@@ -194,6 +194,10 @@
 /* Inactive labels, future days, empty amounts: 3:1, assertion 24. Not text-inactive,
    which --color-inactive already generates and would win. */
 @utility text-placeholder { color: var(--placeholder); }
+/* A field the keypad types into shows its text and caret in a picture over it (DESIGN §3,
+   SHEET FIELD, Amount caret): the field's own text, placeholder and caret stay, unseen, for a
+   hardware keyboard and a screen reader. The phone's caret drifts in a scrolling list. */
+@utility field-under-picture { color: transparent; caret-color: transparent; &::placeholder { color: transparent; } }
 
 /* Its two jobs, the confirm outline and the typing field, are both 1.5px (DESIGN §3 States),
    and Tailwind has no fractional border width. */

@@ -1,6 +1,8 @@
 // Pieces of the form sheets (06-add-expense-split-equally, -exact-left-to-assign,
 // -percentage, -sheet-several-payers).
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Caret } from './Caret.tsx'
+import { useSheetKeys } from './Sheet.tsx'
 import { Check } from './icons.tsx'
 import { type Segment, Sentence } from './Words.tsx'
 
@@ -38,21 +40,68 @@ export function SmallInput({
   labelledBy,
   placeholder,
   suffix,
-}: { value: string; onChange: (text: string) => void; labelledBy: string; placeholder: string; suffix?: string | undefined }) {
+  decimal = true,
+}: { value: string; onChange: (text: string) => void; labelledBy: string; placeholder: string; suffix?: string | undefined; decimal?: boolean }) {
+  const keys = useSheetKeys()
+  const latest = useRef(onChange)
+  latest.current = onChange
+  const [typing, setTyping] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  // The keypad types at the end, as on the amount: a tap or an arrow that moves the field's caret
+  // puts it back there.
+  useEffect(() => {
+    const field = input.current
+    if (!typing || field === null) return
+    const atEnd = () => {
+      const end = field.value.length
+      if (document.activeElement === field && (field.selectionStart !== end || field.selectionEnd !== end)) field.setSelectionRange(end, end)
+    }
+    atEnd()
+    document.addEventListener('selectionchange', atEnd)
+    return () => document.removeEventListener('selectionchange', atEnd)
+  }, [typing])
   return (
     <span
       data-field
       className={`flex shrink-0 items-center gap-4 rounded-input-sm border border-field bg-field ${suffix === undefined ? 'px-10' : 'px-8'} w-1/4 field-typing focus-within:bg-surface`}
     >
-      <input
-        inputMode="decimal"
-        autoComplete="off"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-labelledby={labelledBy}
-        placeholder={placeholder}
-        className="min-h-tap w-full min-w-0 text-right text-ink caret-ink outline-none focus-visible:outline-none type-row-figure placeholder-quiet"
-      />
+      {/* Typed on the sheet's keypad: a hardware keyboard and a screen reader still type here; the phone's keyboard never opens (DESIGN §3, SHEET FIELD). */}
+      <span className="relative flex min-w-0 flex-1">
+        <input
+          inputMode="none"
+          autoComplete="off"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onFocus={(event) => {
+            setTyping(true)
+            keys.focus({ input: event.currentTarget, onChange: (text) => latest.current(text), decimal })
+          }}
+          onBlur={() => {
+            setTyping(false)
+            keys.blur()
+          }}
+          ref={input}
+          aria-labelledby={labelledBy}
+          placeholder={placeholder}
+          className={`min-h-tap w-full min-w-0 text-right outline-none focus-visible:outline-none type-row-figure ${typing ? 'field-under-picture' : 'text-ink caret-ink placeholder-quiet'}`}
+        />
+        {/* Before the placeholder while nothing is typed, after the digits once they are (Amount caret). */}
+        {typing && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-end overflow-hidden type-row-figure">
+            {value === '' ? (
+              <>
+                <Caret line />
+                <span className="text-placeholder">{placeholder}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-ink">{value}</span>
+                <Caret line key={value} />
+              </>
+            )}
+          </span>
+        )}
+      </span>
       {suffix !== undefined && <span className="type-row-figure text-ink-secondary">{suffix}</span>}
     </span>
   )
