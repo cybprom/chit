@@ -9,6 +9,7 @@ import { amount } from '../format.ts'
 import { Command } from '../ui/Command.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { pop } from '../ui/motion.ts'
+import { RollingAmount } from '../ui/RollingAmount.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { SheetFrame, useSheetChange, useSheetClose } from '../ui/Sheet.tsx'
 import { PersonCell, Progress, Segments, SmallInput, RunningTotal } from '../ui/SheetParts.tsx'
@@ -71,12 +72,14 @@ function Equally({ people, me, draft, shares, digits, onChange }: { people: read
       <ul>
         {people.map((p, i) => {
           const on = !draft.left.includes(p.id)
-          const share = shareOf(shares, p.id)
+          const share = amount(shareOf(shares, p.id) ?? 0, digits)
           return (
             <li key={p.id} className={listItem(i === people.length - 1)}>
+              {/* Named as its words read at rest: a rolling share is columns, which a name from content would spell out. */}
               <button
                 type="button"
                 aria-pressed={on}
+                aria-label={`${p.name} ${on ? share : 'Left out'}`}
                 onClick={(event) => {
                   pop(event.currentTarget.querySelector('[data-initials]'))
                   toggle(p.id)
@@ -85,9 +88,10 @@ function Equally({ people, me, draft, shares, digits, onChange }: { people: read
               >
                 <Tick on={on} shape="circle" />
                 <PersonCell lead={<Initials face={p.face} size="dense" empty={!on} />} name={p.name} quiet={!on} />
+                {/* The others' shares roll to their new figures; this one's comes and goes whole (DESIGN §3 Motion 12). */}
                 {on ? (
                   <span className="shrink-0 type-secondary text-ink">
-                    <span className="type-figure-plain">{amount(share ?? 0, digits)}</span>
+                    <RollingAmount amount={share} from={share} className="block type-figure-plain" />
                   </span>
                 ) : (
                   <span className="shrink-0 type-secondary text-ink-secondary">Left out</span>

@@ -3,7 +3,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { springEasing } from '../src/ui/spring.ts'
 import { test } from './fixtures.ts'
-import { motionDuring, offReduced, slowed } from './motion.ts'
+import { motionDuring, offReduced, played, slowed } from './motion.ts'
 import { LISBON, ready, seed } from './seed.ts'
 import { boxOf, hold, tap, tapNow, typeInto } from './touch.ts'
 
@@ -303,6 +303,109 @@ test.describe('a person toggled in a split (DESIGN §3 Motion 7)', () => {
     await openSplit(page)
     expect(offReduced(await motionDuring(page, () => person(page, /^Theo B\./).click()))).toEqual([])
     await expect(level(page, /^Theo B\./)).toHaveCSS('clip-path', 'inset(100% 0px 0px)')
+  })
+})
+
+test.describe('shares re-deal (DESIGN §3 Motion 12)', () => {
+  const person = (page: Page, name: RegExp) => sheet(page).getByRole('button', { name })
+  // Each person's share as it reads, or "Left out".
+  const shares = (page: Page) => sheet(page).locator('ul button[aria-pressed]').evaluateAll((els) => els.map((el) => el.lastElementChild?.textContent ?? ''))
+  const rolled = async (page: Page) => (await played(page)).filter((p) => p.kind === 'roll').map((p) => `${p.was}>${p.now}`)
+  const still = (page: Page) => expect(sheet(page).locator('.roll')).toHaveCount(0, { timeout: 20_000 })
+  // Who gets the odd cent goes by member id, which each seed draws afresh.
+  const THIRDS = ['3.33', '3.33', '3.34']
+  const thirds = async (page: Page) => {
+    const now = await shares(page)
+    return [...now.slice(0, 3)].sort().concat(now.slice(3))
+  }
+  const finish = async (page: Page) => {
+    await page.evaluate(() => {
+      // Not the caret, which blinks for as long as it shows.
+      for (const a of document.getAnimations()) if (!(a instanceof CSSTransition) && a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) a.finish()
+    })
+    await still(page)
+  }
+
+  // Four of us share 10.00: 2.50 each.
+  async function openSplit(page: Page, times: number): Promise<void> {
+    await slowed(page, times)
+    await openForm(page)
+    for (const name of ['1', '0']) await key(page, name).click()
+    await page.locator('main li button', { hasText: /^Split/ }).click()
+    await settled(sheet(page))
+    await finish(page)
+    await played(page)
+  }
+
+  test('the others’ shares roll, changed digits only, the odd cent with them; the toggled one and the words do not', async ({ page }) => {
+    await openSplit(page, 40)
+    expect(await shares(page)).toEqual(['2.50', '2.50', '2.50', '2.50'])
+    await person(page, /^Theo B\./).click()
+    // The new figures are the text from the first frame: that is what a screen reader is given.
+    expect(await thirds(page)).toEqual([...THIRDS, 'Left out'])
+    const cent = sheet(page).locator('ul button[aria-pressed]', { hasText: '3.34' })
+    await expect(cent).toHaveAccessibleName(`${await cent.locator('.truncate').textContent()} 3.34`)
+    await expect(person(page, /^Theo B\./)).toHaveAccessibleName('Theo B. Left out')
+    await expect(sheet(page)).toContainText('3 of 4 sharing')
+    await expect(sheet(page).locator('.roll')).toHaveCount(3)
+    const plays = await played(page)
+    expect(plays.filter((p) => p.kind === 'words'), 'the words change at once').toEqual([])
+    expect(plays.filter((p) => p.kind === 'roll').map((p) => `${p.was}>${p.now}`).sort()).toEqual(['0>3', '0>4', '0>3', '2>3', '2>3', '2>3', '5>3', '5>3', '5>3'].sort())
+    await finish(page)
+    expect(await thirds(page)).toEqual([...THIRDS, 'Left out'])
+
+    // Back in: his share comes back as it is, and only the others roll.
+    await person(page, /^Theo B\./).click()
+    expect(await shares(page)).toEqual(['2.50', '2.50', '2.50', '2.50'])
+    await expect(sheet(page).locator('.roll')).toHaveCount(3)
+    await expect(person(page, /^Theo B\./).locator('.roll')).toHaveCount(0)
+    await finish(page)
+  })
+
+  test('ten quick toggles, each in the middle of the last roll, end on the right shares', async ({ page }) => {
+    await openSplit(page, 20)
+    const order = ['Theo', 'Maya', 'Inés', 'Theo', 'Maya', 'Theo', 'Inés', 'Maya', 'Theo', 'Inés']
+    for (const name of order) await tapNow(page, person(page, new RegExp(`^${name} `)))
+    // Theo in, Maya and Inés out: Aleks and Theo halve it.
+    expect(await shares(page)).toEqual(['5.00', 'Left out', 'Left out', '5.00'])
+    expect((await rolled(page)).length).toBeGreaterThan(0)
+    await still(page)
+    expect(await shares(page)).toEqual(['5.00', 'Left out', 'Left out', '5.00'])
+    // What shows, not only the text: every digit is at rest in its own place.
+    const drawn = await sheet(page).locator('ul button[aria-pressed] > :last-child').evaluateAll((els) => els.map((el) => el.querySelector('[data-was]') === null))
+    expect(drawn).toEqual([true, true, true, true])
+  })
+
+  test('a tap in the middle of a roll does its job: Done closes the sheet with the split as shown', async ({ page }) => {
+    await openSplit(page, 100)
+    await person(page, /^Maya O\./).click()
+    await expect(sheet(page).locator('.roll').first()).toBeVisible()
+    await tapNow(page, sheet(page).getByRole('button', { name: 'Done', exact: true }))
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(page.locator('main li button', { hasText: /^Split/ })).toContainText('Equally, 3 of 4')
+  })
+
+  test('nothing rolls on opening the sheet, changing mode and back, or reopening it', async ({ page }) => {
+    await openSplit(page, 1)
+    await person(page, /^Theo B\./).click()
+    await still(page)
+    await played(page)
+    await sheet(page).getByRole('button', { name: 'By amount', exact: true }).click()
+    await sheet(page).getByRole('button', { name: 'Equally', exact: true }).click()
+    await sheet(page).getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(sheet(page)).toHaveCount(0)
+    await page.locator('main li button', { hasText: /^Split/ }).click()
+    await settled(sheet(page))
+    expect(await thirds(page)).toEqual([...THIRDS, 'Left out'])
+    expect(await rolled(page)).toEqual([])
+  })
+
+  test('under reduced motion the new shares, at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openSplit(page, 1)
+    expect(offReduced(await motionDuring(page, () => person(page, /^Theo B\./).click()))).toEqual([])
+    expect(await thirds(page)).toEqual([...THIRDS, 'Left out'])
+    expect(await rolled(page)).toEqual([])
   })
 })
 

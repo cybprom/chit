@@ -324,14 +324,15 @@
 
 /* The rolling total (DESIGN §3 Motion 1), only while it rolls. The window clips; the strip
    slides when the number of digits changes; each column carries its old digits above its
-   new one, and a digit that has gone keeps its width until the strip has closed over it. */
+   new one, and a digit that has gone keeps its width until the strip has closed over it. The
+   old digits have empty alternative text: a name made from the content never includes them. */
 @utility roll { overflow: hidden; white-space: nowrap; }
 @utility roll-strip { display: block; width: max-content; }
 @utility roll-column {
   display: inline-block;
   position: relative;
-  &::before { content: attr(data-was); position: absolute; left: 0; bottom: 100%; white-space: pre; }
-  &[data-gone]::after { content: attr(data-gone); visibility: hidden; }
+  &::before { content: attr(data-was) / ""; position: absolute; left: 0; bottom: 100%; white-space: pre; }
+  &[data-gone]::after { content: attr(data-gone) / ""; visibility: hidden; }
 }
 
 /* The presence dots (DESIGN §3 Motion 9): each rises 2px and falls on the spring, in turn, then
