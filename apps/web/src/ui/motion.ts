@@ -221,6 +221,44 @@ export function growInto({ chosen, others, before }: Cards, change: () => boolea
   })
 }
 
+// What you sent travels (DESIGN §3 Motion 11): `change` opens the balance, where the card of the
+// claim just written grows out of the plan's Your move card. Under reduced motion the balance's
+// content fades in. The claim is already written, and `change` always runs.
+export function carry(card: Element, claim: string, change: () => void): void {
+  const waiting = () => document.querySelector(`main [data-claim="${CSS.escape(claim)}"]`)
+  if (reducedMotion() || typeof document.startViewTransition !== 'function') {
+    change()
+    const screen = document.querySelector('main [data-scroller]')
+    if (reducedMotion() && screen !== null) once(play(screen, FADE_IN, { duration: '--duration-reduced', ease: '--ease-release', reduced: true }))
+    return
+  }
+  const was = hidden(card)
+  changeScreen({
+    was: (name) => name(card, 'sent'),
+    change: () => {
+      change()
+      return true
+    },
+    is: (name) => {
+      const found = waiting()
+      name(found, 'sent')
+      return found !== null
+    },
+    move: (part) => {
+      const found = waiting()
+      if (found === null) return
+      const is = hidden(found)
+      part('group(sent)', [
+        { clipPath: `inset(${was.top}px 0 ${was.bottom}px 0 round ${token('--radius-move-card')})` },
+        { clipPath: `inset(${is.top}px 0 ${is.bottom}px 0 round ${token('--radius-row')})` },
+      ])
+      // One after the other, as a chosen version's: two cards' words are never read through each other.
+      part('old(sent)', [{ opacity: 1 }, { opacity: 0, offset: 0.4 }, { opacity: 0 }], '--ease-release')
+      part('new(sent)', [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], '--ease-release')
+    },
+  })
+}
+
 // How words sit in their box: what the scroller hides of it, the size of their type, how far down
 // the first line starts, and how long they are when they are whole on one line.
 function setting(element: Element) {

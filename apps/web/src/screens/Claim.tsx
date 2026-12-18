@@ -68,6 +68,7 @@ export function ClaimCards({ cards, replica, onPutBack }: { cards: readonly Clai
     return (
       <section
         key={`${card.kind}:${card.payment}`}
+        data-claim={card.payment}
         aria-label={textOf(card.title)}
         className={`flex flex-col gap-14 rounded-row p-16 ${card.signal ? signalWash(card.signal) : 'border border-line bg-surface'}`}
       >

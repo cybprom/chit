@@ -637,6 +637,118 @@ test.describe('the plan simplifies', () => {
   })
 })
 
+test.describe('what you sent travels', () => {
+  const sent = (page: Page) => button(page, 'I’ve sent Nkem 22.20')
+  const waiting = (page: Page) => page.locator('main [data-claim]')
+  const captured = (page: Page) =>
+    page.evaluate(() => [...new Set(document.getAnimations().flatMap((a) => (a.effect as KeyframeEffect).pseudoElement?.match(/^::view-transition-group\((.*)\)$/)?.[1] ?? []))].sort())
+  // From the first frame the balance shows: what is on it, once per change.
+  const watch = (page: Page) =>
+    page.evaluate(() => {
+      const frames: string[] = []
+      ;(window as unknown as { frames: string[] }).frames = frames
+      const look = () => {
+        const title = document.querySelector('h1')?.textContent ?? 'BLANK'
+        const button = [...document.querySelectorAll('button')].some((b) => b.textContent?.startsWith('I’ve sent'))
+        const card = document.querySelector('main [data-claim]')?.textContent ?? ''
+        const now = `${title}${button ? ' + I’ve sent' : ''}${card ? ` + ${card}` : ''}`
+        if (frames.at(-1) !== now) frames.push(now)
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+  const seen = (page: Page) => page.evaluate(() => (window as unknown as { frames: string[] }).frames)
+  async function onPlan(page: Page, times: number) {
+    await slowed(page, times)
+    await seed(page, SKI_HOUSE)
+    await finish(page)
+    await button(page, 'Pay Nkem 22.20').click()
+    await expect(page.locator('h1')).toHaveText('Settle up')
+    await finish(page)
+    await played(page)
+  }
+
+  test('the Your move card becomes the waiting card on the balance, 280ms; the claim is written first and the button is gone at once', async ({ page }) => {
+    await onPlan(page, 40)
+    await watch(page)
+    await sent(page).click()
+    await expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    await expect.poll(() => captured(page)).toEqual(['sent'])
+    const timing = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => (a.effect as KeyframeEffect).pseudoElement === '::view-transition-group(sent)')
+        .map((a) => Math.round(Number(a.effect?.getTiming().duration) / 40)),
+    )
+    expect(new Set(timing)).toEqual(new Set([280]))
+    // The new screen is real under the picture: its card, and no button.
+    await expect(waiting(page)).toContainText('on its way to Nkem')
+    await expect(sent(page)).toHaveCount(0)
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) if (!(a instanceof CSSTransition)) a.finish()
+    })
+    await expect.poll(() => captured(page)).toEqual([])
+    const frames = await seen(page)
+    expect(frames[0]).toMatch(/^Settle up \+ I’ve sent$/)
+    // Its first frame already has the card, written before anything moved, and no button.
+    expect(frames.slice(1).every((f) => f.startsWith('Ski house, Jan') && !f.includes('I’ve sent') && f.includes('on its way to Nkem')), frames.join(' | ')).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('view-transition-name') + [...document.querySelectorAll('[style*="view-transition-name"]')].length)).toBe('0')
+  })
+
+  test('a tap in the middle does its job, and a touch ends it', async ({ page }) => {
+    await onPlan(page, 60)
+    await sent(page).click()
+    await expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    await expect.poll(() => captured(page)).toEqual(['sent'])
+    await tapNow(page, button(page, 'Add'))
+    await expect(page.locator('[data-keypad]')).toBeVisible()
+    await expect.poll(() => captured(page)).toEqual([])
+  })
+
+  test('a refused claim plays nothing: the plan stays, its button still there', async ({ page }) => {
+    await onPlan(page, 40)
+    await page.evaluate(() => {
+      const refuse = () => {
+        throw new DOMException('refused', 'UnknownError')
+      }
+      IDBObjectStore.prototype.put = refuse
+      IDBObjectStore.prototype.add = refuse
+    })
+    await sent(page).click()
+    await page.waitForTimeout(1_000)
+    await expect(page.locator('h1')).toHaveText('Settle up')
+    await expect(sent(page)).toBeVisible()
+    await expect(page.locator('main')).not.toContainText('on its way to Nkem')
+    expect(await captured(page)).toEqual([])
+    expect(await played(page)).toEqual([])
+  })
+
+  test('nothing travels without a claim: the link back, back, forward and reload', async ({ page }) => {
+    await onPlan(page, 1)
+    const onBalance = () => expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    await page.getByRole('link', { name: 'Ski house, Jan' }).first().click()
+    await onBalance()
+    await page.goBack()
+    await expect(page.locator('h1')).toHaveText('Settle up')
+    await page.goForward()
+    await onBalance()
+    await page.reload()
+    await onBalance()
+    expect((await played(page)).filter((p) => p.kind === 'screen')).toEqual([])
+  })
+
+  test('reduced motion: the balance fades in, 120ms', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await onPlan(page, 1)
+    const motions = await motionDuring(page, () => sent(page).click())
+    await expect(page.locator('h1')).toHaveText('Ski house, Jan')
+    await expect(waiting(page)).toContainText('on its way to Nkem')
+    expect(offReduced(motions)).toEqual([])
+    expect(motions.filter((m) => m.on === 'div' && m.moves === 'opacity')).toEqual([{ on: 'div', moves: 'opacity', ms: 120 }])
+    expect((await played(page)).filter((p) => p.kind === 'screen')).toEqual([])
+  })
+})
+
 test.describe('choosing a version', () => {
   // Within a pixel: engines round the same box differently.
   const near = (is: number, should: number) => expect(Math.abs(is - should), `${is} is not ${should}`).toBeLessThanOrEqual(1)

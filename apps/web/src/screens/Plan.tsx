@@ -2,8 +2,9 @@
 // the count, my move, the others. The obligation is derived once, here; only the button is
 // terracotta, as drawn, and it repeats my payment (assertions 02, 04). The footer shows, as on
 // every screen with group money (DESIGN §10.12; the frame's missing footer is listed in §9).
-import type { GroupId } from 'chit-ledger'
-import { useLayoutEffect, useRef, useState } from 'react'
+import type { GroupId, View } from 'chit-ledger'
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Ledger } from '../ledger/device.ts'
 import { useLedger, useView } from '../ledger/hooks.ts'
 import { balanceObligation } from '../obligation.ts'
@@ -14,7 +15,7 @@ import { ArrowRight } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { Link } from '../ui/Link.tsx'
 import { ListSection, ListSheet, listItem } from '../ui/ListSection.tsx'
-import { simplify } from '../ui/motion.ts'
+import { carry, simplify } from '../ui/motion.ts'
 import { OneItem, rowLabel } from '../ui/OneItem.tsx'
 import { Page } from '../ui/Page.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
@@ -34,9 +35,9 @@ function AuditLink({ group }: { group: GroupId }) {
 
 // The card is --surface, not the wash: the frame marks this move only with the button. The
 // frame's 36px circles take the row size, and "Pay Nkem A." at 20/600 the sheet title role.
-function Move({ move, glyph, audit, group }: { move: MyMove; glyph: string; audit: boolean; group: GroupId }) {
+function Move({ move, glyph, audit, group, card }: { move: MyMove; glyph: string; audit: boolean; group: GroupId; card: RefObject<HTMLElement | null> }) {
   return (
-    <section aria-labelledby="your-move" className="flex flex-col gap-16 rounded-move-card bg-surface p-20">
+    <section ref={card} aria-labelledby="your-move" className="flex flex-col gap-16 rounded-move-card bg-surface p-20">
       <h2 id="your-move" className="type-section-label text-ink-secondary">
         Your move
       </h2>
@@ -95,7 +96,11 @@ function Other({ row, last }: { row: Payment; last: boolean }) {
 }
 
 function PlanOf({ ledger }: { ledger: Ledger }) {
-  const view = useView(ledger)
+  const live = useView(ledger)
+  // While a claim is written the plan stays as it was tapped, so that its card is still there
+  // to travel to the balance (DESIGN §3 Motion 11).
+  const [held, setHeld] = useState<View | null>(null)
+  const view = held ?? live
   const { group, member } = ledger.replica
   const screen = planScreen(view, member, balanceObligation(view, member))
   const [putBack, setPutBack] = useState<readonly string[]>([])
@@ -111,16 +116,22 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
     simplify(count.current, [...(others.current?.children ?? [])])
   }, [])
   const writing = useRef(false)
+  const card = useRef<HTMLElement>(null)
   const claim = async () => {
     if (screen.claim === null || writing.current) return
     writing.current = true
+    flushSync(() => setHeld(view))
     try {
-      await ledger.replica.claimPayment(screen.claim)
+      const sent = await ledger.replica.claimPayment(screen.claim)
       // Said as sent on the balance (09-settle-1 → 09-settle-2). A claim moves nothing, so it is
       // written at once (DESIGN §10.36 applies only to actions a person cannot reverse alone).
-      navigate(groupPath(group))
+      const open = () => flushSync(() => navigate(groupPath(group)))
+      if (card.current === null) open()
+      else carry(card.current, sent, open)
     } catch {
-      // Refused: the plan changed under the tap; nothing was written and the screen shows it.
+      // Refused: the plan changed under the tap; nothing was written, nothing plays, and the
+      // screen shows what is true.
+      setHeld(null)
     } finally {
       writing.current = false
     }
@@ -149,7 +160,7 @@ function PlanOf({ ledger }: { ledger: Ledger }) {
         {screen.move === null && screen.audit && <AuditLink group={group} />}
       </section>
       <ClaimCards cards={sent} replica={ledger.replica} onPutBack={(id) => setPutBack((ids) => [...ids, id])} />
-      {screen.move !== null && <Move move={screen.move} glyph={screen.glyph} audit={screen.audit} group={group} />}
+      {screen.move !== null && <Move move={screen.move} glyph={screen.glyph} audit={screen.audit} group={group} card={card} />}
       {screen.others !== null && (
         <ListSection label={screen.others.label} aside={screen.others.aside}>
           <ListSheet>

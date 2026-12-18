@@ -1,6 +1,6 @@
 # 0025 — Motion shows cause and effect, built on the platform
 
-**Status:** Accepted, amended 2026-12-17 and 2026-12-18 (twice)
+**Status:** Accepted, amended 2026-12-17 and 2026-12-18 (three times)
 **Date:** 2026-12-17
 
 Supersedes the motion half of [0015](0015-web-state.md). Its state half stands.
@@ -331,3 +331,32 @@ Beside these, and not motion: the split and several-payers sheets type on the ap
 form does, so the phone's keyboard no longer hides Done and the running total (DESIGN §3 Surface,
 SHEET FIELD). An empty split field suggests what the "left blank" button would put there (DESIGN
 §10.47).
+
+## Amendment, 2026-12-18: the payer's moment, shares and undoing
+
+Motions 11 to 13 are built. With them all fifteen motions in DESIGN §3 are built. What they settled:
+
+**The plan holds still while the claim is written.** The claim is written before anything moves, and
+the plan re-renders as soon as the claim is stored. Its Your move card could then be gone before
+the browser takes its picture of the old screen. So from the tap until the write is answered, the
+plan shows the view it was tapped on. Written, the balance opens inside the transition and the
+card of that claim grows out of the plan's card, clipped from the move card's radius to the row's,
+the old words fading out before the new fade in, as for a chosen version. The terracotta button is
+not captured, so it is simply not on the new screen. Refused, nothing is captured and the plan lets
+go of the held view, showing what is true. Under reduced motion the balance's content fades in;
+its actions do not.
+
+**A share that rolls is named as it reads at rest.** A rolling figure is a row of columns. A name
+built from a button's content spelled it out digit by digit, and read the old digits drawn above
+each column. Each person in the split is now named by their words ("Inés R. 3.34"), as the total
+is by its own label, and the old digits have empty alternative text (`content: attr(data-was) / ""`),
+so no name built from content can include an amount that is no longer true. Who gets the odd cent
+follows the member ids, as the core's split does.
+
+**The line through a removed amount is an element, not a text decoration.** It is 1px of
+`--ink-secondary`. It can be drawn across from the left by `scale`, and drawn back out to the left, the way it came.
+It exists only while the expense is removed or the line is leaving, so that what measures a figure's words
+(motion 5) is not measuring the line. A second tap while it moves starts the reverse from where
+the line is. Rule 2 applies as written: a removal from another phone, while the expense's own
+screen is showing, draws the line too. History shows a removed amount at rest. Nothing is drawn
+there, as the remove was made, and played, on the expense's own screen.
