@@ -1,6 +1,6 @@
 # 0025 — Motion shows cause and effect, built on the platform
 
-**Status:** Accepted, amended 2026-12-17 and 2026-12-18
+**Status:** Accepted, amended 2026-12-17 and 2026-12-18 (twice)
 **Date:** 2026-12-17
 
 Supersedes the motion half of [0015](0015-web-state.md). Its state half stands.
@@ -308,3 +308,26 @@ check in the theme's tests holds that the dots and the caret are the only infini
 **Groups after a move.** Each fades in over `--duration-arrive`, placed on the animations' own
 timeline at least 60ms after the last, however close together the joins land and across renders.
 A row is a link from its first frame. Nothing plays on opening or reloading the list.
+
+## Amendment, 2026-12-18: two more motions, from trying the sheets
+
+The owner tried motions 7 to 10 on a phone and asked for two more. Both are in DESIGN §3 Motion,
+and the seven rules bind them.
+
+**14, a sheet changes.** Switching Equally to By amount, or stepping into "Several people paid",
+changed the sheet's height in one frame. Now the height moves on the sheet's own curve,
+`--ease-sheet` at 260ms, so it reads as the same sheet. A step also slides, forward from the right
+and back the way it came, with the height and on the same curve. The alternatives were
+`--duration-expand`, as the summary row, and the spring at the screen's 280ms. They lost because
+the sheet's height and its step move as one thing and should share one curve.
+
+**15, Copied.** The chip changed width when its word changed, which moved what was beside it, and
+never went back. It keeps the width of the longer word now, and the new word fades in as the words
+over the total do (motion 1's second amendment): the old at once, the new out of a 4px blur over
+400ms. A copy icon was the alternative. It lost because the frames draw the word, and a new icon
+needs the owner's approval.
+
+Beside these, and not motion: the split and several-payers sheets type on the app's keypad, as the
+form does, so the phone's keyboard no longer hides Done and the running total (DESIGN §3 Surface,
+SHEET FIELD). An empty split field suggests what the "left blank" button would put there (DESIGN
+§10.47).

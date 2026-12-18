@@ -639,7 +639,16 @@ SHEET FIELD   a sheet with a search or text field opens at a fixed 11/12 of the
               --keyboard-inset while a sheet is open. Tested at phone size with
               the visible area reduced by 336, as a keyboard would: the search
               and the first result row stay in view (owner, 2026-12-11;
-              e2e/sheet-keyboard.spec.ts)
+              e2e/sheet-keyboard.spec.ts). The split sheet's amounts and
+              percentages, and the several-payers amounts, type on the app's
+              keypad, not the phone's: while one of those fields takes input,
+              the keypad is pinned at the foot of the sheet under the running
+              total and Done, which stay in view; the list scrolls above it,
+              the focused row kept in sight. The fields stay text fields, so a
+              hardware keyboard and a screen reader work as before; the phone's
+              keyboard never opens. The keypad goes when no field takes input.
+              The form's 12 keys; percentages type two decimals (owner,
+              2026-12-18)
 CALENDAR      today's date is ringed with the 1.5px --ink border; the picked
               date is also filled --selected (owner, 2026-11-25)
 SCRIM         --scrim fills the screen; the screen behind sits at 45%
@@ -733,7 +742,7 @@ A REDUCED VERSION      every line below has one: instant, or a fade of at most
                        120ms
 ```
 
-**The motions** (11–13 approved by the owner, 2026-12-17)
+**The motions** (11–13 approved by the owner, 2026-12-17; 14 and 15, 2026-12-18)
 
 ```
 MOMENT                 SPEC                                       REDUCED MOTION
@@ -800,6 +809,20 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        amount, left to right, 300ms; on Put it    gone, at once
                        back, it is drawn back out the way it
                        came, 300ms. The colour changes at once
+14 A sheet changes     when its content changes height (a mode,   the new height and
+                       a step), the sheet moves to the new        content at once; a
+                       height on --ease-sheet, 260ms. A step      step crossfades,
+                       forward ("Several people paid") slides in  120ms
+                       from the right as the old leaves to the
+                       left, with the height and on the same
+                       curve; back ("<") reverses it
+15 Copied              "Copied" takes the place of "Copy": the    the word, at once
+                       old word goes at once, the new fades in
+                       out of a 4px blur, 400ms ease-out, as the
+                       words over the total (1). "Copy" comes
+                       back the same way after 2s, or at once
+                       when the link changes. The chip keeps the
+                       width of the longer word
 ```
 
 - **1, 2, 4:** the struck "11" keeps its line: 1px `--ink-secondary`, as the settlement line.
@@ -820,6 +843,7 @@ MOMENT                 SPEC                                       REDUCED MOTION
 - **6:** Recent is ordered by when each was added, so one added offline may open in the
   middle, or not be in Recent at all. While a finger is down on the list, an arrival waits for
   it to lift.
+- **15:** the 2s is a starting point, to settle on a phone. Nothing beside the chip moves.
 - **7:** only the key's face dips; what takes the tap stays 50 high and full width. A person
   left out of a split rests with an empty circle, `--field`, initials in `--initials-ink`, on that
   sheet only. "Left out" still says it in words (assertion 08).
@@ -1830,6 +1854,14 @@ For each: what is missing, and the principle that should guide the choice.
     and one confirm-style button, ink outlined, "Use Chit here". No terracotta, no dark
     card, no footer (a sync state shown there would be stale), and never called an error.
     Before a tab knows which it is, it renders `--page` and nothing else (§10.10).
+47. **What an empty split field suggests. Decided (owner, 2026-12-18); not drawn.** In By
+    amount and By percentage, each empty field's placeholder shows what "Split the X
+    between the N left blank" would put there: the core's split of what is still
+    unassigned, leftover cents one per person (assertion 22). With nothing assigned yet it
+    is the equal split; with no amount typed on the form it stays "0.00". It is a hint in
+    `--placeholder`, never a value: typing replaces it, and Done stays inactive until the
+    typed values add up. The button stays, to fill every blank in one tap. Replaces the
+    earlier local choice that these fields start blank.
 
 ### Old item numbers
 
