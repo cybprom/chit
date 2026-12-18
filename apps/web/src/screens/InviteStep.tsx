@@ -2,12 +2,12 @@
 // share sheet where there is one (DESIGN §10.5), not the frame's app grid. The invite is
 // written before this shows, offline or not (ADR-0007).
 import type { MemberId } from 'chit-ledger'
-import { useState } from 'react'
 import { hintOf, inviteUrl } from '../invite-link.ts'
 import type { Ledger } from '../ledger/device.ts'
 import { canShare, copyText, shareText } from '../share.ts'
 import { LinkIcon } from '../ui/icons.tsx'
 import { inviteMessage, inviteNote } from './people-model.ts'
+import { CopyWords, useCopied } from '../ui/CopyWords.tsx'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 
@@ -23,7 +23,7 @@ export async function createInvite(ledger: Ledger, member: MemberId): Promise<In
 
 export function InviteStep({ ledger, invite }: { ledger: Ledger; invite: Invite }) {
   const view = ledger.replica.getSnapshot()
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useCopied(invite.url)
   const copy = async () => setCopied(await copyText(invite.url))
   return (
     <>
@@ -38,7 +38,7 @@ export function InviteStep({ ledger, invite }: { ledger: Ledger; invite: Invite 
             {invite.url}
           </span>
           <button type="button" onClick={copy} className={`focus-ring min-h-tap shrink-0 rounded-pill bg-surface px-12 type-section-label text-ink ${RELEASE} hover:bg-field active:bg-selected`}>
-            {copied ? 'Copied' : 'Copy'}
+            <CopyWords copied={copied} rest="Copy" done="Copied" link={invite.url} />
           </button>
         </div>
         <p className="type-secondary text-ink-secondary">{inviteNote(view, invite.member)}</p>

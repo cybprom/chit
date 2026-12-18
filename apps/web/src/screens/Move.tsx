@@ -2,7 +2,6 @@
 // link holding an invite for your own member in every group, and what pasting it shows.
 // Nothing here is a money move, so no terracotta.
 import { compareText } from 'chit-ledger'
-import { useState } from 'react'
 import { initial } from '../format.ts'
 import { type Ledger, joinMove } from '../ledger/device.ts'
 import { type MoveGroup, type MoveLink, moveUrl } from '../move-link.ts'
@@ -16,6 +15,7 @@ import { Page } from '../ui/Page.tsx'
 import { trails } from '../ui/TopBar.tsx'
 import { settledGroup } from './groups-model.ts'
 import { moveBody, moveCommand, moveNote, moveTitle } from './move-model.ts'
+import { CopyWords, useCopied } from '../ui/CopyWords.tsx'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 // Characters kept after the ellipsis: enough to tell two links apart.
@@ -50,7 +50,7 @@ export async function createMove(groups: readonly Ledger[], as: string): Promise
 
 // The move sheet's content (14-install-ios-8): Copy and the phone's own share sheet only.
 export function MoveStep({ move, as }: { move: Move; as: string }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useCopied(move.url)
   const copy = async () => setCopied(await copyText(move.url))
   return (
     <>
@@ -61,7 +61,7 @@ export function MoveStep({ move, as }: { move: Move; as: string }) {
           </span>
           <LinkLine url={move.url} />
           <button type="button" onClick={copy} className={`focus-ring min-h-tap shrink-0 rounded-pill bg-surface px-12 type-section-label text-ink ${RELEASE} hover:bg-field active:bg-selected`}>
-            {copied ? 'Copied' : 'Copy'}
+            <CopyWords copied={copied} rest="Copy" done="Copied" link={move.url} />
           </button>
         </div>
         <p className="type-secondary text-ink-secondary">{moveNote(move.groups, as)}</p>

@@ -16,6 +16,7 @@ import { faceOf } from '../people.ts'
 import { type Adding, footerLine } from './footer-state.ts'
 import { ChevronUp, Smartphone, SquarePlus } from './icons.tsx'
 import { SyncFooter } from './SyncFooter.tsx'
+import { CopyWords, useCopied } from './CopyWords.tsx'
 
 const folded = new Set<string>()
 const PILL = 'focus-ring min-h-tap rounded-pill px-18 type-button'
@@ -24,7 +25,7 @@ export function GroupFooter({ ledger }: { ledger: Ledger }) {
   const sync = useSync(ledger)
   const view = useView(ledger)
   const [, redraw] = useState(0)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useCopied(ledger.replica.group)
   const risk = useRisk(ledger)
   const { status } = sync
   const { group } = ledger.replica
@@ -59,7 +60,8 @@ export function GroupFooter({ ledger }: { ledger: Ledger }) {
       <div className="flex flex-wrap items-center gap-10">
         {copy.fix !== null && (
           <button type="button" onClick={() => void fix()} className={`${PILL} attend-button`}>
-            {copied ? 'Message copied' : copy.fix.label}
+            {/* The refused card is risk: the word changes at once (ADR-0025 rule 5). */}
+            <CopyWords copied={copied} rest={copy.fix.label} done="Message copied" still />
           </button>
         )}
         <button type="button" onClick={() => saveCopy(ledger.replica)} className={`${PILL} attend-button`}>
