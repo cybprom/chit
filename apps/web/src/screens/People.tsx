@@ -30,6 +30,7 @@ import { MOVE_GUIDE, MoveGuide } from './InstallGuide.tsx'
 import { createMove, type Move, MoveStep } from './Move.tsx'
 import { MOVE_ROW, MOVE_ROW_HINT } from './move-model.ts'
 import { type DayOf, type PersonRow, peopleScreen, personSheet, remindMessage } from './people-model.ts'
+import { CopyWords, useCopiedKey } from '../ui/CopyWords.tsx'
 
 const RELEASE = 'transition-colors duration-(--duration-release) ease-release'
 // Preview builds only: folds away in production, chunk and all (check-preview).
@@ -49,7 +50,8 @@ export const dayOfIn =
 
 // A shared message, or, with no share sheet, copied: the control says so in place, never a toast.
 function useShare(): { done: string | null; share: (key: string, text: string) => Promise<void> } {
-  const [done, setDone] = useState<string | null>(null)
+  // Back to its words after a while, as Copy (DESIGN §3 Motion 15).
+  const [done, setDone] = useCopiedKey()
   return {
     done,
     share: async (key, text) => setDone((await shareText(text)) === 'copied' ? key : null),
@@ -58,7 +60,7 @@ function useShare(): { done: string | null; share: (key: string, text: string) =
 
 type Opener = (event: { currentTarget: HTMLElement }) => void
 
-function Row({ row, last, onOpen, onChip, chipLabel }: { row: PersonRow; last: boolean; onOpen: Opener; onChip: Opener; chipLabel: string | undefined }) {
+function Row({ row, last, onOpen, onChip, copied }: { row: PersonRow; last: boolean; onOpen: Opener; onChip: Opener; copied: boolean }) {
   return (
     <li className={listItem(last)}>
       <div className="flex items-center gap-4 pr-8">
@@ -71,7 +73,7 @@ function Row({ row, last, onOpen, onChip, chipLabel }: { row: PersonRow; last: b
         </button>
         {row.chip !== null && (
           <button type="button" aria-label={row.chip.name} onClick={onChip} className={CHIP}>
-            {chipLabel ?? row.chip.label}
+            <CopyWords copied={copied} rest={row.chip.label} done="Copied" />
           </button>
         )}
       </div>
@@ -247,7 +249,7 @@ function PersonStep({
       )}
       {sheet.remind !== null && reminder !== null && (
         <button type="button" onClick={() => void share.share(member, reminder)} className={SECONDARY}>
-          {share.done === member ? 'Reminder copied' : sheet.remind}
+          <CopyWords copied={share.done === member} rest={sheet.remind} done="Reminder copied" />
         </button>
       )}
       {sheet.edit !== null && (
@@ -414,7 +416,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
               key={row.member}
               row={row}
               last={i === screen.rows.length - 1}
-              chipLabel={row.chip?.kind === 'remind' && share.done === row.member ? 'Copied' : undefined}
+              copied={row.chip?.kind === 'remind' && share.done === row.member}
               onOpen={(event) => {
                 from(event)
                 setStep({ kind: 'person', member: row.member })

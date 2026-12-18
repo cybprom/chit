@@ -76,15 +76,6 @@
     }
   }
 
-  /* DESIGN §3 Motion: the pressed fill is there on touch-down, 0ms in; only the release
-     fades. Important, so it beats each control's duration utility from this layer; on
-     controls only, since every ancestor of a pressed control is :active too. */
-  button:active,
-  a:active,
-  [role="button"]:active {
-    transition-duration: 0s !important;
-  }
-
   /* At rest too, so transition-colors has no colour to fade the ring in from. */
   *,
   ::before,
@@ -101,4 +92,13 @@
   [data-quiet-focus]:focus-visible {
     outline: none;
   }
+}
+
+/* DESIGN §3 Motion: the pressed fill is there on touch-down, 0ms in; only the release fades.
+   Outside every layer, so it beats each control's duration utility without !important; on
+   controls only, since every ancestor of a pressed control is :active too. */
+button:active,
+a:active,
+[role="button"]:active {
+  transition-duration: 0s;
 }

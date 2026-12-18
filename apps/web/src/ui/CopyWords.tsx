@@ -6,38 +6,39 @@ import { fadeIn } from './motion.ts'
 // How long "Copied" stays: a starting point, to be settled on a phone (DESIGN §3 Motion 15).
 const COPIED_FOR = 2000
 
-// Copied, for this link only: a new link is "Copy" again at once; otherwise it comes back after a while.
-export function useCopied(link: string): readonly [boolean, (copied: boolean) => void] {
-  const [copiedLink, setCopiedLink] = useState<string | null>(null)
-  const copied = copiedLink === link
+// What was copied last (a link, a person), until it comes back after a while.
+export function useCopiedKey(): readonly [string | null, (key: string | null) => void] {
+  const [key, setKey] = useState<string | null>(null)
   useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopiedLink(null), COPIED_FOR)
+    if (key === null) return
+    const timer = setTimeout(() => setKey(null), COPIED_FOR)
     return () => clearTimeout(timer)
-  }, [copied])
-  return [copied, (done: boolean) => setCopiedLink(done ? link : null)]
+  }, [key])
+  return [key, setKey]
 }
 
-// Both words in one cell, the one not shown hidden, so the width is the longer's. `still`: on a
-// card that must not move (ADR-0025 rule 5), the word changes at once.
+// Copied, for this link only: a new link is "Copy" again at once.
+export function useCopied(link: string): readonly [boolean, (copied: boolean) => void] {
+  const [key, setKey] = useCopiedKey()
+  return [key === link, (done: boolean) => setKey(done ? link : null)]
+}
+
+// The shown word, and the other drawn unseen in the same cell by CSS (`copy-words`), so the width
+// is the longer's and the page's text holds only the word shown. `still`: on a card that must not
+// move (ADR-0025 rule 5), the word changes at once.
 export function CopyWords({ copied, rest, done, link = '', still = false }: { copied: boolean; rest: string; done: string; link?: string; still?: boolean }) {
-  const restWord = useRef<HTMLSpanElement>(null)
-  const doneWord = useRef<HTMLSpanElement>(null)
+  const word = useRef<HTMLSpanElement>(null)
   const was = useRef({ copied, link })
   useLayoutEffect(() => {
     const before = was.current
     was.current = { copied, link }
     if (still || before.copied === copied || before.link !== link) return
-    const shown = copied ? doneWord.current : restWord.current
-    if (shown !== null) fadeIn(shown)
+    if (word.current !== null) fadeIn(word.current)
   })
   return (
-    <span className="grid justify-items-center">
-      <span ref={restWord} data-word="rest" className={`col-start-1 row-start-1 ${copied ? 'invisible' : ''}`}>
-        {rest}
-      </span>
-      <span ref={doneWord} data-word="done" className={`col-start-1 row-start-1 ${copied ? '' : 'invisible'}`}>
-        {done}
+    <span className="copy-words grid justify-items-center" data-other={copied ? rest : done}>
+      <span ref={word} data-word={copied ? 'done' : 'rest'} className="col-start-1 row-start-1">
+        {copied ? done : rest}
       </span>
     </span>
   )

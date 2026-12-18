@@ -19,6 +19,7 @@ import { Link } from '../ui/Link.tsx'
 import { Page } from '../ui/Page.tsx'
 import { trails } from '../ui/TopBar.tsx'
 import { SyncFooter } from '../ui/SyncFooter.tsx'
+import { CopyWords, useCopied } from '../ui/CopyWords.tsx'
 import {
   askLabel,
   askMessage,
@@ -160,7 +161,7 @@ function Waiting({ pending }: { pending: PendingJoin }) {
 // Expired (04-join-6), or cancelled, which reuses it without the calendar: no icon was
 // drawn for it (DESIGN §10.4).
 function Ended({ link, why }: { link: InviteLink; why: 'expired' | 'cancelled' }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useCopied(why)
   const expired = why === 'expired'
   const ask = async () => setCopied((await shareText(expired ? askMessage(link.hint) : cancelledMessage(link.hint))) === 'copied')
   return (
@@ -170,7 +171,7 @@ function Ended({ link, why }: { link: InviteLink; why: 'expired' | 'cancelled' }
       bottom={
         <div className="flex flex-col gap-12">
           <button type="button" onClick={ask} className={`focus-ring flex h-button w-full items-center justify-center rounded-pill border-ink bg-surface px-24 type-button text-ink ${RELEASE} hover:bg-field active:bg-selected`}>
-            {copied ? 'Message copied' : askLabel(link.hint)}
+            <CopyWords copied={copied} rest={askLabel(link.hint)} done="Message copied" />
           </button>
           <Link href="/new" className={TEXT_LINK}>
             Start my own group instead

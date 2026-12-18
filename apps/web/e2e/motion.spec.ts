@@ -579,7 +579,7 @@ test.describe('the plan simplifies', () => {
         const sent = [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('I’ve sent'))
         const box = sent?.getBoundingClientRect()
         const top = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-        ;(window as unknown as { first: unknown }).first = { there: sent !== undefined && sent.contains(top ?? null), moving: document.getAnimations().length > 0 }
+        ;(window as unknown as { first: unknown }).first = { there: sent?.contains(top ?? null) === true, moving: document.getAnimations().length > 0 }
       }
       requestAnimationFrame(look)
     })

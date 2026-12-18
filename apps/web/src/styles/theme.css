@@ -197,6 +197,9 @@
 /* A field the keypad types into shows its text and caret in a picture over it (DESIGN §3,
    SHEET FIELD, Amount caret): the field's own text, placeholder and caret stay, unseen, for a
    hardware keyboard and a screen reader. The phone's caret drifts in a scrolling list. */
+/* A word that changes in place keeps the width of the longer (DESIGN §3 Motion 15): the other
+   word, unseen, in the same grid cell; not in the page's text or a screen reader's name. */
+@utility copy-words { &::after { content: attr(data-other); grid-area: 1 / 1; visibility: hidden; } }
 @utility field-under-picture { color: transparent; caret-color: transparent; &::placeholder { color: transparent; } }
 
 /* Its two jobs, the confirm outline and the typing field, are both 1.5px (DESIGN §3 States),
