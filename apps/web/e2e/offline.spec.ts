@@ -44,6 +44,31 @@ async function named(page: Page) {
   await page.waitForFunction(() => window.chit !== undefined)
 }
 
+// The one group's stored acknowledgement and the highest seq among its records: on a phone
+// that wrote them all, held offline after a reload is the difference (ADR-0009, ADR-0014).
+const storedAck = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ acked: number; top: number }>((resolve, reject) => {
+        const open = indexedDB.open('chit')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['meta', 'records'])
+          const keys = tx.objectStore('meta').getAllKeys()
+          const records = tx.objectStore('records').getAll()
+          tx.oncomplete = () => {
+            const key = keys.result.map(String).find((k) => k.startsWith('acked:'))
+            const get = open.result.transaction('meta').objectStore('meta').get(key ?? '')
+            get.onsuccess = () => {
+              const top = Math.max(0, ...records.result.map((r: { seq: number }) => r.seq))
+              open.result.close()
+              resolve({ acked: Number(get.result ?? 0), top })
+            }
+          }
+        }
+      }),
+  )
+
 async function coldStartOffline(context: BrowserContext, page: Page, path: string): Promise<Page> {
   await installed(page)
   await context.setOffline(true)
@@ -61,6 +86,9 @@ test.describe('the installed app, with the network off (ADR-0011)', () => {
     await named(page)
     const group = await seed(page, LISBON)
     await expect(page.locator(footer)).toHaveText('Up to date')
+    // The footer reads the acknowledgement in memory; a cold start reads the stored one, written
+    // after it. A person closes the app later than a test does.
+    await expect.poll(() => storedAck(page).then(({ acked, top }) => top > 0 && acked === top)).toBe(true)
     await network.cut()
     const cold = await coldStartOffline(context, page, '/')
 
