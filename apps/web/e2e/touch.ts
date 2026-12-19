@@ -97,6 +97,8 @@ export type Finger = {
   // Down by `dy` from where it went down, in `steps` moves over `ms`.
   readonly to: (dy: number, options?: { steps?: number; ms?: number }) => Promise<void>
   readonly lift: () => Promise<void>
+  // Down by `dy` quickly, in three moves, and lifted: a flick, however loaded the run.
+  readonly flick: (dy: number) => Promise<void>
 }
 
 // A finger held on `target`, to be moved and lifted with checks between. Touch through CDP on
@@ -110,35 +112,53 @@ export async function hold(page: Page, target: Locator, { now = false } = {}): P
   if (webkit) {
     await page.mouse.move(x, y)
     await page.mouse.down()
-    return {
-      to: async (dy, { steps = 10, ms = 100 } = {}) => {
-        const from = at
-        for (let i = 1; i <= steps; i++) {
-          await page.waitForTimeout(ms / steps)
-          await page.mouse.move(x, y + from + ((dy - from) * i) / steps)
-        }
-        at = dy
-        await frames(page)
-      },
-      lift: () => page.mouse.up(),
-    }
-  }
-  const cdp = await page.context().newCDPSession(page)
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', to: number | null) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: to === null ? [] : [{ x, y: y + to, id: 1 }], timestamp: Date.now() / 1000 })
-  await send('touchStart', 0)
-  return {
-    to: async (dy, { steps = 10, ms = 100 } = {}) => {
+    const to = async (dy: number, { steps = 10, ms = 100 } = {}) => {
       const from = at
       for (let i = 1; i <= steps; i++) {
         await page.waitForTimeout(ms / steps)
-        await send('touchMove', from + ((dy - from) * i) / steps)
+        await page.mouse.move(x, y + from + ((dy - from) * i) / steps)
       }
       at = dy
       await frames(page)
-    },
-    lift: async () => {
-      await send('touchEnd', null)
+    }
+    return {
+      to,
+      lift: () => page.mouse.up(),
+      // Mouse events carry no timestamp: no sleeps and no frame wait, or a loaded run is slower
+      // than a flick and lifts outside its window.
+      flick: async (dy) => {
+        for (let i = 1; i <= 3; i++) await page.mouse.move(x, y + at + ((dy - at) * i) / 3)
+        at = dy
+        await page.mouse.up()
+      },
+    }
+  }
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', to: number | null, ms = Date.now()) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: to === null ? [] : [{ x, y: y + to, id: 1 }], timestamp: ms / 1000 })
+  await send('touchStart', 0)
+  const to = async (dy: number, { steps = 10, ms = 100 } = {}) => {
+    const from = at
+    for (let i = 1; i <= steps; i++) {
+      await page.waitForTimeout(ms / steps)
+      await send('touchMove', from + ((dy - from) * i) / steps)
+    }
+    at = dy
+    await frames(page)
+  }
+  const lift = async () => {
+    await send('touchEnd', null)
+    await cdp.detach()
+  }
+  return {
+    to,
+    lift,
+    // Stamped 15ms apart and lifted 5ms after, however long each send takes.
+    flick: async (dy) => {
+      const start = Date.now()
+      for (let i = 1; i <= 3; i++) await send('touchMove', at + ((dy - at) * i) / 3, start + 15 * i)
+      at = dy
+      await send('touchEnd', null, start + 50)
       await cdp.detach()
     },
   }

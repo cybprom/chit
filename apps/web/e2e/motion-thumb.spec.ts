@@ -104,8 +104,7 @@ test.describe('a sheet under the thumb (DESIGN §3 Motion 8)', () => {
   test('flicked, it takes the flick’s speed and goes, never back up, never past closed, the scrim with it', async ({ page }) => {
     await openWhen(page)
     const finger = await hold(page, handle(page))
-    await finger.to(60, { steps: 3, ms: 45 })
-    const frames = await framesDuring(page, () => finger.lift())
+    const frames = await framesDuring(page, () => finger.flick(60))
     await expect(sheet(page)).toHaveCount(0)
     const ys = tops(frames)
     for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThanOrEqual((ys[i - 1] ?? 0) - 0.5)
