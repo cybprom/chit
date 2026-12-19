@@ -162,7 +162,9 @@ export function strike(line: Element, on: boolean): Animation | null {
   const from = Number.isNaN(now) ? (on ? 0 : 1) : now
   for (const motion of line.getAnimations()) motion.cancel()
   const motion = play(line, [{ scale: `${from} 1` }, { scale: `${on ? 1 : 0} 1` }], { duration: '--duration-strike', ease: '--ease-release' })
-  once(motion)
+  // Drawn out, it holds at nothing until the line is taken away: cancelled, it would rest drawn
+  // for a frame before React removes it.
+  if (on) once(motion)
   return motion
 }
 

@@ -1142,6 +1142,30 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     await expect.poll(() => page.evaluate(() => document.querySelector('main')?.getAnimations({ subtree: true }).length)).toBe(0)
   })
 
+  test('drawn out, the line never comes back before it goes, frame by frame', async ({ page }) => {
+    await opened(page, 1)
+    await button(page, 'Remove').click()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    await finish(page)
+    await page.evaluate(() => {
+      const w = window as unknown as { __across: number[] }
+      w.__across = []
+      const tick = () => {
+        const el = document.querySelector('main [data-figure]')
+        const line = el?.querySelector('[data-strike]')
+        if (!el || !line) return
+        w.__across.push(line.getBoundingClientRect().width / el.getBoundingClientRect().width)
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await button(page, 'Put it back').click()
+    await expect(figure(page).locator('[data-strike]')).toHaveCount(0)
+    const across = await page.evaluate(() => (window as unknown as { __across: number[] }).__across)
+    expect(across.length).toBeGreaterThan(3)
+    for (let i = 1; i < across.length; i++) expect(across[i], across.map((a) => a.toFixed(2)).join(' ')).toBeLessThanOrEqual((across[i - 1] ?? 0) + 0.01)
+  })
+
   test('a tap in the middle does its job: Put it back while the line draws takes it back from where it was', async ({ page }) => {
     await opened(page, 100)
     await button(page, 'Remove').click()
