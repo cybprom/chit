@@ -348,7 +348,8 @@ test.describe('shares re-deal (DESIGN §3 Motion 12)', () => {
     await expect(sheet(page)).toContainText('3 of 4 sharing')
     await expect(sheet(page).locator('.roll')).toHaveCount(3)
     const plays = await played(page)
-    expect(plays.filter((p) => p.kind === 'words'), 'the words change at once').toEqual([])
+    // The count and the line under the list fade in; no other words do (DESIGN §3 Motion 16).
+    expect(plays.filter((p) => p.kind === 'words').map((p) => p.now)).toEqual(['3', expect.stringMatching(/each/)])
     expect(plays.filter((p) => p.kind === 'roll').map((p) => `${p.was}>${p.now}`).sort()).toEqual(['0>3', '0>4', '0>3', '2>3', '2>3', '2>3', '5>3', '5>3', '5>3'].sort())
     await finish(page)
     expect(await thirds(page)).toEqual([...THIRDS, 'Left out'])
@@ -712,5 +713,119 @@ test.describe('a sheet changes (DESIGN §3 Motion 14)', () => {
     expect(offReduced(stepping)).toEqual([])
     expect(stepping.filter((m) => m.moves === 'opacity').length).toBeGreaterThan(0)
     await expect(pictures(page)).toHaveCount(0)
+  })
+})
+
+test.describe('words change in place (DESIGN §3 Motion 16)', () => {
+  const words = async (page: Page) => (await played(page)).filter((p) => p.kind === 'words').map((p) => p.now)
+  const shifts = async (page: Page) => (await played(page)).filter((p) => p.kind === 'shift')
+  const row = (page: Page, label: string) => page.locator('main li button', { hasText: new RegExp(`^${label}`) })
+  const finish = (page: Page) =>
+    page.evaluate(() => {
+      for (const a of document.getAnimations()) if (!(a instanceof CSSTransition) && a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) a.finish()
+    })
+  const fadeAt0 = (target: Locator) =>
+    target.evaluate((el) => {
+      const a = el.getAnimations().find((x) => !(x instanceof CSSTransition))
+      if (a === undefined) return null
+      a.pause()
+      a.currentTime = 0
+      const style = getComputedStyle(el)
+      const timing = a.effect?.getTiming()
+      return { opacity: style.opacity, filter: style.filter, ms: Number(timing?.duration), easing: timing?.easing }
+    })
+  async function openSplit(page: Page, times: number, amount = '10'): Promise<void> {
+    await slowed(page, times)
+    await openForm(page)
+    for (const name of amount) await key(page, name).click()
+    await row(page, 'Split').click()
+    await settled(sheet(page))
+    await finish(page)
+  }
+  const card = (page: Page) => sheet(page).locator('[data-shift="card"]')
+  const sheetKey = (page: Page, name: string) => sheet(page).locator('[data-keypad]').getByRole('button', { name, exact: true })
+
+  test('a toggle: only the count and the line beside it fade in, out of a 4px blur, 400ms; nothing on opening', async ({ page }) => {
+    await openSplit(page, 40)
+    expect(await words(page), 'opening the form and the sheet').toEqual([])
+    await sheet(page).getByRole('button', { name: /^Theo B\./ }).click()
+    expect(await words(page)).toEqual(['3', expect.stringMatching(/each/)])
+    const count = sheet(page).locator('span.inline-block', { hasText: /^3$/ })
+    expect(await fadeAt0(count)).toEqual({ opacity: '0', filter: 'blur(4px)', ms: 400 * 40, easing: 'ease-out' })
+    // The same width of digit: "of 4 sharing" has nowhere to go.
+    expect(await shifts(page)).toEqual([])
+    await expect(sheet(page).locator('[data-shift="rest"]')).toHaveText('of 4 sharing')
+    expect(await sheet(page).locator('[data-shift="rest"]').evaluate((el) => el.getAnimations().length)).toBe(0)
+  })
+
+  test('a choice made in a sheet fades into its row; typing the amount and opening the form do not', async ({ page }) => {
+    await slowed(page, 1)
+    await openForm(page)
+    for (const name of ['1', '0']) await key(page, name).click()
+    await finish(page)
+    expect(await words(page)).toEqual([])
+    await row(page, 'When').click()
+    await settled(sheet(page))
+    await sheet(page).getByRole('button', { name: /^Yesterday/ }).click()
+    await expect(sheet(page)).toHaveCount(0)
+    expect(await words(page)).toEqual([expect.stringContaining('Yesterday')])
+    // Back in the same day: nothing new, nothing fades.
+    await row(page, 'When').click()
+    await settled(sheet(page))
+    await sheet(page).getByRole('button', { name: /^Yesterday/ }).click()
+    await expect(sheet(page)).toHaveCount(0)
+    expect(await words(page)).toEqual([])
+  })
+
+  test('by amount: the offer fades in as its words change, and filling it "Adds up" fades in as the card moves to its height', async ({ page }) => {
+    await openSplit(page, 40, '100')
+    await sheet(page).getByRole('button', { name: 'By amount', exact: true }).click()
+    await finish(page)
+    await played(page)
+    await tap(page, sheet(page).getByRole('textbox').first())
+    await tap(page, sheetKey(page, '1'))
+    expect(await words(page), 'four left blank, then three').toEqual(['Split the 99.00 between the three left blank'])
+    await finish(page)
+    await tap(page, sheetKey(page, '2'))
+    expect(await words(page), 'a figure alone').toEqual([])
+    await finish(page)
+    const tall = (await card(page).boundingBox())?.height ?? 0
+    await tap(page, sheet(page).getByRole('button', { name: /^Split the 88\.00/ }))
+    expect(await words(page)).toEqual(['Adds up'])
+    const height = await card(page).evaluate((el) => {
+      const [a] = el.getAnimations()
+      a?.pause()
+      if (a) a.currentTime = 0
+      return el.getBoundingClientRect().height
+    })
+    expect(height, 'starts at the height it had').toBeCloseTo(tall, 0)
+    await finish(page)
+    expect((await card(page).boundingBox())?.height ?? 0).toBeLessThan(tall)
+  })
+
+  test('a tap while the card moves does its job: Done closes with the split', async ({ page }) => {
+    await openSplit(page, 100, '100')
+    await sheet(page).getByRole('button', { name: 'By amount', exact: true }).click()
+    await finish(page)
+    await tap(page, sheet(page).getByRole('button', { name: /^Split the 100\.00/ }))
+    expect(await card(page).evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0)
+    await tapNow(page, sheet(page).getByRole('button', { name: 'Done', exact: true }))
+    await expect(sheet(page)).toHaveCount(0, { timeout: 60_000 })
+    await expect(row(page, 'Split')).toContainText('By amount')
+  })
+
+  test('under reduced motion every word and part changes at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openSplit(page, 1, '100')
+    expect(offReduced(await motionDuring(page, () => sheet(page).getByRole('button', { name: /^Theo B\./ }).click()))).toEqual([])
+    await sheet(page).getByRole('button', { name: 'By amount', exact: true }).click()
+    expect(offReduced(await motionDuring(page, () => tap(page, sheet(page).getByRole('button', { name: /^Split the 100\.00/ }))))).toEqual([])
+    await expect(card(page)).toContainText('Adds up')
+    await sheet(page).getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(sheet(page)).toHaveCount(0)
+    await row(page, 'When').click()
+    await settled(sheet(page))
+    expect(offReduced(await motionDuring(page, () => sheet(page).getByRole('button', { name: /^Yesterday/ }).click()))).toEqual([])
+    expect((await played(page)).filter((p) => p.kind === 'words' || p.kind === 'shift')).toEqual([])
   })
 })

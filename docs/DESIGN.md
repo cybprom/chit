@@ -742,7 +742,7 @@ A REDUCED VERSION      every line below has one: instant, or a fade of at most
                        120ms
 ```
 
-**The motions** (11–13 approved by the owner, 2026-12-17; 14 and 15, 2026-12-18)
+**The motions** (11–13 approved by the owner, 2026-12-17; 14 and 15, 2026-12-18; 16, 2026-12-19)
 
 ```
 MOMENT                 SPEC                                       REDUCED MOTION
@@ -803,8 +803,8 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        280ms. The terracotta button goes at once
 12 Shares re-deal      toggling a person in an equal split: the   the new shares, at
                        others' shares roll to their new figures,  once
-                       changed digits only, as 1. The words and
-                       the line under the list change at once
+                       changed digits only, as 1. The count and
+                       the line under the list change as 16
 13 Remove, put back    on Remove, a line draws through the        the line, there or
                        amount, left to right, 300ms; on Put it    gone, at once
                        back, it is drawn back out the way it
@@ -823,6 +823,19 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        back the same way after 2s, or at once
                        when the link changes. The chip keeps the
                        width of the longer word
+16 Words change in     the old words go at once, the new fade in  the new words, and
+   place               out of a 4px blur, 400ms ease-out, as 1.   everything where it
+                       Whatever they move slides to its new       goes, at once
+                       place, and a card they change moves to its
+                       height, on --ease-sheet, 260ms. Only here:
+                       the count and the line under an equal
+                       split; the When, Paid by and Split rows
+                       when their sheet sets a new choice; the
+                       running total's "to go", "over" or "Adds
+                       up", and its offer to fill the blanks; on
+                       Remove, the quiet card and the buttons
+                       that replace Remove, with what is under
+                       the card sliding to make room, and back
 ```
 
 - **1, 2, 4:** the struck "11" keeps its line: 1px `--ink-secondary`, as the settlement line.
@@ -834,6 +847,11 @@ MOMENT                 SPEC                                       REDUCED MOTION
   screen and in History alike (owner, 2026-12-17). Only the amount; the name is not struck. A row
   from before a settlement shares the colour in History and has no line.
 - **12:** the share of the person toggled does not roll: it gives way to "Left out", or comes back.
+- **16:** a figure that changes alone stays at once: words change when what they say does, not
+  when a typed amount changes a number in them. Of "3 of 4 sharing" only the count fades; the
+  rest slides only if the count's width moves it. Never on sync, offline or risk messages, never
+  on the dark card, never on opening a screen. Words that change on every key are not on the list
+  (owner, 2026-12-19).
 - **2, 10:** the first six rows are staggered; the rest come in with the sixth.
 - **3:** with three or more versions every other card slides out. If someone else decides
   while you are looking, it plays the same way.

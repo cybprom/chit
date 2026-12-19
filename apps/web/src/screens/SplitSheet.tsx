@@ -3,18 +3,19 @@
 // the save will put them. By amount: the button holds what is unassigned until the sum is
 // right, and the blanks can take the rest. By percentage: the same sheet in percent.
 import type { MemberId, Share, SplitInput } from 'chit-ledger'
-import { type RefObject, useId, useState } from 'react'
+import { type RefObject, useId, useRef, useState } from 'react'
 import { assignCommand, type FormCommand } from '../commands.ts'
 import { amount } from '../format.ts'
 import { Command } from '../ui/Command.tsx'
 import { Initials } from '../ui/Initials.tsx'
+import { useFresh, useShift } from '../ui/in-place.ts'
 import { pop } from '../ui/motion.ts'
 import { RollingAmount } from '../ui/RollingAmount.tsx'
 import { listItem } from '../ui/ListSection.tsx'
 import { SheetFrame, useSheetChange, useSheetClose } from '../ui/Sheet.tsx'
 import { PersonCell, Progress, Segments, SmallInput, RunningTotal } from '../ui/SheetParts.tsx'
 import { Tick } from '../ui/Toggle.tsx'
-import { Sentence, Words } from '../ui/Words.tsx'
+import { Sentence, textOf, Words } from '../ui/Words.tsx'
 import {
   blanksOf,
   count,
@@ -58,14 +59,23 @@ type Props = {
 const shareOf = (shares: readonly Share[] | null, id: MemberId): number | undefined => shares?.find((s) => s.member === id)?.amountMinor
 
 function Equally({ people, me, draft, shares, digits, onChange }: { people: readonly SheetPerson[]; me: MemberId; draft: SplitDraft; shares: readonly Share[] | null; digits: number; onChange: (draft: SplitDraft) => void }) {
-  const toggle = (id: MemberId) => onChange({ ...draft, left: draft.left.includes(id) ? draft.left.filter((x) => x !== id) : [...draft.left, id] })
+  // A line that wraps differently changes the sheet's height, which moves (DESIGN §3 Motion 14).
+  const change = useSheetChange()
+  const toggle = (id: MemberId) => change(() => onChange({ ...draft, left: draft.left.includes(id) ? draft.left.filter((x) => x !== id) : [...draft.left, id] }))
   const sharing = people.length - draft.left.length
   const named: readonly Person[] = people
+  const each = shares === null ? null : eachLine(shares, named, me, digits)
+  // Only the count and the line change; the rest of the words slide if the count's width moves
+  // them (DESIGN §3 Motion 16).
+  const counted = useFresh<HTMLSpanElement>(sharing)
+  const line = useFresh<HTMLSpanElement>(each === null ? null : textOf(each))
+  const under = useRef<HTMLDivElement>(null)
+  useShift(under, sharing)
   return (
     <>
       <div className="flex items-center justify-between gap-12">
         <h3 className="type-section-label text-ink-secondary">Who’s sharing it?</h3>
-        <button type="button" onClick={() => onChange({ ...draft, left: [] })} className="focus-ring min-h-tap min-w-tap text-right type-section-label text-ink">
+        <button type="button" onClick={() => change(() => onChange({ ...draft, left: [] }))} className="focus-ring min-h-tap min-w-tap text-right type-section-label text-ink">
           Everyone
         </button>
       </div>
@@ -101,13 +111,18 @@ function Equally({ people, me, draft, shares, digits, onChange }: { people: read
           )
         })}
       </ul>
-      <div className="flex items-baseline justify-between gap-12 type-secondary text-ink-secondary">
+      <div ref={under} className="flex items-baseline justify-between gap-12 type-secondary text-ink-secondary">
         <span className="shrink-0">
-          <Words text={`${sharing} of ${people.length} sharing`} />
+          <span ref={counted} className="inline-block type-figure-plain">
+            {sharing}
+          </span>{' '}
+          <span data-shift="rest" className="inline-block">
+            <Words text={`of ${people.length} sharing`} />
+          </span>
         </span>
-        {shares !== null && (
-          <span className="text-right">
-            <Sentence parts={eachLine(shares, named, me, digits)} strong />
+        {each !== null && (
+          <span ref={line} className="text-right">
+            <Sentence parts={each} strong />
           </span>
         )}
       </div>
@@ -140,14 +155,17 @@ function AmountTotal({ people, me, draft, amountMinor, digits, onChange }: { peo
         ? ['Put the ', left, ` on ${only === me ? 'your' : `${people.find((p) => p.id === only)?.short ?? ''}’s`} share`]
         : ['Split the ', left, ` between the ${count(blanks.length)} left blank`]
       : null
+  const shape = fill === null ? '' : fill.filter((part) => typeof part === 'string').join('')
+  const offer = useFresh<HTMLButtonElement>(shape)
   return (
     <RunningTotal
       left={[{ figure: amount(amountMinor - gap, digits) }, ' of ', { figure: amount(amountMinor, digits) }, ' assigned']}
       gap={gap === 0 ? null : [left, gap > 0 ? ' to go' : ' over']}
+      shape={shape}
     >
       <Progress done={amountMinor > 0 ? (amountMinor - gap) / amountMinor : 0} />
       {fill !== null && (
-        <button type="button" onClick={() => onChange(fillBlanks(draft, ids, amountMinor, digits))} className="focus-ring min-h-tap self-start text-left type-section-label text-ink">
+        <button ref={offer} type="button" onClick={() => onChange(fillBlanks(draft, ids, amountMinor, digits))} className="focus-ring min-h-tap self-start text-left type-section-label text-ink">
           <Sentence parts={fill} />
         </button>
       )}

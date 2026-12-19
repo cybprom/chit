@@ -40,6 +40,23 @@ export const fadeIn = (element: Element): void =>
     () => undefined,
   )
 
+// What changing words move, or a card makes room for (DESIGN §3 Motion 16): a part slides from
+// where it was, or moves its height, on the sheet's curve. Running ones are settled first, so
+// where each is now can be read without them.
+const SHIFT = 'shift'
+export function settleShifts(parts: Iterable<Element>): void {
+  for (const part of parts) for (const motion of part.getAnimations()) if (motion.id === SHIFT) motion.cancel()
+}
+export function shift(part: Element, change: { readonly by: { x: number; y: number } } | { readonly height: { from: number; to: number } }): void {
+  const timing = { duration: '--duration-sheet-open', ease: '--ease-sheet' } as const
+  const motion =
+    'by' in change
+      ? play(part, [{ translate: `${change.by.x}px ${change.by.y}px` }, { translate: '0 0' }], timing)
+      : play(part, [{ height: `${change.height.from}px`, overflow: 'clip' }, { height: `${change.height.to}px`, overflow: 'clip' }], timing)
+  if (motion !== null) motion.id = SHIFT
+  once(motion)
+}
+
 // Where a transform has an element right now, in px.
 export function offsetOf(element: Element): { x: number; y: number } {
   const { m41, m42 } = new DOMMatrixReadOnly(getComputedStyle(element).transform)

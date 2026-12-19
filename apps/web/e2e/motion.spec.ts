@@ -1126,7 +1126,8 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     expect((await lineAt(page, 0.5))?.across).toBeGreaterThan(50)
     await finish(page)
     expect(await lineAt(page, 1)).toEqual({ left: 0, across: 100, ink: INK_SECONDARY })
-    expect((await played(page)).map((p) => p.kind)).toEqual(['strike'])
+    // With the quiet card and Put it back fading in, and what is under the card sliding (Motion 16).
+    expect((await played(page)).map((p) => p.kind).sort()).toEqual(['shift', 'shift', 'strike', 'words', 'words'])
 
     await button(page, 'Put it back').click()
     await expect(button(page, 'Remove')).toBeVisible()
@@ -1138,7 +1139,7 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     expect(half?.across).toBeLessThan(50)
     await finish(page)
     await expect(figure(page).locator('[data-strike]')).toHaveCount(0)
-    expect((await played(page)).map((p) => p.kind)).toEqual(['strike'])
+    expect((await played(page)).map((p) => p.kind).sort()).toEqual(['shift', 'shift', 'strike', 'words'])
     await expect.poll(() => page.evaluate(() => document.querySelector('main')?.getAnimations({ subtree: true }).length)).toBe(0)
   })
 
@@ -1208,7 +1209,7 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     await page.getByRole('link', { name: /^Dinner/ }).click()
     await expect(button(page, 'Put it back')).toBeVisible()
     await finish(page)
-    expect((await played(page)).filter((p) => p.kind === 'strike'), 'opened').toEqual([])
+    expect((await played(page)).filter((p) => p.kind === 'strike' || p.kind === 'words' || p.kind === 'shift'), 'opened').toEqual([])
     await page.reload()
     await expect(button(page, 'Put it back')).toBeVisible()
     await page.goBack()
@@ -1216,8 +1217,69 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     await page.goForward()
     await expect(button(page, 'Put it back')).toBeVisible()
     await finish(page)
-    expect((await played(page)).filter((p) => p.kind === 'strike'), 'reload, back').toEqual([])
+    expect((await played(page)).filter((p) => p.kind === 'strike' || p.kind === 'words' || p.kind === 'shift'), 'reload, back').toEqual([])
     expect((await lineAt(page, 1))?.across).toBe(100)
+  })
+
+  // DESIGN §3 Motion 16: the quiet card fades in, and what is under it makes room by sliding.
+  const details = (page: Page) => page.locator('main [data-shift="details"]')
+  const note = (page: Page) => page.locator('main p', { hasText: 'It no longer counts for anyone' })
+  // Where the details list is drawn, its motions held at `at` of the way through.
+  const drawnAt = (page: Page, at: number) =>
+    details(page).evaluate((el, at) => {
+      for (const a of el.getAnimations()) {
+        a.pause()
+        a.currentTime = Number(a.effect?.getTiming().duration) * at
+      }
+      return el.getBoundingClientRect().top
+    }, at)
+  const fadeAt0 = (target: Locator) =>
+    target.evaluate((el) => {
+      const [a] = el.getAnimations()
+      if (a === undefined) return null
+      a.pause()
+      a.currentTime = 0
+      const style = getComputedStyle(el)
+      const timing = a.effect?.getTiming()
+      return { opacity: style.opacity, filter: style.filter, ms: Number(timing?.duration), easing: timing?.easing }
+    })
+
+  test('removed, the quiet card fades in out of a blur and what is under it slides down from where it was; put back, up again', async ({ page }) => {
+    await opened(page, 40)
+    const top = ((await details(page).boundingBox())?.y ?? 0)
+    await button(page, 'Remove').click()
+    await expect(button(page, 'Put it back')).toBeVisible()
+    expect(await fadeAt0(note(page))).toEqual({ opacity: '0', filter: 'blur(4px)', ms: 400 * 40, easing: 'ease-out' })
+    expect(await drawnAt(page, 0), 'starts where it was').toBeCloseTo(top, 0)
+    const timing = await details(page).evaluate((el) => el.getAnimations().map((a) => [Number(a.effect?.getTiming().duration), a.effect?.getTiming().easing]))
+    expect(timing).toEqual([[260 * 40, expect.stringMatching(/^cubic-bezier/)]])
+    const room = ((await note(page).boundingBox())?.height ?? 0) + 20
+    expect(await drawnAt(page, 1)).toBeCloseTo(top + room, 0)
+    await finish(page)
+
+    await button(page, 'Put it back').click()
+    await expect(button(page, 'Remove')).toBeVisible()
+    await expect(note(page)).toHaveCount(0)
+    expect(await drawnAt(page, 0), 'the card goes at once; the list starts where it was').toBeCloseTo(top + room, 0)
+    expect(await drawnAt(page, 1)).toBeCloseTo(top, 0)
+    await finish(page)
+    await expect.poll(() => page.evaluate(() => document.querySelector('main')?.getAnimations({ subtree: true }).length)).toBe(0)
+  })
+
+  test('a tap while the list slides does its job, and it turns back from where it is', async ({ page }) => {
+    await opened(page, 100)
+    const top = ((await details(page).boundingBox())?.y ?? 0)
+    await button(page, 'Remove').click()
+    const back = button(page, 'Put it back')
+    await expect(back).toBeVisible()
+    await page.waitForTimeout(3_000)
+    const mid = ((await details(page).boundingBox())?.y ?? 0)
+    expect(mid).toBeGreaterThan(top)
+    await tapNow(page, back)
+    await expect(button(page, 'Remove')).toBeVisible()
+    expect(Math.abs((await drawnAt(page, 0)) - mid), 'no jump').toBeLessThan(12)
+    await finish(page)
+    expect(((await details(page).boundingBox())?.y ?? 0)).toBeCloseTo(top, 0)
   })
 
   test('reduced motion: the line, there or gone, at once', async ({ page }) => {

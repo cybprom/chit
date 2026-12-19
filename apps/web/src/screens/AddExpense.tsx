@@ -16,6 +16,7 @@ import { Field, FieldBox, Input, SheetFieldBox } from '../ui/Field.tsx'
 import { ChevronDown, ChevronRight } from '../ui/icons.tsx'
 import { byKeyboard } from '../ui/modality.ts'
 import { typeIn } from '../ui/motion.ts'
+import { useFresh } from '../ui/in-place.ts'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { Caret } from '../ui/Caret.tsx'
 import { Keypad } from '../ui/Keypad.tsx'
@@ -63,7 +64,10 @@ type Picking = 'currency' | 'rate' | 'when' | 'payer' | 'split' | null
 
 // A row of the details list (06-add-expense-*): its label, the value, a chevron; it opens a sheet.
 // `wrap`: a value that is a sentence wraps rather than being cut (DESIGN §3 Long content).
-function DetailRow({ label, children, onOpen, last = false, wrap = false }: { label: string; children: ReactNode; onOpen: (from: HTMLElement) => void; last?: boolean; wrap?: boolean }) {
+// `chosen`: what a sheet set it to; a new choice fades in (DESIGN §3 Motion 16), a typed amount
+// changing a figure in it does not.
+function DetailRow({ label, children, onOpen, chosen, last = false, wrap = false }: { label: string; children: ReactNode; onOpen: (from: HTMLElement) => void; chosen?: unknown; last?: boolean; wrap?: boolean }) {
+  const value = useFresh<HTMLSpanElement>(chosen)
   return (
     <li className={listItem(last)}>
       <button
@@ -72,7 +76,7 @@ function DetailRow({ label, children, onOpen, last = false, wrap = false }: { la
         className={`focus-ring flex min-h-tap w-full items-center gap-10 rounded-tile px-12 py-6 text-left ${RELEASE} hover:bg-field active:bg-selected`}
       >
         <span className="shrink-0 type-body text-ink-secondary">{label}</span>
-        <span className={`flex min-w-0 flex-1 items-center justify-end gap-8 ${wrap ? 'text-right' : ''}`}>{children}</span>
+        <span ref={value} className={`flex min-w-0 flex-1 items-center justify-end gap-8 ${wrap ? 'text-right' : ''}`}>{children}</span>
         <span className="text-ink-secondary">
           <ChevronRight size={16} />
         </span>
@@ -359,12 +363,12 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
             <span className={`min-w-0 type-row-name-move ${rateValue === null ? 'text-placeholder' : 'text-ink'}`}>{rateValue === null ? 'Add one' : <Sentence parts={rateValue} />}</span>
           </DetailRow>
         )}
-        <DetailRow label="When" onOpen={open('when')}>
+        <DetailRow label="When" onOpen={open('when')} chosen={date}>
           <span className="truncate type-row-name-move text-ink">
             <Words text={dateWords(date, today)} />
           </span>
         </DetailRow>
-        <DetailRow label="Paid by" onOpen={open('payer')}>
+        <DetailRow label="Paid by" onOpen={open('payer')} chosen={JSON.stringify(payers)}>
           {'member' in payers ? (
             <>
               {payerFaces[0] !== undefined && <Initials face={payerFaces[0]} size="value" />}
@@ -379,7 +383,7 @@ function ExpenseForm({ ledger, editing }: { ledger: Ledger; editing?: Editing | 
             </>
           )}
         </DetailRow>
-        <DetailRow label="Split" onOpen={open('split')} last>
+        <DetailRow label="Split" onOpen={open('split')} chosen={JSON.stringify(split)} last>
           {/* Nobody picked yet is said in the row itself, where the command's words point (assertion 24). */}
           <span className={`truncate type-row-name-move ${splitValue === null ? 'text-placeholder' : 'text-ink'}`}>
             <Words text={splitValue ?? 'Nobody picked yet'} />

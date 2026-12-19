@@ -11,6 +11,7 @@ import { choosePath, editPath, groupPath, navigate } from '../route.ts'
 import { shownValues } from '../expense.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { Archive, CircleSlash } from '../ui/icons.tsx'
+import { useFresh, useShift } from '../ui/in-place.ts'
 import { Initials, InitialsStack } from '../ui/Initials.tsx'
 import { strike } from '../ui/motion.ts'
 import { ListSection, listItem } from '../ui/ListSection.tsx'
@@ -42,7 +43,9 @@ function Detail({ label, value, children, last = false }: { label: string; value
 // Edit (confirm) with Remove (secondary) beside it, as Add sits beside a move on the balance;
 // removed, Put it back alone (DESIGN §3 States).
 function Actions({ actions, onEdit, onRemove, onRestore }: { actions: DetailActions; onEdit: () => void; onRemove: () => void; onRestore: () => void }) {
+  // The buttons that take the pressed one's place fade in (DESIGN §3 Motion 16).
   const row = useRef<HTMLDivElement>(null)
+  useFresh(actions.kind, row)
   const first = useRef(actions.kind)
   // The button pressed goes away; focus moves to the one that undoes it.
   useEffect(() => {
@@ -120,6 +123,12 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
   // Unsent lines speak only while this phone has no live sync (DESIGN §4 causal sync language).
   const unsent = (event: string) => sync.status.state !== 'live' && replica.held(event)
   const screen = e === undefined ? null : expenseScreen(view, me, e, today, unsent)
+  // Removed, the quiet card fades in and what is under it slides down to make room; put back,
+  // it goes at once and they slide back up (DESIGN §3 Motion 16).
+  const removed = screen?.removed ?? false
+  const note = useFresh<HTMLParagraphElement>(removed)
+  const grows = useRef<HTMLDivElement>(null)
+  useShift(grows, removed)
   if (e === undefined || screen === null) return null
 
   const write = (run: () => Promise<void>) => async () => {
@@ -156,11 +165,11 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
     >
       <TopBar href={groupPath(replica.group)} label={screen.group} />
       {/* What a chosen version grows into (DESIGN §3 Motion 3). No control but the dark card's. */}
-      <div data-grows className="flex flex-col gap-20">
+      <div ref={grows} data-grows className="flex flex-col gap-20">
         <Head screen={screen} />
         {/* A quiet card (DESIGN §3 Surface): removed is not contested, so never the dark card. */}
         {screen.removedNote !== null && (
-          <p className="flex items-center gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink-secondary">
+          <p ref={note} className="flex items-center gap-10 rounded-row border border-line bg-surface p-16 type-body text-ink-secondary">
             <Archive size={16} />
             <span className="min-w-0">{screen.removedNote}</span>
           </p>
@@ -177,7 +186,7 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
             <span className="min-w-0">{screen.uncounted}</span>
           </p>
         )}
-        <ul className="rounded-card bg-surface px-4">
+        <ul data-shift="details" className="rounded-card bg-surface px-4">
           <Detail label="When" value={screen.when}>
             <span className="truncate">
               <Words text={screen.when} />
@@ -207,6 +216,7 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
             </Detail>
           )}
         </ul>
+        <div data-shift="history">
         <ListSection label="What happened">
           <ol data-history className="rounded-card bg-surface px-4">
             {screen.lines.map((line, i) => (
@@ -221,6 +231,7 @@ function DetailOf({ ledger, expense }: { ledger: Ledger; expense: ExpenseId }) {
             ))}
           </ol>
         </ListSection>
+        </div>
       </div>
     </Page>
   )

@@ -360,3 +360,28 @@ It exists only while the expense is removed or the line is leaving, so that what
 the line is. Rule 2 applies as written: a removal from another phone, while the expense's own
 screen is showing, draws the line too. History shows a removed amount at rest. Nothing is drawn
 there, as the remove was made, and played, on the expense's own screen.
+
+## Amendment, 2026-12-19: words that change in place
+
+Tried on a phone, the words that changed at once beside the motions felt abrupt: "3 of 4
+sharing" and the line beside it next to shares that roll, most of all. The owner approved motion
+16: words that change in place take motion 1's fade out of a 4px blur, and whatever they move
+slides to its new place on the sheet's curve. It is a list of places, not a rule for all words.
+The alternative, every label in the app fading when its text changes, lost: figures already roll
+and a blur over a roll fights it, words that change on every key would trail the finger, and
+rule 2 keeps the network's words still.
+
+**What counts as a change is said by the screen.** A fade keys on what was chosen (the When
+row's date, the payer and split drafts) or on the words with their figures taken out, so a typed
+amount that changes a number in "By amount, 3.00 to go" changes it at once. In the equal split
+the count alone fades, the only part of "3 of 4 sharing" that changes.
+
+**Where the parts were is read before the change.** Each part of a box is read in the render that
+changes it, while the old screen is still drawn, and slides from there after the commit. A part
+still sliding is read where it is seen, so a second tap turns it back from there. A part that changes
+height (the running total's card) moves its height rather than its place, clipped, and what follows
+it comes with it in layout. A new part fades in where it stands while what it pushed slides; a
+part that goes, goes at once and what it held up slides back.
+
+**A toggle that wraps the line resizes the sheet as motion 14.** The toggle runs through the
+sheet's change, so a line that wraps differently moves the sheet's height on the same curve.
