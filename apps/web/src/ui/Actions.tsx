@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ActionSignal } from '../obligation.ts'
 import { Plus } from './icons.tsx'
+import { useFresh } from './in-place.ts'
 import { signalFill } from './signal.ts'
 import { Words } from './Words.tsx'
 
@@ -23,6 +24,9 @@ export function Actions({ add, onAdd, move, onMove }: { add: string; onAdd: () =
   const [cut, setCut] = useState<string | null>(null)
   const at = move === null ? null : `${move.words} ${move.amount}@${width}`
   const plus = at !== null && cut === at
+  // The move coming or going, or its words changing, fades the row in (DESIGN §3 Motion 16); a
+  // new amount alone changes at once.
+  useFresh(move?.words ?? null, row)
 
   useLayoutEffect(() => {
     const el = row.current

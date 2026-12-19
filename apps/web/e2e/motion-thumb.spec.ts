@@ -349,7 +349,7 @@ test.describe('shares re-deal (DESIGN §3 Motion 12)', () => {
     await expect(sheet(page).locator('.roll')).toHaveCount(3)
     const plays = await played(page)
     // The count and the line under the list fade in; no other words do (DESIGN §3 Motion 16).
-    expect(plays.filter((p) => p.kind === 'words').map((p) => p.now)).toEqual(['3', expect.stringMatching(/each/)])
+    expect(plays.filter((p) => p.kind === 'fade').map((p) => p.now)).toEqual(['3', expect.stringMatching(/each/)])
     expect(plays.filter((p) => p.kind === 'roll').map((p) => `${p.was}>${p.now}`).sort()).toEqual(['0>3', '0>4', '0>3', '2>3', '2>3', '2>3', '5>3', '5>3', '5>3'].sort())
     await finish(page)
     expect(await thirds(page)).toEqual([...THIRDS, 'Left out'])
@@ -717,7 +717,7 @@ test.describe('a sheet changes (DESIGN §3 Motion 14)', () => {
 })
 
 test.describe('words change in place (DESIGN §3 Motion 16)', () => {
-  const words = async (page: Page) => (await played(page)).filter((p) => p.kind === 'words').map((p) => p.now)
+  const words = async (page: Page) => (await played(page)).filter((p) => p.kind === 'fade').map((p) => p.now)
   const shifts = async (page: Page) => (await played(page)).filter((p) => p.kind === 'shift')
   const row = (page: Page, label: string) => page.locator('main li button', { hasText: new RegExp(`^${label}`) })
   const finish = (page: Page) =>
@@ -734,9 +734,16 @@ test.describe('words change in place (DESIGN §3 Motion 16)', () => {
       const timing = a.effect?.getTiming()
       return { opacity: style.opacity, filter: style.filter, ms: Number(timing?.duration), easing: timing?.easing }
     })
+  // The form, with what the seed brought onto the balance already played.
+  async function form(page: Page): Promise<void> {
+    await seed(page, LISBON)
+    await played(page)
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(page.locator('[data-keypad]')).toHaveCSS('translate', 'none')
+  }
   async function openSplit(page: Page, times: number, amount = '10'): Promise<void> {
     await slowed(page, times)
-    await openForm(page)
+    await form(page)
     for (const name of amount) await key(page, name).click()
     await row(page, 'Split').click()
     await settled(sheet(page))
@@ -760,7 +767,7 @@ test.describe('words change in place (DESIGN §3 Motion 16)', () => {
 
   test('a choice made in a sheet fades into its row; typing the amount and opening the form do not', async ({ page }) => {
     await slowed(page, 1)
-    await openForm(page)
+    await form(page)
     for (const name of ['1', '0']) await key(page, name).click()
     await finish(page)
     expect(await words(page)).toEqual([])
@@ -826,6 +833,6 @@ test.describe('words change in place (DESIGN §3 Motion 16)', () => {
     await row(page, 'When').click()
     await settled(sheet(page))
     expect(offReduced(await motionDuring(page, () => sheet(page).getByRole('button', { name: /^Yesterday/ }).click()))).toEqual([])
-    expect((await played(page)).filter((p) => p.kind === 'words' || p.kind === 'shift')).toEqual([])
+    expect((await played(page)).filter((p) => p.kind === 'fade' || p.kind === 'shift')).toEqual([])
   })
 })

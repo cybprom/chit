@@ -318,7 +318,8 @@ test.describe('the words over the total', () => {
     await spend(page, 7200, 'Taxi', 'Theo B.')
     await expect(words(page)).toHaveText('Overall, you owe')
     await expect(total(page)).toHaveText('€18.00')
-    expect(await besides(page, 'row')).toEqual([{ kind: 'words', was: '', now: 'Overall, you owe' }])
+    // The sections and buttons that change with it fade and slide as Motion 16; nothing else plays.
+    expect((await besides(page, 'row')).filter((p) => p.kind !== 'fade' && p.kind !== 'shift')).toEqual([{ kind: 'words', was: '', now: 'Overall, you owe' }])
     const look = (ms: number) =>
       words(page).evaluate((el, ms) => {
         const [a, ...more] = el.getAnimations()
@@ -414,7 +415,8 @@ test.describe('settling draws the line', () => {
     const { a, t, close } = await claimed(browser)
     await button(a, 'Yes, it arrived').click()
     await a.waitForTimeout(5_000)
-    expect(await played(a), 'nothing before the undo has run out').toEqual([])
+    // Only the undo taking the answers' place (Motion 16).
+    expect((await played(a)).map((p) => [p.kind, p.now]), 'nothing else before the undo has run out').toEqual([['fade', expect.stringMatching(/^Confirmed/)]])
     await expect(total(a)).toHaveText('€18.00')
     await expect(total(a)).toHaveText('€0.00', { timeout: 15_000 })
     await still(a)
@@ -449,7 +451,7 @@ test.describe('settling draws the line', () => {
     await button(a, 'Yes, it arrived').click()
     await a.getByRole('link', { name: 'See all' }).click()
     await expect(line(a)).toBeVisible()
-    expect(await kinds(a)).toEqual(['draw'])
+    expect((await kinds(a)).filter((k) => k !== 'fade')).toEqual(['draw'])
     await a.goBack()
     await expect(total(a)).toHaveText('€0.00')
     expect(await rolled(a)).toEqual(['8>0', '1>'])
@@ -1127,7 +1129,7 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     await finish(page)
     expect(await lineAt(page, 1)).toEqual({ left: 0, across: 100, ink: INK_SECONDARY })
     // With the quiet card and Put it back fading in, and what is under the card sliding (Motion 16).
-    expect((await played(page)).map((p) => p.kind).sort()).toEqual(['shift', 'shift', 'strike', 'words', 'words'])
+    expect((await played(page)).map((p) => p.kind).sort()).toEqual(['fade', 'fade', 'shift', 'shift', 'strike'])
 
     await button(page, 'Put it back').click()
     await expect(button(page, 'Remove')).toBeVisible()
@@ -1139,7 +1141,7 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     expect(half?.across).toBeLessThan(50)
     await finish(page)
     await expect(figure(page).locator('[data-strike]')).toHaveCount(0)
-    expect((await played(page)).map((p) => p.kind).sort()).toEqual(['shift', 'shift', 'strike', 'words'])
+    expect((await played(page)).map((p) => p.kind).sort()).toEqual(['fade', 'shift', 'shift', 'strike'])
     await expect.poll(() => page.evaluate(() => document.querySelector('main')?.getAnimations({ subtree: true }).length)).toBe(0)
   })
 
@@ -1209,7 +1211,7 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     await page.getByRole('link', { name: /^Dinner/ }).click()
     await expect(button(page, 'Put it back')).toBeVisible()
     await finish(page)
-    expect((await played(page)).filter((p) => p.kind === 'strike' || p.kind === 'words' || p.kind === 'shift'), 'opened').toEqual([])
+    expect((await played(page)).filter((p) => p.kind === 'strike' || p.kind === 'fade' || p.kind === 'shift'), 'opened').toEqual([])
     await page.reload()
     await expect(button(page, 'Put it back')).toBeVisible()
     await page.goBack()
@@ -1217,7 +1219,7 @@ test.describe('Remove draws a line, Put it back draws it out', () => {
     await page.goForward()
     await expect(button(page, 'Put it back')).toBeVisible()
     await finish(page)
-    expect((await played(page)).filter((p) => p.kind === 'strike' || p.kind === 'words' || p.kind === 'shift'), 'reload, back').toEqual([])
+    expect((await played(page)).filter((p) => p.kind === 'strike' || p.kind === 'fade' || p.kind === 'shift'), 'reload, back').toEqual([])
     expect((await lineAt(page, 1))?.across).toBe(100)
   })
 

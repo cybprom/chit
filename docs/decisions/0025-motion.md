@@ -385,3 +385,20 @@ part that goes, goes at once and what it held up slides back.
 
 **A toggle that wraps the line resizes the sheet as motion 14.** The toggle runs through the
 sheet's change, so a line that wraps differently moves the sheet's height on the same curve.
+
+**Extended to the balance and to every undo (owner, 2026-12-19).** Tried on a phone, the quiet card
+fading in and the list sliding under it felt right, and the owner asked for the same around the
+app. The balance watches its own content on every commit: a card that comes (from your tap or
+another phone, while it shows), goes or changes fades in where it stands, and what is under it
+slides from where it was seen. One already sliding and not moved again keeps going, so an
+unrelated render does not restart it. The parts of the balance that change on their own (an undo
+on a card, a note told once) ask the same box from inside. Arrivals in Recent keep motion 6: the
+list's height is opened first, so nothing under it is slid twice. An action and the undo that
+takes its place fade, held in one box across both. A person's sheet moves to its new height when
+an undo or the write it waited for changes what it holds, but not while the sheet is still
+opening: what it loads as it opens is part of opening.
+
+**A sheet's body scrolls; nothing in it shrinks.** On a short window the person sheet's content
+was already taller than the sheet, and its buttons were squeezed to just over 44. A box that
+holds a button across an undo does not shrink, so the others were squeezed under 44. Nothing in
+a sheet's body shrinks now; what does not fit scrolls, as it always should have.

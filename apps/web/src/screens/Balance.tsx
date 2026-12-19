@@ -18,6 +18,7 @@ import { Check, GitMerge, Receipt } from '../ui/icons.tsx'
 import { Link } from '../ui/Link.tsx'
 import { ListSection, ListSheet, SectionLink } from '../ui/ListSection.tsx'
 import { arrive } from '../ui/motion.ts'
+import { EVERY, ShiftArea, useShift, useShiftArea } from '../ui/in-place.ts'
 import { CompactRow, Disclosure, Expand, PersonRow, SummaryRow } from '../ui/MoneyRow.tsx'
 import { Page } from '../ui/Page.tsx'
 import { SettledLine } from '../ui/SettledLine.tsx'
@@ -153,13 +154,15 @@ function Merged({ ledger }: { ledger: Ledger }) {
     take()
     return ledger.replica.subscribe(take)
   }, [ledger, group])
+  // Told while the balance shows, a note fades in and what is under it makes room (DESIGN §3 Motion 16).
+  useShiftArea(told.join(' '))
   return told.flatMap((id) => {
     const e = view.expenses.find((x) => x.id === id)
     const screen = e === undefined ? null : mergeScreen(view, ledger.replica.member, e, today)
     if (screen === null) return []
     return [
+      <div key={id} data-shift={`merged-${id}`} data-shift-appear>
       <Link
-        key={id}
         href={mergedPath(group, id)}
         className="focus-ring flex flex-col gap-10 rounded-row bg-surface p-16 transition-colors duration-(--duration-release) ease-release hover:bg-field active:bg-selected"
       >
@@ -170,7 +173,8 @@ function Merged({ ledger }: { ledger: Ledger }) {
           <span className="min-w-0">{screen.title}</span>
         </span>
         <span className="type-secondary text-ink-secondary">{screen.body}</span>
-      </Link>,
+      </Link>
+      </div>,
     ]
   })
 }
@@ -245,9 +249,16 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
   const [joinedAs] = useState(() => justJoined(ledger.replica.group))
   useEffect(() => forgetJoined(ledger.replica.group), [ledger.replica.group])
   const expenses = view.expenses.filter((e) => e.status === 'live').length
+  // A card that comes, goes or changes, by your tap or from another phone while this shows: it
+  // fades in and what is under it slides to its new place (DESIGN §3 Motion 16). The dark card
+  // never moves.
+  const content = useRef<HTMLDivElement>(null)
+  useShift(content, EVERY)
 
   return (
+    <ShiftArea value={content}>
     <Page
+      content={content}
       trail={trails.group(screen.title)}
       bottom={
         <>
@@ -260,7 +271,7 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       <GroupHeader title={screen.title} members={screen.members} people={peoplePath(ledger.replica.group)} />
       {joinedAs !== undefined && (
         // A quiet card: not contested, nothing to lose (DESIGN §3 Surface, assertion 07).
-        <p className="flex items-start gap-10 rounded-row border border-line bg-surface p-16 type-secondary text-ink-secondary">
+        <p data-shift="joined" className="flex items-start gap-10 rounded-row border border-line bg-surface p-16 type-secondary text-ink-secondary">
           <Check size={16} />
           <span className="min-w-0">{joinedNote(joinedAs, expenses)}</span>
         </p>
@@ -272,8 +283,16 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
         <AttendCard key={card.id} title={card.title} body={card.body} action={card.action} onAction={() => navigate(duplicatePath(ledger.replica.group, card.claim, card.record))} />
       ))}
       <Merged ledger={ledger} />
-      {screen.state === 'empty' && <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />}
-      {screen.hero && <Hero hero={screen.hero} from={from.current} />}
+      {screen.state === 'empty' && (
+        <div data-shift="empty" data-shift-appear className="flex flex-1 flex-col">
+          <EmptyState icon={<Receipt size={24} />} title={EMPTY_TITLE} body={EMPTY_BODY} />
+        </div>
+      )}
+      {screen.hero && (
+        <div data-shift="hero" data-shift-appear>
+          <Hero hero={screen.hero} from={from.current} />
+        </div>
+      )}
       <ClaimCards
         cards={claims}
         replica={ledger.replica}
@@ -284,10 +303,23 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
         }}
       />
       <ReopenCards cards={reopenCards(view, me, reopened)} replica={ledger.replica} />
-      {screen.owe && <Owe owe={screen.owe} plan={planPath(ledger.replica.group)} />}
-      {screen.owed && <Owed owed={screen.owed} />}
-      {screen.settled && <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />}
+      {screen.owe && (
+        <div data-shift="owe" data-shift-appear>
+          <Owe owe={screen.owe} plan={planPath(ledger.replica.group)} />
+        </div>
+      )}
+      {screen.owed && (
+        <div data-shift="owed" data-shift-appear>
+          <Owed owed={screen.owed} />
+        </div>
+      )}
+      {screen.settled && (
+        <div data-shift="settled" data-shift-appear>
+          <SettledLine faces={screen.settled.faces} more={screen.settled.more} words={screen.settled.words} />
+        </div>
+      )}
       {screen.recent.length > 0 && (
+        <div data-shift="recent">
         <ListSection label="Recent" action={<SectionLink href={historyPath(ledger.replica.group)}>See all</SectionLink>}>
           <ListSheet>
             <ul ref={recent}>
@@ -297,13 +329,23 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
             </ul>
           </ListSheet>
         </ListSection>
+        </div>
       )}
       {/* The joined note already says this phone joined, once. */}
-      {screen.recent.length === 0 && joinedAs === undefined && <Joins ledger={ledger} />}
+      {screen.recent.length === 0 && joinedAs === undefined && (
+        <div data-shift="joins" className="empty:hidden">
+          <Joins ledger={ledger} />
+        </div>
+      )}
       {/* Last, just above Add / Settle (14-install-android-1). */}
       {/* While the storage-risk card shows, it carries the install line instead (DESIGN §10.45). */}
-      {risk === null && <InstallCard />}
+      {risk === null && (
+        <div data-shift="install" className="empty:hidden">
+          <InstallCard />
+        </div>
+      )}
     </Page>
+    </ShiftArea>
   )
 }
 

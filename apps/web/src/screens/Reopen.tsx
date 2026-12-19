@@ -8,6 +8,8 @@ import type { Ledger } from '../ledger/device.ts'
 import { useView } from '../ledger/hooks.ts'
 import { ownWrite } from '../own-change.ts'
 import { CardButton } from '../ui/Actions.tsx'
+import { Fresh } from '../ui/Fresh.tsx'
+import { useShiftArea } from '../ui/in-place.ts'
 import { Input, SheetFieldBox } from '../ui/Field.tsx'
 import { ChevronRight, RotateCcw } from '../ui/icons.tsx'
 import { Initials } from '../ui/Initials.tsx'
@@ -29,19 +31,26 @@ const plain = (parts: readonly (string | { readonly figure: string })[]): string
 // "Reopen it" / "Leave it closed": each names what it does (09-reopen-5).
 function Answer({ replica, request }: { replica: Replica; request: RequestId }) {
   const reopening = useShortUndo((id: RequestId) => ownWrite(replica, () => replica.answerReopen(id, true)))
-  if (reopening.pending === request) return <Pending words="Reopening it" onUndo={reopening.undo} />
+  const pending = reopening.pending === request
+  useShiftArea(pending)
   return (
-    <div className="flex gap-10">
-      <CardButton words="Reopen it" outlined onClick={() => reopening.start(request)} />
-      <CardButton words="Leave it closed" outlined onClick={() => quietly(replica.answerReopen(request, false))} />
-    </div>
+    <Fresh k={pending}>
+      {pending ? (
+        <Pending words="Reopening it" onUndo={reopening.undo} />
+      ) : (
+        <div className="flex gap-10">
+          <CardButton words="Reopen it" outlined onClick={() => reopening.start(request)} />
+          <CardButton words="Leave it closed" outlined onClick={() => quietly(replica.answerReopen(request, false))} />
+        </div>
+      )}
+    </Fresh>
   )
 }
 
 // On the balance: a quiet card, never the dark card (assertion 07: nothing is contested).
 export function ReopenCards({ cards, replica }: { cards: readonly ReopenCard[]; replica: Replica }) {
   return cards.map((card) => (
-    <section key={`${card.kind}:${card.request}`} aria-label={plain(card.title)} className="flex flex-col gap-14 rounded-row border border-line bg-surface p-16">
+    <section key={`${card.kind}:${card.request}`} data-shift={`reopen-${card.kind}:${card.request}`} data-shift-appear aria-label={plain(card.title)} className="flex flex-col gap-14 rounded-row border border-line bg-surface p-16">
       <div className="flex items-start gap-10">
         <Initials face={card.face} size="dense" />
         <p className="flex min-w-0 flex-col">

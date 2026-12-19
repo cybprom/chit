@@ -23,6 +23,29 @@ export const useSheetClose = () => useContext(Close)
 // slides the new content in from `step`'s side (DESIGN §3 Motion 14). `apply` sets the state.
 type Change = (apply: () => void, step?: 'forward' | 'back') => void
 const SheetChange = createContext<Change>((apply) => apply())
+const SheetBox = createContext<RefObject<HTMLDialogElement | null>>({ current: null })
+
+// When `key` changes, not by a tap the sheet's change() wraps (an undo's window closing, a write
+// arriving), the sheet moves from the height it had to its new one (DESIGN §3 Motion 14), unless
+// it is still moving itself. The old height is read in the render that changes it.
+export function useSheetHeight(key: unknown): void {
+  const box = useContext(SheetBox)
+  const shown = useRef(key)
+  const from = useRef<number | null>(null)
+  if (!Object.is(shown.current, key) && from.current === null && box.current !== null) from.current = box.current.getBoundingClientRect().height
+  useLayoutEffect(() => {
+    const was = from.current
+    from.current = null
+    if (Object.is(shown.current, key)) return
+    shown.current = key
+    const sheet = box.current
+    if (sheet === null || was === null) return
+    sheetHeight(sheet)
+    // Still opening, closing or under a finger: what it loads as it opens is part of opening.
+    if (sheet.getAnimations().length > 0 || sheet.dataset.dragging !== undefined) return
+    resizeSheet(sheet, was, sheet.getBoundingClientRect().height)
+  })
+}
 export const useSheetChange = () => useContext(SheetChange)
 
 // A field that types on the sheet's keypad, not the phone's (DESIGN §3, SHEET FIELD): while it
@@ -270,6 +293,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
       className={`sheet-motion sheet-above-keyboard inset-x-0 top-auto m-0 mx-auto ${typed ? 'sheet-typed' : tall ? 'max-h-11/12' : 'max-h-2/3'} w-full max-w-column open:flex flex-col overflow-hidden rounded-t-sheet bg-surface text-ink`}
     >
       <Close.Provider value={dismiss}>
+        <SheetBox.Provider value={dialog}>
         <SheetChange.Provider value={change}>
         <SheetKeys.Provider value={keys}>
         {/* With the keypad up the actions end 20 above it, as on the form (06-add-expense-typing). */}
@@ -299,8 +323,9 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
           {/* What a step slides; the handle and title stay. */}
           <div ref={content} data-sheet-step className="flex min-h-0 flex-1 flex-col gap-14">
             {head}
-            {/* Inset 4, so a control's ring is not clipped by the scroll. */}
-            <div data-sheet-body className="-m-4 flex min-h-0 flex-1 flex-col gap-14 overflow-y-auto p-4">
+            {/* Inset 4, so a control's ring is not clipped by the scroll. What does not fit scrolls:
+                nothing in it shrinks, or a button is squeezed under its 44 (assertion 20). */}
+            <div data-sheet-body className="-m-4 flex min-h-0 flex-1 flex-col gap-14 overflow-y-auto p-4 *:shrink-0">
               {children}
             </div>
             {footer}
@@ -311,6 +336,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
         </div>
         </SheetKeys.Provider>
         </SheetChange.Provider>
+        </SheetBox.Provider>
       </Close.Provider>
     </dialog>,
     document.body,

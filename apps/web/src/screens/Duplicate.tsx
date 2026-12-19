@@ -10,6 +10,7 @@ import { ownWrite } from '../own-change.ts'
 import { groupPath, navigate } from '../route.ts'
 import { AttendCard } from '../ui/AttendCard.tsx'
 import { Command } from '../ui/Command.tsx'
+import { Fresh } from '../ui/Fresh.tsx'
 import { GroupFooter } from '../ui/GroupFooter.tsx'
 import { Page } from '../ui/Page.tsx'
 import { useShortUndo } from '../ui/short-undo.ts'
@@ -38,6 +39,7 @@ function DuplicateOf({ ledger, claim, record }: { ledger: Ledger; claim: Payment
       bottom={
         <>
           <div className="flex flex-col gap-12">
+            <Fresh k={pending !== null}>
             {pending !== null ? (
               <Pending words={pending.pending} onUndo={deciding.undo} />
             ) : (
@@ -47,6 +49,7 @@ function DuplicateOf({ ledger, claim, record }: { ledger: Ledger; claim: Payment
                 <Command command={screen.two.button} onClick={() => deciding.start(screen.two.choice)} />
               </div>
             )}
+            </Fresh>
             <p className="text-center type-secondary text-ink-secondary">{screen.note}</p>
           </div>
           <GroupFooter ledger={ledger} />

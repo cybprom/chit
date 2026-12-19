@@ -8,6 +8,7 @@ import { useLedger, useSync, useThisDevice, useView } from '../ledger/hooks.ts'
 import { forgetOwnChange, ownChange, showingScreen } from '../own-change.ts'
 import { expensePath, groupPath } from '../route.ts'
 import { ListSection, ListSheet } from '../ui/ListSection.tsx'
+import { Fresh } from '../ui/Fresh.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { PersonRow } from '../ui/MoneyRow.tsx'
 import { Check, Clock } from '../ui/icons.tsx'
@@ -66,16 +67,18 @@ export function NotThem({ ledger, line, onClose, returnTo }: { ledger: Ledger; l
   return (
     <SheetFrame title={sheet.title} onClose={onClose} returnTo={returnTo}>
       <p className="type-body text-ink">{sheet.body}</p>
-      {removing.pending !== null ? (
-        <Pending words="Removing that phone" onUndo={removing.undo} />
-      ) : (
-        sheet.remove !== null &&
-        device !== undefined && (
-          <button type="button" onClick={() => removing.start(device)} className={BUTTON}>
-            {sheet.remove}
-          </button>
-        )
-      )}
+      <Fresh k={removing.pending !== null} className="empty:hidden">
+        {removing.pending !== null ? (
+          <Pending words="Removing that phone" onUndo={removing.undo} />
+        ) : (
+          sheet.remove !== null &&
+          device !== undefined && (
+            <button type="button" onClick={() => removing.start(device)} className={BUTTON}>
+              {sheet.remove}
+            </button>
+          )
+        )}
+      </Fresh>
       {sheet.invite !== null && (
         <button type="button" onClick={async () => setInvite(await createInvite(ledger, member))} className={BUTTON}>
           {sheet.invite}

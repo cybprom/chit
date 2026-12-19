@@ -13,10 +13,11 @@ import { shareText } from '../share.ts'
 import { Command } from '../ui/Command.tsx'
 import { FieldBox, Input, SheetFieldBox } from '../ui/Field.tsx'
 import { ChevronRight, Pencil, Smartphone, UserPlus } from '../ui/icons.tsx'
+import { Fresh } from '../ui/Fresh.tsx'
 import { Initials } from '../ui/Initials.tsx'
 import { ListSheet, listItem } from '../ui/ListSection.tsx'
 import { Page } from '../ui/Page.tsx'
-import { SheetFrame } from '../ui/Sheet.tsx'
+import { SheetFrame, useSheetHeight } from '../ui/Sheet.tsx'
 import { useShortUndo } from '../ui/short-undo.ts'
 import { UndoButton } from '../ui/UndoButton.tsx'
 import { TopBar, trails } from '../ui/TopBar.tsx'
@@ -195,6 +196,12 @@ function PersonStep({
   const device = useThisDevice()
   const [today] = useState(() => isoDate(new Date()))
   const sheet = personSheet(view, me, member, today, dayOfIn(ledger), thisPhoneIn(device))
+  // An undo, or a write it waited for, that changes what the sheet holds moves its height (DESIGN §3 Motion 14).
+  useSheetHeight(
+    sheet === null
+      ? null
+      : [removing.pending, cancelling.pending === member, recording.pending?.member === member, sheet.body, sheet.phones.length, sheet.invite, sheet.cancel, sheet.received?.words, sheet.remind].join('|'),
+  )
   if (sheet === null) return null
   const reminder = remindMessage(view, me, member)
   return (
@@ -205,22 +212,24 @@ function PersonStep({
         <div className="flex flex-col gap-4">
           <span className="type-section-label text-ink-secondary">Phones</span>
           <ul>
-            {sheet.phones.map((phone) =>
-              removing.pending === phone.device ? (
-                <li key={phone.device}>
-                  <Pending words="Removing that phone" onUndo={removing.undo} />
-                </li>
-              ) : (
-                <li key={phone.device} className="flex min-h-tap items-center gap-12">
-                  <span className="min-w-0 flex-1 truncate type-body text-ink">{phone.line}</span>
-                  {phone.remove !== null && (
-                    <button type="button" aria-label={phone.remove} onClick={() => removing.start(phone.device)} className={CHIP}>
-                      Remove
-                    </button>
+            {sheet.phones.map((phone) => (
+              <li key={phone.device}>
+                <Fresh k={removing.pending === phone.device} className={removing.pending === phone.device ? '' : 'flex min-h-tap items-center gap-12'}>
+                  {removing.pending === phone.device ? (
+                    <Pending words="Removing that phone" onUndo={removing.undo} />
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 truncate type-body text-ink">{phone.line}</span>
+                      {phone.remove !== null && (
+                        <button type="button" aria-label={phone.remove} onClick={() => removing.start(phone.device)} className={CHIP}>
+                          Remove
+                        </button>
+                      )}
+                    </>
                   )}
-                </li>
-              ),
-            )}
+                </Fresh>
+              </li>
+            ))}
           </ul>
         </div>
       )}
@@ -229,24 +238,28 @@ function PersonStep({
           {sheet.invite}
         </button>
       )}
-      {cancelling.pending === member ? (
-        <Pending words="Cancelling the link" onUndo={cancelling.undo} />
-      ) : (
-        sheet.cancel !== null && (
-          <button type="button" onClick={() => cancelling.start(member)} className={SECONDARY}>
-            {sheet.cancel}
-          </button>
-        )
-      )}
-      {recording.pending?.member === member ? (
-        <Pending words={`Recording ${amount(recording.pending.amountMinor, currencyOf(view.group?.currency ?? '').digits)} from ${firstName(sheet.title)}`} onUndo={recording.undo} />
-      ) : (
-        sheet.received !== null && (
-          <button type="button" onClick={onReceived} className={CONFIRM}>
-            {sheet.received.words}
-          </button>
-        )
-      )}
+      <Fresh k={cancelling.pending === member} className="empty:hidden">
+        {cancelling.pending === member ? (
+          <Pending words="Cancelling the link" onUndo={cancelling.undo} />
+        ) : (
+          sheet.cancel !== null && (
+            <button type="button" onClick={() => cancelling.start(member)} className={SECONDARY}>
+              {sheet.cancel}
+            </button>
+          )
+        )}
+      </Fresh>
+      <Fresh k={recording.pending?.member === member} className="empty:hidden">
+        {recording.pending?.member === member ? (
+          <Pending words={`Recording ${amount(recording.pending.amountMinor, currencyOf(view.group?.currency ?? '').digits)} from ${firstName(sheet.title)}`} onUndo={recording.undo} />
+        ) : (
+          sheet.received !== null && (
+            <button type="button" onClick={onReceived} className={CONFIRM}>
+              {sheet.received.words}
+            </button>
+          )
+        )}
+      </Fresh>
       {sheet.remind !== null && reminder !== null && (
         <button type="button" onClick={() => void share.share(member, reminder)} className={SECONDARY}>
           <CopyWords copied={share.done === member} rest={sheet.remind} done="Reminder copied" />
@@ -429,6 +442,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
           ))}
         </ul>
       </ListSheet>
+      <Fresh k={adding.pending === null}>
       {adding.pending === null ? (
         <form onSubmit={add}>
           <FieldBox>
@@ -447,6 +461,7 @@ function PeopleOf({ ledger }: { ledger: Ledger }) {
       ) : (
         <Pending words={`Adding ${adding.pending}`} onUndo={adding.undo} />
       )}
+      </Fresh>
       {sheet}
     </Page>
   )

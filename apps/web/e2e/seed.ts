@@ -20,6 +20,11 @@ export async function seed(page: Page, group: { name: string; you: string; other
     return created
   }, group)
   await expect(page.locator('h1')).toHaveText(group.name)
+  // The spends land while the balance shows, and what they bring fades in (DESIGN §3 Motion 16):
+  // checks of the seeded screen start with it still, however slowed its motions are.
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) if (!(a instanceof CSSTransition) && a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) a.finish()
+  })
   return id
 }
 

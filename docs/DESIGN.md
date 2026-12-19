@@ -835,7 +835,14 @@ MOMENT                 SPEC                                       REDUCED MOTION
                        up", and its offer to fill the blanks; on
                        Remove, the quiet card and the buttons
                        that replace Remove, with what is under
-                       the card sliding to make room, and back
+                       the card sliding to make room, and back;
+                       on the balance, a card that comes, goes
+                       or changes, by your tap or from another
+                       phone while it shows, the section under
+                       the total, and the buttons under it; an
+                       action and the undo that takes its place,
+                       wherever it is (a person's sheet then
+                       moves to its new height, as 14)
 ```
 
 - **1, 2, 4:** the struck "11" keeps its line: 1px `--ink-secondary`, as the settlement line.
@@ -852,6 +859,8 @@ MOMENT                 SPEC                                       REDUCED MOTION
   rest slides only if the count's width moves it. Never on sync, offline or risk messages, never
   on the dark card, never on opening a screen. Words that change on every key are not on the list
   (owner, 2026-12-19).
+- **16, balance:** the dark card never moves; what is around it does. A new amount on the money
+  move changes at once; its words fading is the move coming, going or changing (owner, 2026-12-19).
 - **2, 10:** the first six rows are staggered; the rest come in with the sixth.
 - **3:** with three or more versions every other card slides out. If someone else decides
   while you are looking, it plays the same way.
