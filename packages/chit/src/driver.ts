@@ -76,7 +76,8 @@ export type SyncDriverOptions = {
   readonly backoff?: Backoff
 }
 
-type Connection = { link?: { send(text: string): void; close(): void }; session?: Session; opened: number; live: boolean; first: boolean }
+// `said`: whether this connection was last told this device is adding.
+type Connection = { link?: { send(text: string): void; close(): void }; session?: Session; opened: number; live: boolean; first: boolean; said: boolean }
 
 export class SyncDriver {
   readonly #port: SyncPort
@@ -87,6 +88,7 @@ export class SyncDriver {
   #ping: unknown
   #beat: unknown
   #lapse: unknown
+  #word: unknown
   #adding = false
   readonly #listeners = new Set<() => void>()
   #running = false
@@ -133,8 +135,14 @@ export class SyncDriver {
   adding(on: boolean): void {
     if (on === this.#adding) return
     this.#adding = on
-    const connection = this.#connection
-    if (connection?.live) this.#say(connection)
+    // Said when the task ends, so a change undone within it says nothing: a form unmounted
+    // and mounted again at once must not flicker on the other phones.
+    if (this.#word !== undefined || this.#connection?.live !== true) return
+    this.#word = this.#options.runtime.setTimer(0, () => {
+      this.#word = undefined
+      const connection = this.#connection
+      if (connection?.live === true && connection.said !== this.#adding) this.#say(connection)
+    })
   }
 
   subscribe(listener: () => void): () => void {
@@ -197,7 +205,7 @@ export class SyncDriver {
     this.#retry = undefined
     if (!this.#running) return
     const { transport, url, runtime } = this.#options
-    const connection: Connection = { opened: runtime.now(), live: false, first: true }
+    const connection: Connection = { opened: runtime.now(), live: false, first: true, said: false }
     this.#connection = connection
     const current = () => this.#connection === connection
     connection.link = transport.connect(url, {
@@ -312,6 +320,7 @@ export class SyncDriver {
   // Says whether this device is adding, and while it is, says it again each heartbeat.
   #say(connection: Connection): void {
     this.#clear('beat')
+    connection.said = this.#adding
     this.#send(connection, activityFrame(this.#adding))
     if (!this.#adding) return
     this.#beat = this.#options.runtime.setTimer(HEARTBEAT_MS, () => {

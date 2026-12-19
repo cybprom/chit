@@ -972,6 +972,30 @@ describe('a live link, heartbeat and presence (ADR-0013)', () => {
     expect(server.activity()).toEqual([true, true, true, true, false])
   })
 
+  // A form unmounted and mounted again in one task (React StrictMode does it on every mount)
+  // must not flicker on the other phones.
+  it('says nothing of a change undone before the task ends, and the heartbeat goes on', async () => {
+    const { server, driver, step } = await setup()
+    driver.start()
+    await step(100)
+    driver.adding(true)
+    driver.adding(false)
+    driver.adding(true)
+    await step(10)
+    expect(server.activity()).toEqual([true])
+    driver.adding(false)
+    driver.adding(true)
+    await step(10)
+    expect(server.activity()).toEqual([true])
+    await step(HEARTBEAT_MS)
+    expect(server.activity()).toEqual([true, true])
+    driver.adding(false)
+    driver.adding(true)
+    driver.adding(false)
+    await step(HEARTBEAT_MS * 2)
+    expect(server.activity()).toEqual([true, true, false])
+  })
+
   it('says it is adding once the session is live, and again after a reconnect, not while offline', async () => {
     const { server, driver, step } = await setup()
     driver.adding(true)

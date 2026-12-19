@@ -21,7 +21,7 @@ supersedes it and link both ways.
 | [0010](0010-adapter-interfaces.md) | Storage, Transport, Signer and Runtime interfaces | Accepted, amended 2026-11-16 |
 | [0011](0011-app-shell.md) | Vite SPA PWA, not Next.js | Accepted, amended 2026-11-26, 2026-12-12 |
 | [0012](0012-tailwind-theme.md) | Tailwind v4 with emptied namespaces and bound type utilities | Accepted, amended 2026-11-21 and 2026-11-23; visual parts superseded by 0020 |
-| [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted, amended 2026-12-11 (twice) and 2026-12-12 |
+| [0013](0013-reconnect-and-presence.md) | Full-jitter backoff, chunked catch-up, TTL presence | Accepted, amended 2026-12-11 (twice), 2026-12-12, 2026-12-13 and 2026-12-19 |
 | [0014](0014-storage-eviction.md) | Warn on risk, export, recover by re-invite | Accepted, amended 2026-12-12 |
 | [0015](0015-web-state.md) | The replica is the store; no query cache, no animation library | Accepted; motion half superseded by 0025 |
 | [0016](0016-expense-merge-rules.md) | Expense merge rules: a version carries only the groups it changes | Accepted, supersedes 0003; amended 2026-11-23 |

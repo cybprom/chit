@@ -1,6 +1,6 @@
 # 0013 — Full-jitter backoff, chunked catch-up, TTL presence
 
-**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end); deployed storm completed to 20 runs 2026-12-12; byte figures relabelled 2026-12-12; retry on the platform's hint 2026-12-13
+**Status:** Accepted, amended twice on 2026-12-11 (constants measured; presence and a dead link built; see the amendments at the end); deployed storm completed to 20 runs 2026-12-12; byte figures relabelled 2026-12-12; retry on the platform's hint 2026-12-13; activity said when the task ends 2026-12-19
 **Date:** 2026-11-14
 
 ## Context
@@ -331,3 +331,26 @@ the socket, so a hint that is wrong costs one refused attempt and nothing on scr
 - **On a real iPhone (owner, 2026-12-13, production):** after airplane mode was turned off,
   the app synced at once, both as the Home Screen app and in a Safari tab.
 
+
+## Amendment 2026-12-19 — activity is said when the task ends
+
+The client said each change in activity the moment it happened. A form unmounted and
+mounted again in one task, which React StrictMode does to every effect on the dev server,
+sent `adding: true`, `false`, `true` in the same millisecond, and the other phones read
+"adding", then "Up to date", then "adding" again within about 20 ms. The e2e test for the
+TTL caught the gap and failed about 2 runs in 24.
+
+**Decision.** `SyncDriver.adding` now says the state once the current task ends, through
+`Runtime.setTimer(0)`, and only if it differs from what that connection was last told. A
+change undone within the task sends nothing. The heartbeat is untouched. Going live still
+says it at once.
+
+**Alternative: delay the `false` in the web app's hook.** Rejected. It would fix only this
+screen, and any other caller of the driver would still flicker. Presence belongs to the
+driver, and the driver is where it is tested.
+
+**Evidence.** `driver.test.ts`, "says nothing of a change undone before the task ends",
+failed against the old driver with `[true, false, true]`. Hand mutations of the new
+checks: three killed, two equivalent. `e2e/presence.spec.ts`, "a phone that vanishes
+mid-add": 4 failures in 48 runs before the fix, 150 passes in 150 after (Chromium, WebKit
+and the dev server, 8 workers).
