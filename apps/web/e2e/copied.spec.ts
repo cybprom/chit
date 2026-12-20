@@ -146,7 +146,9 @@ async function expectCopied(page: Page, control: Locator, done: string, rest: st
   const after = await boxOf(control)
   expect(after.width).toBeCloseTo(before.width, 1)
   expect(after.x).toBeCloseTo(before.x, 1)
-  await expect.poll(() => shownWord(control), { timeout: 3000 }).toBe(rest)
+  // Read every 100ms: the default steps reach 1s apart, and under load the read after the 2s
+  // timer could fall past the bound though the word had come back.
+  await expect.poll(() => shownWord(control), { timeout: 3000, intervals: [100] }).toBe(rest)
   expect(await fades()).toEqual([
     { word: 'done', ms: 400, first: 'blur(4px)' },
     { word: 'rest', ms: 400, first: 'blur(4px)' },
