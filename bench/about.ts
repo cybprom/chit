@@ -1,4 +1,5 @@
-// What every result is recorded beside: the machine, the runtime and the commit.
+// What every result is recorded beside: the machine, the runtime and the commit. The results
+// file itself does not make the tree dirty.
 import { execSync } from 'node:child_process'
 import { cpus, totalmem } from 'node:os'
 
@@ -8,7 +9,7 @@ export const machine = (): string =>
 export const commit = (): string => {
   try {
     const head = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim()
-    const dirty = execSync('git status --porcelain -- packages apps bench', { encoding: 'utf8' }).trim() !== ''
+    const dirty = execSync("git status --porcelain -- packages apps bench ':!bench/RESULTS.md'", { encoding: 'utf8' }).trim() !== ''
     return dirty ? `${head} (uncommitted changes)` : head
   } catch {
     return 'unknown'

@@ -113,6 +113,21 @@ Not re-run by \`pnpm bench\`: it runs from GitHub Actions against the benchmarks
 complete run, from ADR-0013: 20 runs on 2026-12-11 and 2026-12-12, relay commits 15fc0db and
 a0e7ce7, ubuntu-latest (2 vCPU AMD EPYC), bare phones: converge median **2322 ms**, p95
 **2654 ms**; 526 frames in and 496 out across all phones; 91.0 MiB in, 3.6 MiB out.
+
+## Candidates, not done
+
+What these numbers point at. None was attempted here: measuring came first.
+
+- **Memoise each expense's history.** The fold is about cubic in versions per expense (see above),
+  and every write refolds the group, so an expense edited hundreds of times makes every write slow.
+- **Fold incrementally.** Every write refolds the whole group; at 10k records that is the full fold
+  time per write.
+- **Shrink \`deps\`.** Each record carries a vector with an entry per phone that has written. In the
+  storm's 30-phone group a phone downloads about 1.5 KiB a record, against about 400 B in the
+  four-phone fold workload (ADR-0013).
+- **Compress the socket.** Frames are plain JSON; the payload above is mostly repeated keys.
+- **Store less per row.** Each IndexedDB row holds the record and its index fields; on disk a
+  record costs two to two and a half times its JSON.
 `
 
 writeFileSync(new URL('RESULTS.md', import.meta.url), md)
