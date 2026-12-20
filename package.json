@@ -20,11 +20,16 @@
     "test": "vitest run",
     "bench:fold": "tsx bench/fold.ts",
     "bench:storm": "node bench/storm.ts",
+    "bench": "node bench/run.ts",
+    "bench:payload": "node bench/payload.ts",
+    "bench:versions": "node bench/versions.ts",
+    "bench:storage": "node bench/storage.ts",
     "check:hermes": "node scripts/check-hermes.mjs",
     "test:e2e": "pnpm --filter chit-web --reporter=append-only test:e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
+    "@playwright/test": "1.65.1",
     "@types/node": "24.19.2",
     "esbuild": "0.28.2",
     "fast-check": "^4.10.2",
