@@ -54,7 +54,7 @@ test('an idle link that dies while still looking open stops saying up to date, t
   await expect(a.locator(footer)).toHaveText('Up to date')
   await expect(t.locator(footer)).toHaveText('Up to date')
   // Nothing owed either way, or the server's own stall would close the socket and the
-  // test would pass without the ping (GOTCHAS).
+  // test would pass without the ping.
   await a.waitForTimeout(SLACK)
   aNet.silence(true)
   await expect(a.locator(footer)).not.toHaveText('Up to date', { timeout: PING_MS + PONG_MS + SLACK })

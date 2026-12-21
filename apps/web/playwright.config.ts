@@ -22,8 +22,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   projects: [
     { name: 'chromium', use: { ...devices['Pixel 7'], ...channel, baseURL: PREVIEW } },
-    // WebKit's focus and timing tests flaked only beside other workers (GOTCHAS 2026-12-10);
-    // two at a time, they hold.
+    // WebKit's focus and timing tests flaked only beside other workers; two at a time, they
+    // hold.
     { name: 'webkit', use: { ...devices['iPhone 14'], baseURL: PREVIEW }, workers: 2 },
     // The screen-by-screen design checks run on the preview build: styling is the same here.
     { name: 'chromium-dev', use: { ...devices['Pixel 7'], ...channel, baseURL: DEV }, testIgnore: /assertions\.spec\.ts/ },

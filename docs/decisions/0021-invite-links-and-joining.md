@@ -131,7 +131,7 @@ Three changes, after the first use.
   would pass 150, the faces go first, then the group name shortens with an ellipsis.
   JSON lost on length (around 400 characters), which the owner wanted under 150.
 - **Joining a group the device is already in redeems again.** A server can lose a
-  binding (a local server with a throwaway store did, GOTCHAS 2026-11-26), and then
+  binding (a local server with a throwaway store did, 2026-11-26), and then
   refuses the phone with `unauthorized`, which is final. A fresh invite for the same
   member binds it again and what it held sends. An invite for another member is refused
   and the identity stays. The screens open the group directly for a phone the server has
