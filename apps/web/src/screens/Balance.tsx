@@ -333,14 +333,14 @@ function BalanceOf({ ledger }: { ledger: Ledger }) {
       )}
       {/* The joined note already says this phone joined, once. */}
       {screen.recent.length === 0 && joinedAs === undefined && (
-        <div data-shift="joins" className="empty:hidden">
+        <div data-shift="joins" data-shift-appear className="empty:hidden">
           <Joins ledger={ledger} />
         </div>
       )}
       {/* Last, just above Add / Settle (14-install-android-1). */}
       {/* While the storage-risk card shows, it carries the install line instead (DESIGN §10.45). */}
       {risk === null && (
-        <div data-shift="install" className="empty:hidden">
+        <div data-shift="install" data-shift-appear className="empty:hidden">
           <InstallCard />
         </div>
       )}

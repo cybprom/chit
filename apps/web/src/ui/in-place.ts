@@ -24,10 +24,12 @@ function slidOf(part: Element): { x: number; y: number } {
   const [x = '0', y = '0'] = getComputedStyle(part).translate.split(' ')
   return { x: Number.parseFloat(x) || 0, y: Number.parseFloat(y) || 0 }
 }
+// A part not laid out (hidden while empty) has no place: shown later, it arrives, not slides
+// in from the window's corner.
 function placesOf(box: HTMLElement): Map<string, Place> {
   const origin = box.getBoundingClientRect()
   return new Map(
-    partsOf(box).map((part) => {
+    partsOf(box).filter((part) => part.getClientRects().length > 0).map((part) => {
       const at = part.getBoundingClientRect()
       const slid = slidOf(part)
       const [x, y] = [at.left - origin.left, at.top - origin.top]

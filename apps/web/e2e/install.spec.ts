@@ -5,6 +5,7 @@ import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { expectFocusRings, expectScreenAssertions, moveElements } from './assertions.ts'
 import { seed } from './seed.ts'
+import { played, slowed } from './motion.ts'
 import { tap, typeInto } from './touch.ts'
 
 const ME = 'Aleks R.'
@@ -102,6 +103,27 @@ test.describe('Android', () => {
     await expect(page.locator('h1')).toHaveText('Porto')
     await expect(card(page)).toHaveCount(0)
     await expect((await ownSheet(page)).getByRole('button', { name: /Add to Home Screen/ })).toHaveCount(0)
+  })
+
+  // An arriving card fades in where it stands (DESIGN §3 Motion 16). Hidden while empty, its place
+  // was the window's corner, and it slid in from there.
+  test('the card arrives in place: it fades in, nothing slides', async ({ page }) => {
+    await slowed(page, 1)
+    await firstExpense(page)
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) if (!(a instanceof CSSTransition) && a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) a.finish()
+    })
+    await played(page)
+    await offer(page)
+    await expect(card(page)).toBeVisible()
+    const first = await card(page).boundingBox()
+    const plays = await played(page)
+    expect(plays.filter((p) => p.kind === 'shift' && p.now.includes(TITLE))).toEqual([])
+    expect(plays.filter((p) => p.kind === 'fade' && p.now.includes(TITLE))).toHaveLength(1)
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) if (!(a instanceof CSSTransition) && a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY) a.finish()
+    })
+    expect(await card(page).boundingBox()).toEqual(first)
   })
 
   test('Not now hides the card on this phone; your own sheet keeps a row that opens the prompt', async ({ page }) => {
