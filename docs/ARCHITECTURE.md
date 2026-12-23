@@ -464,7 +464,9 @@ nothing when absent.
 | `storageBytes(n)` | storage footprint per 1000 expenses |
 
 Scripts in `bench/` drive these with a seeded workload so results are reproducible. The
-workload generator is the same one the property tests use.
+workload generator is the same one the property tests use. `pnpm bench` runs them all and
+writes `bench/RESULTS.md`, with the machine, browsers, seeds and commit beside the numbers.
+The deployed storm runs from GitHub Actions instead (ADR-0013).
 
 ## 12. Known limits of this design
 

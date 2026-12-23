@@ -1,7 +1,7 @@
 # chit
 
-> **Status: in development.** Nothing below is measured or published yet. Items marked
-> `TODO` are filled in as milestones land . This file is written first so
+> **Status: in development.** The numbers below are measured; the package is not published
+> yet. Items marked `TODO` are filled in as milestones land. This file is written first so
 > the project is built towards it.
 
 **A local-first ledger for money shared between people.** Plain TypeScript. No
@@ -91,13 +91,13 @@ More: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Measurement | Result |
 |---|---|
-| Sync payload after 30 minutes offline | `TODO` |
-| Time for 30 simultaneous reconnects to converge | `TODO` |
-| Storage per 1000 expenses | `TODO` |
-| Fold time at 10 000 records | `TODO` |
+| Sync payload after 30 minutes offline, one write a minute on each of two phones | 18.6 KiB in, 17.7 KiB out (about 0.6 KiB a record) |
+| Time for 30 simultaneous reconnects to converge, deployed | 2.3 s median, 2.7 s p95 (20 runs) |
+| Storage per 1000 expenses, a quarter of them edited once | 1.8 MiB (WebKit) to 2.2 MiB (Chromium) in IndexedDB; 0.86 MiB as JSON |
+| Fold time at 10 000 records | 73 ms (Apple M1 Pro, Node 24) |
 | Core size, minified and gzipped | `TODO` |
 
-Method and raw results: `bench/RESULTS.md` `TODO`.
+Method, machine, seeds and every run: [`bench/RESULTS.md`](bench/RESULTS.md), written by `pnpm bench`.
 
 ## Chit, the demo app
 
