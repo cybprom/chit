@@ -66,4 +66,4 @@ WebSocket transport and the Cloudflare relay the demo app uses.
 - [The adapter interfaces](https://github.com/cybprom/chit/blob/main/docs/decisions/0010-adapter-interfaces.md)
 - [Architecture and invariants](https://github.com/cybprom/chit/blob/main/docs/ARCHITECTURE.md)
 
-MIT licence.
+[MIT licence](https://github.com/cybprom/chit/blob/main/LICENSE).

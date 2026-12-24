@@ -9,7 +9,10 @@
     "url": "git+https://github.com/cybprom/chit.git",
     "directory": "packages/chit"
   },
-  "homepage": "https://github.com/cybprom/chit#readme",
+  "homepage": "https://chit.ilerioluwa.com",
+  "bugs": {
+    "url": "https://github.com/cybprom/chit/issues"
+  },
   "keywords": ["local-first", "crdt", "sync", "offline", "ledger", "expenses", "react-native"],
   "type": "module",
   "sideEffects": false,

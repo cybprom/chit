@@ -203,7 +203,7 @@ test('merge: three phones offline, three changes, one answer', async ({ browser 
     { lead: 300, length: 2_000, hold: 300 },
   )
   await reel.beat(
-    'Identical numbers. The conflict was seen, not swallowed',
+    'All three agree on who owes whom. The conflict was seen, not swallowed.',
     async () => {
       for (const page of [left, middle, right]) await expect(button(page, 'Choose a version')).toBeVisible(slow)
     },
