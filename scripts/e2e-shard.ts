@@ -30,6 +30,8 @@ export const SECONDS: Readonly<Record<string, number>> = {
   'focus.spec.ts': 15,
   'recovery.spec.ts': 15,
   'csp.spec.ts': 1,
+  // Skipped unless DEMO=1.
+  'demo.spec.ts': 1,
 }
 
 export function shards(files: readonly string[], seconds: Readonly<Record<string, number>>, count: number): string[][] {

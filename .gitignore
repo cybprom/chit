@@ -4,3 +4,5 @@ dist/
 test-results/
 playwright-report/
 dist-preview/
+# Written beside the WebM when ffmpeg is on PATH; for posting, not the repository.
+docs/demo/*.mp4

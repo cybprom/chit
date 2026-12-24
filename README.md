@@ -1,9 +1,5 @@
 # chit
 
-> **Status: in development.** The numbers below are measured; the package is not published
-> yet. Items marked `TODO` are filled in as milestones land. This file is written first so
-> the project is built towards it.
-
 **A local-first ledger for money shared between people.** Plain TypeScript. No
 framework, no DOM, no dependencies. The same code runs in a browser, in Node and in
 React Native: the source runs unmodified in Hermes after React Native's standard build
@@ -13,27 +9,37 @@ Several people record shared expenses on their own phones with no network. When 
 reconnect, everyone sees the same balances, and anything that genuinely conflicted is
 shown to a person instead of being silently decided.
 
-`TODO: 40-second demo — a balance changing on every phone, eleven debts settled in four
-payments, two versions becoming one, and a payment settled.`
+[![Two phones on the Chit demo app: an expense on one rolls both balances, eleven debts become four payments, one of two versions is chosen, and a payment is settled](docs/demo/chit-demo.png)](docs/demo/chit-demo.webm)
 
-**[Try the demo app](TODO)** · `npm install chit-ledger`
+*40 seconds, recorded from the real app and sync server by
+[`demo.spec.ts`](apps/web/e2e/demo.spec.ts). Click the still to play it.*
+
+**[Try the demo app](https://chit.ilerioluwa.com)** · `npm install chit-ledger`
 
 ```ts
-import { createReplica, MemoryStorage } from "chit-ledger"
+import { ManualRuntime, MemorySigner, MemoryStorage, Replica } from "chit-ledger"
 
-const ada = await createReplica({ storage: new MemoryStorage(), /* ... */ })
-const group = await ada.createGroup({ name: "Lisbon, March", currency: "EUR" })
+const runtime = new ManualRuntime(1)
+const ada = await Replica.createGroup(
+  { storage: new MemoryStorage(), runtime, signer: new MemorySigner("ada") },
+  { name: "Lisbon, March", currency: "EUR", member: "Ada" },
+)
+const tobi = await ada.addMember("Tobi")
+const invite = await ada.createInvite(tobi)   // the token travels in a link
 
-await ada.addExpense(group, {
-  amount: "42.50",
+ada.subscribe(() => console.log(ada.getSnapshot().balances.net))
+await ada.addExpense({
+  amountMinor: 4250,
+  payers: [{ member: ada.member, amountMinor: 4250 }],
+  split: { kind: "equal", members: [ada.member, tobi] },
   description: "Dinner",
-  split: { kind: "equal", among: [ada.me, tobi, ines] },
+  date: "2026-03-07",
 })
-
-ada.subscribe(group, (view) => console.log(view.balances))
 ```
 
-`TODO: replace with the example from packages/chit/examples once it runs.`
+The whole run, with three people joining by invite, conflicting offline and converging, is
+[`packages/chit/examples/three-peers.ts`](packages/chit/examples/three-peers.ts):
+`pnpm --filter chit-ledger example`, or see the [package README](packages/chit/README.md).
 
 ## Why this is not a to-do list with money
 
@@ -46,7 +52,9 @@ Four problems had to be decided, not just implemented:
 **1. Someone edits an expense while someone else deletes it.** Neither saw the other.
 There is no correct automatic answer. `chit` keeps both versions, marks the expense
 contested, applies a deterministic interim value so every device still agrees, and asks
-a person. [ADR-0016](docs/decisions/0016-expense-merge-rules.md)
+a person. [ADR-0016](docs/decisions/0016-expense-merge-rules.md) ·
+[Watch three phones merge](docs/demo/chit-merge.webm) (15 s,
+[still](docs/demo/chit-merge.png))
 
 **2. An expense arrives after people settled up, but was incurred before.** Device clocks
 cannot decide whether it was "inside" the settlement, because device clocks are wrong.
@@ -95,9 +103,10 @@ More: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Time for 30 simultaneous reconnects to converge, deployed | 2.3 s median, 2.7 s p95 (20 runs) |
 | Storage per 1000 expenses, a quarter of them edited once | 1.8 MiB (WebKit) to 2.2 MiB (Chromium) in IndexedDB; 0.86 MiB as JSON |
 | Fold time at 10 000 records | 73 ms (Apple M1 Pro, Node 24) |
-| Core size, minified and gzipped | `TODO` |
+| Core size, minified and gzipped | 23.4 KiB (69.8 KiB minified), the whole public API in one bundle |
 
 Method, machine, seeds and every run: [`bench/RESULTS.md`](bench/RESULTS.md), written by `pnpm bench`.
+Core size: `pnpm --filter chit-ledger build && pnpm --filter chit-ledger size`.
 
 ## Chit, the demo app
 
@@ -154,4 +163,4 @@ pnpm bench
 
 ## Licence
 
-`TODO: MIT`. Fonts: Bricolage Grotesque and Roboto Flex, SIL Open Font License 1.1.
+[MIT](LICENSE). Fonts: Bricolage Grotesque and Roboto Flex, SIL Open Font License 1.1.

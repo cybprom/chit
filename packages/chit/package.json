@@ -1,14 +1,38 @@
 {
   "name": "chit-ledger",
-  "version": "0.0.0",
-  "private": true,
-  "description": "A local-first ledger core. No DOM, no framework, no runtime dependencies.",
+  "version": "0.1.0",
+  "description": "A local-first ledger for money shared between people. No DOM, no framework, no runtime dependencies.",
   "license": "MIT",
+  "author": "Akintunde Ilerioluwa",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cybprom/chit.git",
+    "directory": "packages/chit"
+  },
+  "homepage": "https://github.com/cybprom/chit#readme",
+  "keywords": ["local-first", "crdt", "sync", "offline", "ledger", "expenses", "react-native"],
   "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": ["dist", "examples/three-peers.ts"],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsc -p examples/tsconfig.json",
+    "build": "node scripts/build.ts",
+    "size": "node scripts/size.ts",
+    "example": "node examples/three-peers.ts",
+    "prepublishOnly": "node scripts/prepublish.ts && pnpm build"
   }
 }

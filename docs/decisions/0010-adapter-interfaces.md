@@ -1,6 +1,6 @@
 # 0010 — Storage, Transport, Signer and Runtime interfaces
 
-**Status:** Accepted, amended 2026-11-16 (see Amendment at the end)
+**Status:** Accepted, amended 2026-11-16 and 2026-12-24 (see Amendments at the end)
 **Date:** 2026-11-14
 
 ## Context
@@ -101,3 +101,38 @@ free. Insertion order is also the one order IndexedDB (an auto-increment key), S
   meaning from storage order; the fold sorts for itself (I5).
 - A log copied or imported from elsewhere must be written in a causal order, such as a
   delta's.
+
+## Amendment — 2026-12-24: the in-memory relay redeems invites
+
+### Context
+
+`MemoryHub` stood in for the relay's sync but not for its invite check. A second device could
+only become a different member by writing the identity key into its storage directly, which
+the benchmarks do and which is not public API. A Node example built on that would teach a
+shortcut no real app can take.
+
+### Rule
+
+- **`MemoryHub.joins()` is a `TransportAdapter` for `Replica.join`.** It sends a challenge,
+  reads one `redeem`, and answers from the records the hub holds, as the relay answers from
+  its table (ADR-0019): `joined` with the invite's member; `cancelled` if an
+  `invite.revoke` names the token's hash; `not-known` if no `invite.create` does;
+  `malformed` for any other frame; `offline` while the hub is offline.
+- **It checks no signature, binds no device and lets no invite expire.** The hub checks no
+  auth on sync either. The relay's tests (I12, I13) cover those; this is for tests and Node
+  runs.
+- Sync stays on `hub.transport()`. A join and a sync are two sockets, as against the relay.
+
+### Alternative
+
+**Export the identity key** and let a device be given a member directly. It lost because it is
+the shortcut the amendment exists to avoid: an example would show writing a member id into
+storage, which against the relay gets a device refused. **Running the example against the
+local Worker** lost because it needs the repository cloned and a server running, so a
+published package could not be tried from npm alone.
+
+### Consequences
+
+- The three-peer example in `packages/chit/examples` uses only the public API.
+- The hub duplicates the relay's lookup in about twenty lines. If ADR-0019's answers change,
+  both change.

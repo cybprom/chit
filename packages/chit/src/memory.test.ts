@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { ManualRuntime, MemoryStorage } from './memory.ts'
+import { parseChallenge, TOKEN_BYTES, toBase64Url } from './auth.ts'
+import { SyncDriver } from './driver.ts'
+import { ManualRuntime, MemoryHub, MemorySigner, MemoryStorage } from './memory.ts'
 import type { Record } from './record.ts'
+import { Replica } from './replica.ts'
 
 const rec = (replica: string, seq: number, note = ''): Record => ({
   dot: { replica, seq },
@@ -90,5 +93,95 @@ describe('ManualRuntime', () => {
     expect([...a]).toEqual([...b])
     expect([...a]).not.toEqual([...c])
     expect(a).toHaveLength(16)
+  })
+})
+
+// The hub answers a redeem from the invites it holds, as the relay does from its table, so a
+// Node run can join through the real Replica.join (ADR-0010 amendment 2026-12-24, ADR-0019).
+describe('MemoryHub.joins', () => {
+  const setup = async () => {
+    const runtime = new ManualRuntime(5)
+    const hub = new MemoryHub(runtime)
+    const ada = await Replica.createGroup({ storage: new MemoryStorage(), runtime, signer: new MemorySigner('ada') }, { name: 'Lisbon', currency: 'EUR', member: 'Ada' })
+    const tobi = await ada.addMember('Tobi')
+    const token = await ada.createInvite(tobi)
+    const driver = new SyncDriver(ada, { transport: hub.transport(), runtime, url: 'memory://g' })
+    const drivers = [driver]
+    // Runs the clock until `p` settles.
+    const run = async <T>(p: Promise<T>): Promise<T> => {
+      let done = false
+      const out = p.finally(() => {
+        done = true
+      })
+      for (let i = 0; i < 400 && !done; i++) {
+        runtime.advance(50)
+        for (const d of drivers) await d.idle()
+        for (let k = 0; k < 5; k++) await Promise.resolve()
+      }
+      return out
+    }
+    // Ada's phone online until the hub holds all she wrote.
+    const synced = async () => {
+      driver.start()
+      for (let i = 0; i < 100 && hub.set.size < ada.records().length; i++) {
+        runtime.advance(50)
+        await driver.idle()
+      }
+      expect(hub.set.size).toBe(ada.records().length)
+    }
+    const join = (t: string, signer = 'tobi') => Replica.join({ storage: new MemoryStorage(), runtime, signer: new MemorySigner(signer), transport: hub.joins(), url: 'memory://g' }, { group: ada.group, token: t })
+    return { runtime, hub, ada, tobi, token, drivers, run, synced, join }
+  }
+
+  it('joins as the invited member once the hub holds the invite, and the joiner then syncs', async () => {
+    const { runtime, hub, ada, tobi, token, drivers, run, synced, join } = await setup()
+    await synced()
+    const result = await run(join(token))
+    if (result.status !== 'joined') throw new Error(result.status)
+    expect(result.replica.member).toBe(tobi)
+    const theirs = new SyncDriver(result.replica, { transport: hub.transport(), runtime, url: 'memory://g' })
+    drivers.push(theirs)
+    theirs.start()
+    await run(new Promise((resolve) => runtime.setTimer(3000, () => resolve(undefined))))
+    const phones = (replica: Replica) => replica.getSnapshot().people.map((p) => [p.member === tobi, p.phones.length])
+    expect(result.replica.getSnapshot().group?.name).toBe('Lisbon')
+    expect(phones(result.replica)).toEqual([[false, 1], [true, 1]])
+    expect(phones(ada), 'his bind reached her').toEqual([[false, 1], [true, 1]])
+  })
+
+  it('says not-known for a token whose invite has not reached it', async () => {
+    const { token, run, join } = await setup()
+    expect(await run(join(token))).toEqual({ status: 'waiting', reason: 'not-known', since: expect.any(Number) })
+  })
+
+  it('says not-known for a token it holds no invite for, beside one it does', async () => {
+    const { synced, run, join } = await setup()
+    await synced()
+    expect(await run(join(toBase64Url(new Uint8Array(TOKEN_BYTES).fill(7))))).toEqual({ status: 'waiting', reason: 'not-known', since: expect.any(Number) })
+  })
+
+  it('refuses a revoked invite as cancelled', async () => {
+    const { ada, tobi, token, run, synced, join } = await setup()
+    await ada.revokeInvites(tobi)
+    await synced()
+    expect(await run(join(token))).toEqual({ status: 'refused', reason: 'cancelled' })
+  })
+
+  it('is offline with the hub', async () => {
+    const { hub, token, run, join } = await setup()
+    hub.online = false
+    expect(await run(join(token))).toEqual({ status: 'waiting', reason: 'offline', since: expect.any(Number) })
+  })
+
+  it('closes on anything but a redeem', async () => {
+    const { runtime, hub } = await setup()
+    const heard: string[] = []
+    let closed = ''
+    const link = hub.joins().connect('memory://g', { open: () => undefined, message: (t) => heard.push(t), close: (r) => (closed = r) })
+    runtime.advance(5)
+    expect(parseChallenge(heard[0] ?? '')).toBeDefined()
+    link.send('{"t":"hello"}')
+    runtime.advance(5)
+    expect(closed).toBe('malformed')
   })
 })

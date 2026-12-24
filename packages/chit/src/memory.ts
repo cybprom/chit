@@ -1,6 +1,6 @@
 // In-memory adapters for tests, benchmarks and Node (ARCHITECTURE §8).
 import type { GroupId, Runtime, Signer, StorageAdapter, TransportAdapter } from './adapters.ts'
-import { PUBLIC_KEY_BYTES, SIGNATURE_BYTES, sha256 } from './auth.ts'
+import { inviteOf, PUBLIC_KEY_BYTES, parseRedeem, revokeOf, SIGNATURE_BYTES, sha256, tokenHashOf, toBase64Url } from './auth.ts'
 import { compareText } from './clock.ts'
 import { random01, STALL_MS, Watchdog } from './driver.ts'
 import type { VersionVector } from './clock.ts'
@@ -209,6 +209,56 @@ export class MemoryHub {
 
   transport(): TransportAdapter {
     return { connect: (_url, on) => this.#connect(on) }
+  }
+
+  // Answers a redeem from the invites the hub holds, as the relay does from its table: for
+  // Replica.join in tests and Node runs. Signatures go unchecked and invites never expire, as
+  // this hub checks no auth (ADR-0010 amendment 2026-12-24).
+  joins(): TransportAdapter {
+    return {
+      connect: (_url, on) => {
+        let alive = true
+        const close = (reason: string) => {
+          if (!alive) return
+          alive = false
+          this.#runtime.setTimer(1, () => on.close(reason))
+        }
+        if (!this.#online) {
+          close('offline')
+          return { send: () => undefined, close: () => undefined }
+        }
+        const nonce = toBase64Url(this.#runtime.randomBytes(16))
+        this.#runtime.setTimer(1, () => {
+          if (!alive) return
+          on.open()
+          on.message(JSON.stringify({ t: 'challenge', nonce }))
+        })
+        return {
+          send: (text) => {
+            if (!alive) return
+            const redeem = parseRedeem(text)
+            if (redeem === undefined) return close('malformed')
+            const answer = this.#redeem(tokenHashOf(redeem.token))
+            if (answer.startsWith('member:')) this.#runtime.setTimer(1, () => alive && on.message(JSON.stringify({ t: 'joined', member: answer.slice(7) })))
+            else close(answer)
+          },
+          close: () => {
+            alive = false
+          },
+        }
+      },
+    }
+  }
+
+  #redeem(hash: string): string {
+    let member: string | undefined
+    for (const record of this.set.records()) {
+      const revoked = revokeOf(record.body)
+      if (revoked !== undefined && 'tokenHash' in revoked && revoked.tokenHash === hash) return 'cancelled'
+      const invite = inviteOf(record.body)
+      if (invite?.tokenHash === hash) member = invite.member
+    }
+    return member === undefined ? 'not-known' : `member:${member}`
   }
 
   #connect(on: Peer['on']): { send(text: string): void; close(): void } {
