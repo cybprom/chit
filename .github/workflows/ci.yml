@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Branches only: a tag names a commit its branch push already tested.
   push:
+    branches: ['**']
   pull_request:
 
 jobs:
