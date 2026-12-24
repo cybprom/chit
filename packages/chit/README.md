@@ -12,6 +12,10 @@ those records, so devices that hold the same records show the same numbers.
 npm install chit-ledger
 ```
 
+[![Two phones on the Chit demo app: an expense on one rolls both balances, eleven debts become four payments, one of two versions is chosen, and a payment is settled](https://raw.githubusercontent.com/cybprom/chit/main/docs/demo/chit-demo.png)](https://github.com/user-attachments/assets/42fa96b1-778d-4afb-8cfc-5b79f5616798)
+
+*The demo app, built on this package: 40 seconds on two phones. Click the still to play it.*
+
 ## Three peers in one process
 
 [`examples/three-peers.ts`](https://github.com/cybprom/chit/blob/main/packages/chit/examples/three-peers.ts)

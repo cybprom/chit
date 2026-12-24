@@ -9,10 +9,10 @@ Several people record shared expenses on their own phones with no network. When 
 reconnect, everyone sees the same balances, and anything that genuinely conflicted is
 shown to a person instead of being silently decided.
 
-[![Two phones on the Chit demo app: an expense on one rolls both balances, eleven debts become four payments, one of two versions is chosen, and a payment is settled](docs/demo/chit-demo.png)](docs/demo/chit-demo.webm)
+https://github.com/user-attachments/assets/42fa96b1-778d-4afb-8cfc-5b79f5616798
 
 *40 seconds, recorded from the real app and sync server by
-[`demo.spec.ts`](apps/web/e2e/demo.spec.ts). Click the still to play it.*
+[`demo.spec.ts`](apps/web/e2e/demo.spec.ts).*
 
 **[Try the demo app](https://chit.ilerioluwa.com)** · `npm install chit-ledger`
 
