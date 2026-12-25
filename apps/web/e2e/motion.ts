@@ -3,30 +3,54 @@ import type { Page } from '@playwright/test'
 
 export type Motion = { readonly on: string; readonly moves: string; readonly ms: number }
 
-// Every animation that runs while `act` plays out: what it is on, what it moves, how long.
+// Every animation that starts while `act` plays out, and for 800ms after: what it is on, what
+// it moves, how long. Each is taken as it is made (script's, CSS transitions' and animations'
+// own events), not when a frame happens to see it: a 120ms fade can start and end between two
+// frames of a starved page.
 export async function motionDuring(page: Page, act: () => Promise<void>): Promise<Motion[]> {
   await page.evaluate(() => {
     const seen = new Map<string, Motion>()
-    ;(window as unknown as { motions: Map<string, Motion> }).motions = seen
-    const until = performance.now() + 700
+    const w = window as unknown as { motions: Map<string, Motion>; stopMotions: () => void }
+    w.motions = seen
+    const note = (a: Animation) => {
+      const effect = a.effect as KeyframeEffect | null
+      const target = effect?.target ?? null
+      const moves =
+        a instanceof CSSTransition
+          ? a.transitionProperty
+          : [...new Set((effect?.getKeyframes() ?? []).flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)).join(',')
+      const on = target === null ? '?' : `${target.tagName.toLowerCase()}${target.id ? `#${target.id}` : ''}`
+      seen.set(`${on} ${moves}`, { on, moves, ms: Number(effect?.getTiming().duration ?? 0) })
+    }
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args: Parameters<Element['animate']>) {
+      const made = animate.apply(this, args)
+      note(made)
+      return made
+    }
+    const started = (event: Event) => {
+      if (event.target instanceof Element) for (const a of event.target.getAnimations()) note(a)
+    }
+    for (const type of ['transitionrun', 'animationstart']) document.addEventListener(type, started, true)
+    let on = true
     const tick = () => {
-      for (const a of document.getAnimations()) {
-        const effect = a.effect as KeyframeEffect | null
-        const target = effect?.target ?? null
-        const moves =
-          a instanceof CSSTransition
-            ? a.transitionProperty
-            : [...new Set((effect?.getKeyframes() ?? []).flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k)).join(',')
-        const on = target === null ? '?' : `${target.tagName.toLowerCase()}${target.id ? `#${target.id}` : ''}`
-        seen.set(`${on} ${moves}`, { on, moves, ms: Number(effect?.getTiming().duration ?? 0) })
-      }
-      if (performance.now() < until) requestAnimationFrame(tick)
+      for (const a of document.getAnimations()) note(a)
+      if (on) requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
+    w.stopMotions = () => {
+      on = false
+      Element.prototype.animate = animate
+      for (const type of ['transitionrun', 'animationstart']) document.removeEventListener(type, started, true)
+    }
   })
   await act()
   await page.waitForTimeout(800)
-  return page.evaluate(() => [...(window as unknown as { motions: Map<string, Motion> }).motions.values()])
+  return page.evaluate(() => {
+    const w = window as unknown as { motions: Map<string, Motion>; stopMotions: () => void }
+    w.stopMotions()
+    return [...w.motions.values()]
+  })
 }
 
 // What reduced motion allows (DESIGN §3 Motion): a crossfade of at most 120ms. Colour fades on

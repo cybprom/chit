@@ -550,7 +550,11 @@ test.describe('a sheet changes (DESIGN §3 Motion 14)', () => {
   const height = (page: Page) => sheet(page).evaluate((el) => el.getBoundingClientRect().height)
   const step = (page: Page) => sheet(page).locator('[data-sheet-step]')
   const pictures = (page: Page) => sheet(page).locator('[aria-hidden="true"][inert]')
-  // Every frame while `act` runs, for 600ms: the sheet's height and where its content is across.
+  // A step and a height, four times as long: a loaded run still draws enough frames to read
+  // their shape by, and its last frame with the old picture is close to the end.
+  const slowSteps = (page: Page) => page.evaluate(() => document.documentElement.style.setProperty('--duration-sheet-open', '1040ms'))
+  // Every frame while `act` runs, and until the step and the height have settled: the sheet's
+  // height and where its content is across.
   async function watch(page: Page, act: () => Promise<void>) {
     await page.evaluate(() => {
       const w = window as unknown as { __seen: { h: number; x: number; pictures: number }[]; __watching: boolean }
@@ -565,7 +569,8 @@ test.describe('a sheet changes (DESIGN §3 Motion 14)', () => {
       requestAnimationFrame(tick)
     })
     await act()
-    await page.waitForTimeout(700)
+    await expect(pictures(page)).toHaveCount(0)
+    await expect.poll(() => sheet(page).evaluate((el) => el.getAnimations().length)).toBe(0)
     return page.evaluate(() => {
       const w = window as unknown as { __seen: { h: number; x: number; pictures: number }[]; __watching: boolean }
       w.__watching = false
@@ -605,6 +610,7 @@ test.describe('a sheet changes (DESIGN §3 Motion 14)', () => {
 
   test('a step slides in from the right with the height, and back reverses it; the old is only a picture', async ({ page }) => {
     await openPaidBy(page)
+    await slowSteps(page)
     const one = await height(page)
     const left = (await boxOf(step(page))).x
     const forward = await watch(page, () => sheet(page).getByRole('button', { name: 'Several people paid' }).click())
@@ -635,6 +641,7 @@ test.describe('a sheet changes (DESIGN §3 Motion 14)', () => {
 
   test('a step’s old content leaves the sheet entirely, and the new starts outside it, both ways', async ({ page }) => {
     await openPaidBy(page)
+    await slowSteps(page)
     // How much of the leaving picture, and of the entering content, the sheet shows: on the
     // picture's last frame and the content's first.
     const edges = async (act: () => Promise<void>) => {
