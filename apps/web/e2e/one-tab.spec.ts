@@ -129,6 +129,95 @@ test('a holder that does not answer is taken over after the timeout, and writes 
   await expect(second.getByText('Late')).toHaveCount(0)
 })
 
+// Stops the tab as a frozen one: Chromium in the debugger, WebKit deaf while it still runs.
+async function freeze(page: Page, context: BrowserContext, browserName: string): Promise<() => Promise<void>> {
+  if (browserName !== 'chromium') {
+    await page.evaluate(() => window.chit?.tab.deafen())
+    return async () => undefined
+  }
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('Debugger.enable')
+  await cdp.send('Debugger.pause')
+  return async () => {
+    await cdp.send('Debugger.resume')
+  }
+}
+
+// Set once the quiet screen's title is ever on the page.
+const watchElsewhere = (context: BrowserContext) =>
+  context.addInitScript((title) => {
+    new MutationObserver(() => {
+      if (document.querySelector('h1')?.textContent === title) (window as { sawElsewhere?: boolean }).sawElsewhere = true
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  }, TITLE)
+
+test('a tab opened while the last one closes in the middle of a long task opens Chit once the lock is let go, never the quiet screen', async ({ page, context }) => {
+  const group = await seed(page, GROUP)
+  await expect(page.locator(footer)).toHaveText('Up to date')
+  await watchElsewhere(context)
+
+  // Busy for 2 s as it closes, it lets go of the lock only after: longer than the grace in
+  // both engines (Chromium's close itself waits 500 ms of it).
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const end = performance.now() + 2000
+      while (performance.now() < end) {}
+    }, 20)
+  })
+  await page.waitForTimeout(40)
+  await page.close()
+  const next = await context.newPage()
+  await next.goto(`/g/${group}`)
+
+  await expect(next.locator('h1')).toHaveText(GROUP.name, { timeout: 10_000 })
+  await expect(next.locator(footer)).toHaveText('Up to date')
+  expect(await next.evaluate(() => (window as { sawElsewhere?: boolean }).sawElsewhere)).toBeUndefined()
+})
+
+test('a holder that never answers or lets go: the quiet screen after the 3 second answer, never a blank page; it opens by itself once the holder goes', async ({ page, context, browserName }) => {
+  const group = await seed(page, GROUP)
+  await expect(page.locator(footer)).toHaveText('Up to date')
+  await freeze(page, context, browserName)
+
+  const opened = Date.now()
+  const second = await context.newPage()
+  await second.goto(`/g/${group}`)
+  await expect(second.locator('h1')).toHaveText(TITLE, { timeout: 10_000 })
+  expect(Date.now() - opened).toBeGreaterThanOrEqual(3000)
+  await elsewhere(second)
+
+  await page.close()
+  await expect(second.locator('h1')).toHaveText(GROUP.name, { timeout: 10_000 })
+  await expect(second.locator(footer)).toHaveText('Up to date')
+})
+
+test('"Use Chit here" still takes over from a holder that never answered, and leaves nothing queued behind', async ({ page, context, browserName }) => {
+  const group = await seed(page, GROUP)
+  await expect(page.locator(footer)).toHaveText('Up to date')
+  const thaw = await freeze(page, context, browserName)
+
+  const second = await context.newPage()
+  await second.goto(`/g/${group}`)
+  await expect(second.locator('h1')).toHaveText(TITLE, { timeout: 10_000 })
+  const asked = Date.now()
+  await useHere(second)
+  await expect(second.locator('h1')).toHaveText(GROUP.name, { timeout: 10_000 })
+  expect(Date.now() - asked).toBeGreaterThanOrEqual(3000)
+  await expect(second.locator(footer)).toHaveText('Up to date')
+  await thaw()
+  await elsewhere(page)
+
+  // Back to the first, which then reloads: a request the second left queued would take the
+  // lock in between.
+  await useHere(page)
+  await expect(page.locator('h1')).toHaveText(GROUP.name)
+  await elsewhere(second)
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText(GROUP.name)
+  await expect(page.locator(footer)).toHaveText('Up to date')
+  await elsewhere(second)
+})
+
 test('reloading the active tab keeps it active, and the waiting tab keeps waiting', async ({ page, context }) => {
   const { group, second } = await twoTabs(page, context)
   for (let i = 0; i < 3; i += 1) {

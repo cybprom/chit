@@ -101,10 +101,23 @@ const within = (ms: number): { signal: AbortSignal; stop: () => void } => {
   return { signal: controller.signal, stop: () => clearTimeout(timer) }
 }
 
+// A request queued behind a holder that did not answer `who`.
+let queued: { readonly stop: () => void; readonly settled: Promise<boolean> } | undefined
+let heard: (() => void) | undefined
+
 let taking = false
 async function takeOver(): Promise<void> {
   if (taking) return
   taking = true
+  if (queued) {
+    const { stop, settled } = queued
+    stop()
+    // Granted just before it stopped: already active.
+    if (await settled) {
+      taking = false
+      return
+    }
+  }
   const wait = within(ANSWER)
   // Answered: the holder is finishing a write, however long that takes.
   acked = wait.stop
@@ -126,6 +139,9 @@ export async function takeOverHere(): Promise<void> {
 }
 
 let deaf = false
+// A page on its way out still runs its queued tasks, so it could answer `who` for a tab
+// that is about to let go.
+let leaving = false
 
 export function startOneTab(): void {
   if (!locking()) {
@@ -142,10 +158,19 @@ export function startOneTab(): void {
 }
 
 function begin(): void {
+  addEventListener('pagehide', () => {
+    leaving = true
+  })
+  addEventListener('pageshow', () => {
+    leaving = false
+  })
   channel = new BroadcastChannel(CHANNEL)
   channel.onmessage = (event: MessageEvent) => {
     if (event.data === 'ack') acked?.()
-    if (event.data !== 'take' || state !== 'active' || deaf) return
+    if (event.data === 'here') heard?.()
+    if (state !== 'active' || deaf || leaving) return
+    if (event.data === 'who') channel?.postMessage('here')
+    if (event.data !== 'take') return
     channel?.postMessage('ack')
     void handOver()
   }
@@ -160,7 +185,37 @@ function begin(): void {
   void acquire({ signal: grace.signal }).then((granted) => {
     grace.stop()
     if (granted) becameActive()
-    else set('elsewhere')
+    else wait()
+  })
+}
+
+// Held past the grace. A live holder answers `who` at once, and this tab does not queue, so
+// that holder's reload finds the lock free. One going away or frozen cannot answer: queue
+// behind it, and become active when it lets go (ADR-0023 amendment 2026-12-25).
+function wait(): void {
+  const stop = new AbortController()
+  const settled = acquire({ signal: stop.signal })
+  const mine = { stop: () => stop.abort(), settled }
+  queued = mine
+  // As for `take`: no answer by then means frozen or gone, and a later one is not heard.
+  const shown = setTimeout(() => {
+    if (queued === mine) heard = undefined
+    set('elsewhere')
+  }, ANSWER)
+  heard = () => {
+    stop.abort()
+    clearTimeout(shown)
+    set('elsewhere')
+  }
+  channel?.postMessage('who')
+  void settled.then((granted) => {
+    clearTimeout(shown)
+    if (queued === mine) {
+      queued = undefined
+      heard = undefined
+    }
+    if (granted) becameActive()
+    else if (state === 'waiting') set('elsewhere')
   })
 }
 

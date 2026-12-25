@@ -1,6 +1,6 @@
 # 0023 — One tab writes at a time: a Web Lock, handed over on request
 
-**Status:** Accepted
+**Status:** Accepted, amended 2026-12-25 (a tab that opens behind a page going away)
 **Date:** 2026-12-16
 
 ## Context
@@ -87,3 +87,45 @@ E leaves the person to recover by hand.
 - A stolen tab is seen writing after losing its lock.
 - The grace on opening proves too short for a reload on a slow phone, and the active tab
   comes back showing the screen.
+
+## Amendment — 2026-12-25: a tab that opens behind a page going away
+
+Owner decision. A page keeps the lock until its document is torn down, and a page busy
+in a long task is torn down only once that task ends. Closed in the middle of a 2 second
+task, WebKit's page held the lock for the whole task. Chromium's close waits 500 ms, then
+the lock freed about 400 ms after the next page loaded. A tab opened in that time missed
+the grace, showed "Chit is open somewhere else" with nothing else open, and never asked
+again: only "Use Chit here" got it out. Seen in CI as an offline cold start opening on the
+quiet screen. Where this and the text above disagree, this section holds.
+
+- **When the grace runs out, the tab asks `who`** on the channel and, at the same moment,
+  queues an ordinary request for the lock. A tab that holds the lock and is not leaving
+  answers `here`.
+- **An answer cancels the queued request** and the tab shows the quiet screen, as before.
+  So a tab that is told someone else is live holds no request, and that tab's reload still
+  finds the lock free. This is why the reload rule above survives.
+- **No answer means the holder is going away or frozen.** The tab keeps the queued request
+  and, as soon as it is granted, becomes active by itself. Until then it shows `--page`
+  (DESIGN §10.10) for up to 3 seconds, the same wait as `take`, and then the quiet screen,
+  with the request still queued. A frozen holder that never lets go leaves the quiet screen
+  and "Use Chit here", never a blank page.
+- **An answer after those 3 seconds is not heard,** as a late `ack` is not. Closing a
+  stopped page can let it run for an instant, long enough to answer and then let go.
+- **A page stops answering at `pagehide`.** A page going away can still run its queued
+  tasks before it is torn down, and its answer would leave the new tab waiting behind a lock
+  that is about to be free. `pageshow` clears it again.
+- **"Use Chit here" first cancels the queued request,** then takes over as before. A
+  request left queued would be granted to this tab later, out of turn.
+
+**Alternatives.** A longer grace (3 seconds) puts a blank page in front of every real second
+tab, and a longer task still lands on the quiet screen. Letting every waiting tab take a
+free lock moves Chit to another tab by itself whenever the active one closes. It also
+brings back the race the grace avoids, where a waiting tab takes the lock between a
+reload's release and its request.
+
+**Consequences.** A holder frozen for more than 3 seconds that then thaws leaves the new tab
+queued behind a live tab. If that tab then reloads, the queued tab can be granted the lock
+first. Then the wrong tab is active and the other shows the quiet screen with its button.
+Nothing is written twice. Covered by `one-tab.spec.ts`: a page closed in a 2 second task,
+a holder that never answers, and "Use Chit here" with a request queued, in both engines.
+
