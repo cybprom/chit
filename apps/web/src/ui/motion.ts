@@ -57,6 +57,16 @@ export function shift(part: Element, change: { readonly by: { x: number; y: numb
   once(motion)
 }
 
+// A sheet's running total and Done ride down with the keypad as it goes, from `by` above where
+// they now are, on the keypad's own curve (DESIGN §3 Motion, Keypad). How long it takes: 0
+// under reduced motion.
+// A field taking input again before it is over (moving from one to the next) settles it.
+export function rideDown(part: Element, by: number): { readonly ms: number; readonly settle: () => void } {
+  const motion = play(part, [{ translate: `0 ${-by}px` }, { translate: '0 0' }], { duration: '--duration-sheet-close', ease: '--ease-close' })
+  once(motion)
+  return { ms: motion === null ? 0 : milliseconds('--duration-sheet-close'), settle: () => motion?.cancel() }
+}
+
 // Where a transform has an element right now, in px.
 export function offsetOf(element: Element): { x: number; y: number } {
   const { m41, m42 } = new DOMMatrixReadOnly(getComputedStyle(element).transform)

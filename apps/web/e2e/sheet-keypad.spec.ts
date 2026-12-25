@@ -5,7 +5,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { motionDuring, offReduced } from './motion.ts'
 import { ready, seed } from './seed.ts'
-import { boxOf, hold, tap, tapNow } from './touch.ts'
+import { boxOf, expectStill, hold, tap, tapNow } from './touch.ts'
 
 const sheet = (page: Page) => page.getByRole('dialog')
 const pad = (page: Page) => sheet(page).locator('[data-keypad]')
@@ -125,7 +125,7 @@ test.describe('the keypad in a sheet (DESIGN §3, SHEET FIELD)', () => {
     await expect(pad(page)).toHaveCSS('translate', 'none')
   })
 
-  test('moving between fields keeps the keypad up, with no closing frame', async ({ page }) => {
+  test('moving between fields keeps the keypad up, with no closing frame, and the footer still', async ({ page }) => {
     await openSplit(page, 'By amount')
     await tap(page, field(page, 'You'))
     await expect(pad(page)).toHaveCSS('translate', 'none')
@@ -136,8 +136,11 @@ test.describe('the keypad in a sheet (DESIGN §3, SHEET FIELD)', () => {
         if (el.hasAttribute('data-closing') || !el.isConnected) w.closed = true
       }).observe(el, { attributes: true })
     })
-    await tap(page, field(page, 'Maya O.'))
-    await tap(page, field(page, 'Theo B.'))
+    // Nor does the footer move.
+    await expectStill(page, footButton(page), async () => {
+      await tap(page, field(page, 'Maya O.'))
+      await tap(page, field(page, 'Theo B.'))
+    })
     await expect(field(page, 'Theo B.')).toBeFocused()
     expect(await page.evaluate(() => (window as unknown as { closed: boolean }).closed)).toBe(false)
   })
@@ -238,7 +241,91 @@ test.describe('the keypad in a sheet (DESIGN §3, SHEET FIELD)', () => {
     await tapNow(page, sheet(page).getByRole('button', { name: 'Done', exact: true }))
     await expect(sheet(page)).toHaveCount(0)
   })
+
+  test('as the keypad goes, the running total and Done ride down with it, and a tap where Done was reaches no row', async ({ page }) => {
+    await typedTwo(page)
+    const was = await boxOf(footButton(page))
+    await page.evaluate(() => document.documentElement.style.setProperty('--duration-sheet-close', '2000ms'))
+    // Every frame while the keypad is there: Done's foot and the keypad's top.
+    await page.evaluate(() => {
+      const w = window as unknown as { rides: { done: number; pad: number }[] }
+      w.rides = []
+      const start = performance.now()
+      const tick = () => {
+        const done = [...document.querySelectorAll('dialog button')].find((b) => /^(Done|Assign)/.test(b.textContent ?? ''))
+        const pad = document.querySelector('dialog [data-keypad]')
+        if (done && pad) w.rides.push({ done: done.getBoundingClientRect().bottom, pad: pad.getBoundingClientRect().top })
+        if (performance.now() - start < 3000) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await tap(page, fillButton(page))
+
+    // Mid-slide, where Done was: over a row's field, which ignores the tap.
+    await page.waitForTimeout(1400)
+    await at(page, { x: was.x + was.width - 30, y: was.y + was.height / 2 })
+    await expect(sheet(page).getByRole('textbox').and(page.locator(':focus'))).toHaveCount(0)
+    await expect(sheet(page)).toBeVisible()
+    await expect(sheet(page).locator('[data-keypad]:not([data-closing])')).toHaveCount(0)
+
+    await expect(pad(page)).toHaveCount(0, { timeout: 5000 })
+    const rides = await page.evaluate(() => (window as unknown as { rides: { done: number; pad: number }[] }).rides)
+    const gaps = rides.map((r) => r.pad - r.done)
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1)
+    expect(new Set(rides.map((r) => Math.round(r.done))).size).toBeGreaterThanOrEqual(5)
+
+    // After it, Done works.
+    await page.waitForTimeout(2200)
+    await tap(page, footButton(page))
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(page.locator('main li button', { hasText: /^Split/ })).toHaveText(/By amount/)
+  })
+  test('as the keypad goes from a list scrolled to its last row, the rows on screen stay where they are', async ({ page }) => {
+    await openSplit(page, 'By amount', PEOPLE)
+    await tap(page, field(page, 'Tomás V.'))
+    await tap(page, key(page, '5'))
+    await expect(pad(page)).toHaveCSS('translate', 'none')
+    expect(await sheet(page).locator('[data-sheet-body]').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    // Every frame within half a pixel: WebKit snaps the list to a device pixel anew as it grows.
+    const row = field(page, 'Tomás V.')
+    const before = (await boxOf(row)).y
+    await row.evaluate((el) => {
+      const w = window as unknown as { ys: number[] }
+      w.ys = []
+      const start = performance.now()
+      const tick = () => {
+        w.ys.push(el.getBoundingClientRect().y)
+        if (performance.now() - start < 1000) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await tap(page, sheet(page).locator('h2'))
+    await expect(pad(page)).toHaveCount(0)
+    await page.waitForTimeout(1000)
+    const ys = await page.evaluate(() => (window as unknown as { ys: number[] }).ys)
+    expect(Math.max(...ys.map((y) => Math.abs(y - before)))).toBeLessThanOrEqual(0.5)
+  })
 })
+
+// You and Maya typed on the keypad, which is up; the rest left blank, 22.00 to go. Long enough
+// that rows fill the room the footer leaves.
+async function typedTwo(page: Page): Promise<void> {
+  await openSplit(page, 'By amount', PEOPLE.slice(0, 6))
+  await tap(page, field(page, 'You'))
+  for (const name of ['1', '2']) await tap(page, key(page, name))
+  await tap(page, field(page, 'Maya O.'))
+  await tap(page, key(page, '8'))
+  await expect(pad(page)).toHaveCSS('translate', 'none')
+}
+
+const fillButton = (page: Page) => sheet(page).getByRole('button', { name: /^Split the 22\.00 between/ })
+const footButton = (page: Page) => sheet(page).getByRole('button', { name: /^(Done|Assign)/ })
+
+// A tap at a point, on whatever is there.
+async function at(page: Page, { x, y }: { x: number; y: number }): Promise<void> {
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+}
 
 test.describe('the keypad in a sheet under reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
@@ -252,6 +339,39 @@ test.describe('the keypad in a sheet under reduced motion', () => {
     await expect(field(page, 'You')).toHaveValue('5')
     await tap(page, sheet(page).locator('h2'))
     await expect(pad(page)).toHaveCount(0)
+  })
+
+  test('as the keypad goes, the running total and Done are at the foot at once, and a tap where Done was is refused for a moment', async ({ page }) => {
+    await typedTwo(page)
+    const was = await boxOf(footButton(page))
+    const point = { x: was.x + was.width - 30, y: was.y + was.height / 2 }
+    // The guard is 100 ms: the tap goes from the page, one frame after the click that ends typing.
+    await page.evaluate((point) => {
+      const w = window as unknown as { refused?: boolean; under?: string }
+      document.addEventListener(
+        'click',
+        (event) => {
+          if (!(event.target instanceof Element) || !event.target.closest('button')?.textContent?.startsWith('Split the')) return
+          requestAnimationFrame(() => {
+            const under = document.elementFromPoint(point.x, point.y)
+            w.under = under?.closest('li') ? 'row' : (under?.tagName ?? 'nothing')
+            const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: point.x, clientY: point.y })
+            under?.dispatchEvent(down)
+            w.refused = down.defaultPrevented
+          })
+        },
+        { capture: true },
+      )
+    }, point)
+    await tap(page, fillButton(page))
+    await expect.poll(() => page.evaluate(() => (window as unknown as { refused?: boolean }).refused)).toBeDefined()
+    expect(await page.evaluate(() => (window as unknown as { under?: string }).under)).toBe('row')
+    expect(await page.evaluate(() => (window as unknown as { refused?: boolean }).refused)).toBe(true)
+    expect((await boxOf(footButton(page))).y).toBeGreaterThan(was.y + 100)
+
+    await page.waitForTimeout(200)
+    await tap(page, footButton(page))
+    await expect(sheet(page)).toHaveCount(0)
   })
 
   test('the caret is steady', async ({ page }) => {
@@ -314,3 +434,4 @@ test.describe('what an empty split field suggests', () => {
     expect(await hints(page)).toEqual(['0.00', '0.00', '0.00'])
   })
 })
+

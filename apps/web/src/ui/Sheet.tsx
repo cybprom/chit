@@ -7,7 +7,7 @@ import type { Key } from '../screens/add-expense-model.ts'
 import { Check, ChevronLeft, Search } from './icons.tsx'
 import { Keypad } from './Keypad.tsx'
 import { listItem } from './ListSection.tsx'
-import { catchSheet, endStep, fadeScrim, holdSheet, letGo, reducedMotion, resizeSheet, restSheet, sheetHeight, stepSheet } from './motion.ts'
+import { catchSheet, endStep, fadeScrim, holdSheet, letGo, reducedMotion, resizeSheet, restSheet, rideDown, sheetHeight, stepSheet } from './motion.ts'
 import { give } from './spring.ts'
 import { TEXT_FIELD, trackVisibleArea } from './visible-area.ts'
 
@@ -93,6 +93,29 @@ function useBehind() {
 // ms: at most this long after the lift for a press that never clicks (slid off the key) to hold
 // the keypad up (local choice).
 const PRESS = 1000
+
+// ms after the footer has stopped moving that a row it uncovered still ignores taps (owner,
+// 2026-12-25).
+const UNCOVERED = 100
+
+// Until `ms` from now, a tap below `line` in the list goes nowhere: it was aimed at the footer
+// that was there. Rows above it never moved, and take taps as ever.
+function guardUncovered(list: HTMLElement, line: number, ms: number): () => void {
+  const until = performance.now() + ms
+  const stop = new AbortController()
+  const refuse = (event: Event) => {
+    const point = event instanceof TouchEvent ? event.changedTouches[0] : (event as MouseEvent)
+    if (point === undefined || point.clientY <= line || performance.now() > until) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  for (const type of ['pointerdown', 'mousedown', 'touchend', 'click']) list.addEventListener(type, refuse, { capture: true, signal: stop.signal })
+  const timer = setTimeout(() => stop.abort(), ms)
+  return () => {
+    clearTimeout(timer)
+    stop.abort()
+  }
+}
 
 const SLOP = 4 // px: less is a tap, so Cancel stays a button (local choice, DESIGN §10)
 
@@ -221,7 +244,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
   const pressing = useRef(false)
   // Undoes whatever ends the hold: the lift's listeners, then the timer after it.
   const unhold = useRef<() => void>(() => undefined)
-  const press = () => {
+  const press = (after: () => void = () => undefined) => {
     unhold.current()
     pressing.current = true
     const up = new AbortController()
@@ -229,6 +252,7 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
       up.abort()
       const timer = setTimeout(() => {
         pressing.current = false
+        after()
       }, PRESS)
       unhold.current = () => clearTimeout(timer)
     }
@@ -236,7 +260,48 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
     addEventListener('pointercancel', lift, { capture: true, signal: up.signal })
     unhold.current = () => up.abort()
   }
-  const keys: Keys = { focus: setTyping, blur: () => pressing.current || setTyping(null) }
+  const foot = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const typingNow = useRef(typing)
+  typingNow.current = typing
+  // Where the footer and the list's foot were as typing ended, for the footer to ride from.
+  const ended = useRef<{ readonly top: number; readonly bottom: number; readonly scroll: number } | null>(null)
+  const stopTyping = () => {
+    const [f, l] = [foot.current, list.current]
+    ended.current = f !== null && l !== null ? { top: f.getBoundingClientRect().top, bottom: l.getBoundingClientRect().bottom, scroll: l.scrollTop } : null
+    setTyping(null)
+  }
+  // A press in the footer holds the keypad as a key's does, so nothing moves under the finger;
+  // once its click has done its work, typing ends unless a field took input.
+  const settle = () => {
+    unhold.current()
+    pressing.current = false
+    const now = typingNow.current
+    if (now !== null && document.activeElement !== now.input) stopTyping()
+  }
+  const keys: Keys = { focus: setTyping, blur: () => pressing.current || stopTyping() }
+  // The closing keypad leaves the layout at once, so the list has its new height; the footer
+  // rides down from where it was (owner, 2026-12-25).
+  useLayoutEffect(() => {
+    const [f, l, was] = [foot.current, list.current, ended.current]
+    ended.current = null
+    if (typing !== null) {
+      l?.style.removeProperty('padding-bottom')
+      return
+    }
+    if (f === null || l === null || was === null) return
+    // Rows on screen keep their place: a list now taller than its rows keeps its scroll, with room after them.
+    if (l.scrollTop < was.scroll) {
+      l.style.paddingBottom = `${Number.parseFloat(getComputedStyle(l).paddingBottom) + was.scroll - l.scrollTop}px`
+      l.scrollTop = was.scroll
+    }
+    const ride = rideDown(f, f.getBoundingClientRect().top - was.top)
+    const unguard = guardUncovered(l, was.bottom, ride.ms + UNCOVERED)
+    return () => {
+      ride.settle()
+      unguard()
+    }
+  }, [typing])
   const onKey = (key: Key) => {
     // The click comes after the press's blur: from here a blur is the field's own again.
     unhold.current()
@@ -325,13 +390,19 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
             {head}
             {/* Inset 4, so a control's ring is not clipped by the scroll. What does not fit scrolls:
                 nothing in it shrinks, or a button is squeezed under its 44 (assertion 20). */}
-            <div data-sheet-body className="-m-4 flex min-h-0 flex-1 flex-col gap-14 overflow-y-auto p-4 *:shrink-0">
+            <div ref={list} data-sheet-body className="-m-4 flex min-h-0 flex-1 flex-col gap-14 overflow-y-auto p-4 *:shrink-0">
               {children}
             </div>
-            {footer}
+            {/* --surface, so the rows it uncovers do not show through it while it rides. */}
+            {footer !== undefined && (
+              // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: ends a finger's hold; by keyboard the field's blur ends typing
+              <div ref={foot} data-sheet-foot onPointerDownCapture={() => typing !== null && press(settle)} onClick={() => typing !== null && settle()} className="flex flex-col gap-14 bg-surface">
+                {footer}
+              </div>
+            )}
           </div>
         </div>
-        <div className="contents" onPointerDownCapture={press}>
+        <div className="contents *:data-closing:absolute *:data-closing:inset-x-0 *:data-closing:bottom-0" onPointerDownCapture={() => press()}>
           <Keypad open={typing !== null} decimal={typing?.decimal ?? true} onKey={onKey} />
         </div>
         </SheetKeys.Provider>

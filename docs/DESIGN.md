@@ -889,8 +889,16 @@ Keypad                 slides up 260ms cubic-bezier(0.32, 0.72, 0, 1) when it
                        takes focus, then leaves it); never moves when a sheet
                        opens or closes over it. By keyboard, leaving the
                        description brings it back, so Tab reaches every key;
-                       by touch, the amount does (owner, 2026-12-16). Reduced
-                       motion: shown and hidden at once (owner, 2026-11-25)
+                       by touch, the amount does (owner, 2026-12-16). In a
+                       sheet, the running total and Done ride down with it as
+                       it goes, on its curve, and the list has its new height at
+                       once: rows on screen never move, and a row the footer
+                       uncovers takes no tap until the footer has stopped and
+                       100ms more. A press on the footer holds the keypad, as a
+                       key's does, until its tap is done (owner, 2026-12-25).
+                       Reduced motion: shown and hidden at once (owner,
+                       2026-11-25); in a sheet the footer is at the foot at
+                       once, with the same 100ms
 Amount caret           blinks, 1s, on and off with no fade (visibility, never
                        opacity), while the keypad types into the amount; before
                        the placeholder when nothing is typed, after the digits
