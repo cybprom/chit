@@ -115,9 +115,9 @@ The app takes the library's name: **Chit** is the app, `chit` the library, publi
 balances, settling up, multiple currencies. Installable. Works from a cold start with no
 network. It exists to prove the core and to be clickable.
 
-It is not trying to replace Splitwise, which is a mature product. The difference is
-narrow: Chit treats several devices diverging for a long time as the normal case, and
-merges what they did, instead of queueing actions for a server to arbitrate.
+It is not trying to replace the mature expense apps. What it shows is narrow: Chit
+treats several devices diverging for a long time as the normal case, and merges what
+they did.
 
 The interface is light, with no shadows and two signals that each mean exactly one
 thing: terracotta for your next money move, a dark card for what is contested or could
