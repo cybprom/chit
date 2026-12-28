@@ -291,8 +291,11 @@ export function SheetFrame({ title, onClose, returnTo, back, tall = false, head,
     }
     if (f === null || l === null || was === null) return
     // Rows on screen keep their place: a list now taller than its rows keeps its scroll, with room after them.
+    // Room is counted from where the rows end, not from scrollHeight, which is never less than the list.
     if (l.scrollTop < was.scroll) {
-      l.style.paddingBottom = `${Number.parseFloat(getComputedStyle(l).paddingBottom) + was.scroll - l.scrollTop}px`
+      const rowsEnd = (l.lastElementChild?.getBoundingClientRect().bottom ?? l.getBoundingClientRect().top) - l.getBoundingClientRect().top - l.clientTop + l.scrollTop
+      const room = Math.ceil(l.clientHeight + was.scroll - rowsEnd)
+      l.style.paddingBottom = `${Math.max(Number.parseFloat(getComputedStyle(l).paddingBottom), room)}px`
       l.scrollTop = was.scroll
     }
     const ride = rideDown(f, f.getBoundingClientRect().top - was.top)

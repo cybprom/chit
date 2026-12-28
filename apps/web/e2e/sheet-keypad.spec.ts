@@ -305,6 +305,37 @@ test.describe('the keypad in a sheet (DESIGN §3, SHEET FIELD)', () => {
     const ys = await page.evaluate(() => (window as unknown as { ys: number[] }).ys)
     expect(Math.max(...ys.map((y) => Math.abs(y - before)))).toBeLessThanOrEqual(0.5)
   })
+
+  test('as the keypad goes from a short list scrolled partway, its rows stay where they are, with room after them', async ({ page }) => {
+    await openSplit(page, 'By amount', PEOPLE.slice(0, 2))
+    await tap(page, field(page, 'You'))
+    await expect(pad(page)).toHaveCSS('translate', 'none')
+    const list = sheet(page).locator('[data-sheet-body]')
+    // A person scrolled it a little; once the keypad goes, the list is taller than its rows.
+    const scrolled = await list.evaluate((el) => {
+      el.scrollTop = Math.min(12, el.scrollHeight - el.clientHeight)
+      return el.scrollTop
+    })
+    expect(scrolled).toBeGreaterThan(0)
+    const row = field(page, 'You')
+    const before = (await boxOf(row)).y
+    await row.evaluate((el) => {
+      const w = window as unknown as { ys: number[] }
+      w.ys = []
+      const start = performance.now()
+      const tick = () => {
+        w.ys.push(el.getBoundingClientRect().y)
+        if (performance.now() - start < 1000) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await tap(page, sheet(page).locator('h2'))
+    await expect(pad(page)).toHaveCount(0)
+    await page.waitForTimeout(1000)
+    const ys = await page.evaluate(() => (window as unknown as { ys: number[] }).ys)
+    expect(Math.max(...ys.map((y) => Math.abs(y - before)))).toBeLessThanOrEqual(0.5)
+    expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThanOrEqual(scrolled - 0.5)
+  })
 })
 
 // You and Maya typed on the keypad, which is up; the rest left blank, 22.00 to go. Long enough
