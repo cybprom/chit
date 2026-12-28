@@ -1,12 +1,12 @@
 // The two demo videos, recorded from the real app and relay: motions 1–4 in order (DESIGN §3
-// Motion), and three phones merging what they did offline (ADR-0016). Writes docs/demo/.
+// Motion), and three phones merging what they did offline (ADR-0016); and two stills. Writes docs/demo/.
 // Run: DEMO=1 pnpm --filter chit-web exec playwright test demo --project=chromium
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { Reel } from './reel.ts'
-import { ready, seed } from './seed.ts'
+import { link, ready, seed } from './seed.ts'
 import { tap } from './touch.ts'
 
 const OUT = join(import.meta.dirname, '../../../docs/demo')
@@ -216,4 +216,63 @@ test('merge: three phones offline, three changes, one answer', async ({ browser 
 
   const size = await reel.render(join(OUT, 'chit-merge'), 4)
   expect(size).toBeLessThan(5 * 1024 * 1024)
+})
+
+// Two stills for places a video cannot go: the choice between two versions (ADR-0016), and
+// History's settlement line with an older expense above it (ADR-0004).
+test('stills: choosing a version, and an older expense after the settlement line', async ({ browser }) => {
+  once()
+  test.setTimeout(5 * 60_000)
+  mkdirSync(OUT, { recursive: true })
+  const phone = async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+    return { context, page: await context.newPage(), net: await link(context) }
+  }
+  const aleks = await phone()
+  const theo = await phone()
+  const [a, t] = [aleks.page, theo.page]
+
+  const porto = await seed(a, { name: 'Porto', you: 'Aleks R.', others: ['Theo B.'], spends: [{ amountMinor: 12000, paidBy: 'Aleks R.', description: 'Boat ticket' }] })
+  await invite(a, t, 'Theo B.')
+  for (const page of [a, t]) await open(page, porto, 'Porto')
+  for (const p of [aleks, theo]) p.net.cut()
+  await a.evaluate(() => window.chit?.change('Boat ticket', 15000))
+  await t.evaluate(() => window.chit?.change('Boat ticket', 18000))
+  for (const p of [aleks, theo]) p.net.restore()
+  await expect(button(a, 'Choose a version')).toBeVisible(slow)
+  await expect(footer(a)).toHaveText('Up to date', slow)
+  await a.waitForTimeout(1000)
+  await tap(a, button(a, 'Choose a version'))
+  await expect(button(a, 'Keep my 150.00')).toBeVisible(slow)
+  await a.waitForTimeout(1000)
+  await a.screenshot({ path: join(OUT, 'chit-conflict.png') })
+
+  const lisbon = await a.evaluate(async () => {
+    const chit = window.chit
+    if (chit === undefined) throw new Error('no dev hook')
+    const id = await chit.create('Lisbon, March', 'EUR', 'Aleks R.')
+    await chit.member('Theo B.')
+    await chit.spend({ amountMinor: 3600, paidBy: 'Aleks R.', description: 'Taxi to Alfama', date: '2026-03-07' })
+    return id
+  })
+  await expect(a.locator('h1')).toHaveText('Lisbon, March')
+  await invite(a, t, 'Theo B.')
+  await open(t, lisbon, 'Lisbon, March')
+  await tap(t, button(t, 'Pay Aleks 18.00'))
+  await tap(t, button(t, 'I’ve sent Aleks 18.00'))
+  await expect(t.locator('h1')).toHaveText('Lisbon, March')
+  await expect(button(a, 'Yes, it arrived')).toBeVisible(slow)
+  await a.waitForTimeout(1500)
+  // Theo, offline, adds a taxi from the day before; Aleks confirms without having seen it.
+  theo.net.cut()
+  await t.evaluate(() => window.chit?.spend({ amountMinor: 2000, paidBy: 'Theo B.', description: 'Taxi home', date: '2026-03-06' }))
+  await tap(a, button(a, 'Yes, it arrived'))
+  await expect(button(a, 'Yes, it arrived')).toHaveCount(0, { timeout: 15_000 })
+  theo.net.restore()
+  await tap(a, a.getByRole('link', { name: 'See all' }))
+  await expect(a.locator('h1')).toHaveText('History')
+  await expect(a.getByRole('link', { name: /^Taxi home/ })).toBeVisible(slow)
+  await a.waitForTimeout(1000)
+  await a.screenshot({ path: join(OUT, 'chit-history.png') })
+  await Promise.all([aleks.context.close(), theo.context.close()])
 })
