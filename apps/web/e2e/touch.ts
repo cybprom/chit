@@ -22,8 +22,34 @@ export async function centre(target: Locator): Promise<{ x: number; y: number }>
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+// A row a sheet's footer uncovers takes no tap until the footer has stopped and 100ms more
+// (DESIGN §3 Keypad); a person sees it land before aiming at it. Every page records when that
+// is: the footer's ride ending, or the keypad leaving under reduced motion. Installed by
+// fixtures.ts on every context.
+export function recordUncovered(): void {
+  const w = window as unknown as { __uncovered?: number }
+  const until = (ms: number) => {
+    w.__uncovered = Math.max(w.__uncovered ?? 0, performance.now() + ms + 100)
+  }
+  const animate = Element.prototype.animate
+  Element.prototype.animate = function (...args: Parameters<Element['animate']>) {
+    const made = animate.apply(this, args)
+    if (this.matches('[data-sheet-foot]')) until(Number(made.effect?.getComputedTiming().endTime ?? 0))
+    return made
+  }
+  new MutationObserver((changes) => {
+    for (const change of changes)
+      for (const node of change.removedNodes)
+        if (node instanceof Element && node.matches('[data-keypad]') && change.target instanceof Element && change.target.closest('dialog')) until(0)
+  }).observe(document, { childList: true, subtree: true })
+}
+
+// A margin past the 100ms, for the page's own timer.
+const AIMED = 50
+
 export async function tap(page: Page, target: Locator): Promise<void> {
   const { x, y } = await centre(target)
+  await page.waitForFunction((margin) => performance.now() > ((window as unknown as { __uncovered?: number }).__uncovered ?? 0) + margin, AIMED)
   const hit = await target.evaluate((el, point) => {
     const top = document.elementFromPoint(point.x, point.y)
     if (top !== null && (top === el || el.contains(top))) return 'hit'

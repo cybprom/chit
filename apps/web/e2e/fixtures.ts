@@ -1,6 +1,8 @@
 // Every spec's `test`: fails a test on any Content Security Policy violation, in any page of
 // any context it opened. The dev-server project runs without a policy, so it reports none.
+// Each context also records when a sheet's uncovered rows take taps again, for `tap`.
 import { test as base, type BrowserContext, expect, type Page, type PageScreenshotOptions } from '@playwright/test'
+import { recordUncovered } from './touch.ts'
 
 export type Violation = { readonly page: string; readonly directive: string; readonly blocked: string; readonly sample: string; readonly source: string }
 
@@ -19,6 +21,7 @@ const watch = async (context: BrowserContext, violations: Violation[]): Promise<
       report({ directive: event.effectiveDirective, blocked: event.blockedURI, sample: event.sample, source: event.sourceFile })
     })
   })
+  await context.addInitScript(recordUncovered)
 }
 
 export const test = base.extend<{ csp: Violation[] }>({
