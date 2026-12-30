@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/42fa96b1-778d-4afb-8cfc-5b79f5616798
 *40 seconds, recorded from the real app and sync server by
 [`demo.spec.ts`](apps/web/e2e/demo.spec.ts).*
 
-**[Try the demo app](https://chit.ilerioluwa.com)** · `npm install chit-ledger`
+**[Try the demo app](https://chit.ilerioluwa.com)** · **[Read the writeup](https://ilerioluwa.com/work/writing/what-a-phone-knows)** <!-- placeholder: the post's address once it is up --> · `npm install chit-ledger`
 
 ```ts
 import { ManualRuntime, MemorySigner, MemoryStorage, Replica } from "chit-ledger"
