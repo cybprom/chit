@@ -61,7 +61,7 @@ function Owe({ owe, plan }: { owe: OweSection; plan: string }) {
             </ul>
             <div>
               {/* Expanded, only the summary row keeps the wash (assertion 03); the rows are
-                  direct balances, plain (DESIGN §10.34). */}
+                  the plan's payments, plain (ADR-0005, DESIGN §10.34). */}
               <Expand open={open}>
                 <ul>
                   {owe.rows.map((row) => (
